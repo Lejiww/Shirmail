@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Shirmail.Infrastructure.Calendar</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shirmail.Application\Shirmail.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Ical.Net" />
+    <PackageReference Include="DnsClient" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shirmail.Infrastructure.Tests" />
+  </ItemGroup>
+</Project>

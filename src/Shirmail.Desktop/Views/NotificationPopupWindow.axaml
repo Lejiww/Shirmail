@@ -1,0 +1,68 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+        xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+        xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+        x:Class="Shirmail.Desktop.Views.NotificationPopupWindow"
+        x:DataType="vm:NotificationPopupViewModel"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        CanResize="False"
+        SizeToContent="Height"
+        Width="384"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Title="{Binding Caption}"
+        AutomationProperties.Name="{Binding AccessibleName}">
+  <Window.Styles>
+    <Style Selector="Button.popupBody">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Menu}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.popupBody:pointerover /template/ ContentPresenter, Button.popupBody:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </Window.Styles>
+
+  <!-- Margin: room for the shadow around the card -->
+  <Border Name="PopupCard" Margin="12"
+          Background="{DynamicResource Brush.Menu.Background}"
+          BorderBrush="{DynamicResource Brush.Menu.Border}"
+          BorderThickness="1"
+          CornerRadius="{DynamicResource Radius.Menu}"
+          BoxShadow="{DynamicResource Shadow.Menu}">
+    <Grid ColumnDefinitions="*,Auto">
+      <!-- Pressed anywhere: opens what the notification is about -->
+      <Button Name="PopupOpen" Classes="popupBody" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding AccessibleName}">
+        <StackPanel Margin="14,12,4,14" Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <!-- The application's own icon, as in the title bar and the tray menu -->
+            <Image Name="PopupLogo" Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" VerticalAlignment="Center" />
+            <TextBlock Name="PopupCaption" Classes="caption" Text="{Binding Caption}" VerticalAlignment="Center" />
+            <TextBlock Classes="caption" Text="{l:Tr text.separator.dot}" VerticalAlignment="Center" />
+            <TextBlock Classes="caption" Text="{l:Tr app.name}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Name="PopupTitle" Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource Brush.Text.Primary}" Margin="0,4,0,0" />
+          <TextBlock Name="PopupBody" Text="{Binding Body}" TextWrapping="Wrap" MaxLines="5" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource Brush.Text.Secondary}" />
+        </StackPanel>
+      </Button>
+      <Button Grid.Column="1" Name="PopupClose" Classes="icon close" VerticalAlignment="Top" Margin="0,6,6,0"
+              Command="{Binding CloseCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+              AutomationProperties.Name="{l:Tr notify.close}" ToolTip.Tip="{l:Tr notify.close}" />
+    </Grid>
+  </Border>
+</Window>

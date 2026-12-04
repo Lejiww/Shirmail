@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Shirmail.Desktop</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shirmail.Application\Shirmail.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.HtmlRenderer" />
+    <PackageReference Include="NativeWebView" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <Content Include="languages\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Built HTML editor (EditorSource/ builds it; committed so no npm is needed to build Shirmail). -->
+    <Content Include="editor\editor.html;editor\editor.js;editor\THIRD-PARTY-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Page that shows received HTML messages in the system web view. -->
+    <Content Include="reader\reader.html;reader\reader.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shirmail.Desktop.Tests" />
+  </ItemGroup>
+</Project>

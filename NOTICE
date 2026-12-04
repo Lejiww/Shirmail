@@ -1,0 +1,37 @@
+Shirmail
+Copyright (C) 2026 Lejiww
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See the LICENSE file for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+-------------------------------------------------------------------------------
+ADDITIONAL TERMS (GNU AGPL v3, section 7(b))
+-------------------------------------------------------------------------------
+
+Pursuant to section 7(b) of the GNU Affero General Public License version 3,
+the following additional term applies to this program and to any work based
+on it:
+
+  Author attribution. You must preserve, unaltered, the following author
+  attribution:
+
+      "Based on Shirmail, created by Lejiww"
+
+  (a) in this NOTICE file and in the copyright notices of the source files
+      that carry it; and
+  (b) in the Appropriate Legal Notices displayed by any interactive user
+      interface of the work (for example an "About" screen or dialog).
+
+  Modified versions must additionally be marked as changed from the original
+  version, as required by section 5(a) of the license.
+
+This additional term does not grant any right to use the name "Shirmail" or
+its logo as the name or branding of a modified version (see section 7(e) and
+TRADEMARKS.md). The attribution above is required; naming a modified version
+"Shirmail" is not permitted without written authorization.

@@ -1,0 +1,502 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Settings of one account: opened from the account's menu in the navigation. Tabs on the
+  left (General, Writing, Connection), the fields of the dialog to add an account, Save in the footer.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             x:Class="Shirmail.Desktop.Views.AccountSettingsView"
+             x:DataType="vm:AccountSettingsViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Shirmail.Desktop/Themes/Forms.axaml" />
+
+    <!-- Tabs: a soft pill, the one shown tinted with a turquoise edge -->
+    <Style Selector="ListBox.tabs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem Border.tabMark">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected Border.tabMark">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected ui|IconView">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected TextBlock.tabLabel">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- A group of settings: a quiet titled card -->
+    <Style Selector="Border.group">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="18,16" />
+    </Style>
+    <Style Selector="Border.group.danger">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="TextBlock.groupTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Margin" Value="2,6,0,0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- A picture to choose: a quiet tile, a turquoise ring when chosen -->
+    <Style Selector="Button.pictureChoice">
+      <Setter Property="Padding" Value="8,12" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.pictureChoice.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.pictureChoice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+
+    <Style Selector="Button.swatch">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="15" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Button.swatch.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+
+    <!-- Each tab glides in when chosen -->
+    <Style Selector="StackPanel.page[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.16" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <!-- A choice without image yet is shown faded. -->
+    <Style Selector="c|AccountAvatar.missing">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="AccountSettingsCard" Classes="card dialogCard" Width="780" BoxShadow="{DynamicResource Shadow.Dialog}"
+          AutomationProperties.Name="{l:Tr accountSettings.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+
+      <!-- Header: the account as the navigation will show it -->
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="28,22,16,18">
+        <c:AccountAvatar Width="48" Height="48" Margin="0,0,16,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" FontSize="{DynamicResource FontSize.Subtitle}" Picture="{Binding PreviewPicture}" IsLogo="{Binding PreviewIsLogo}" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Classes="caption" Text="{l:Tr accountSettings.title}" />
+          <TextBlock Name="AccountSettingsTitle" Classes="readingTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Name="AccountSettingsAddress" Classes="secondary" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" Name="AccountSettingsClose" Classes="icon close" VerticalAlignment="Top" Command="{Binding CloseCommand}" Content="{ui:Icon Close}"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+      <Border Grid.Row="1" Classes="divider" />
+
+      <Grid Grid.Row="2" ColumnDefinitions="200,*">
+        <ListBox Name="AccountSettingsTabs" Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Margin="14,16,8,16"
+                 AutomationProperties.Name="{l:Tr accountSettings.title}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AccountSettingsTab">
+              <Grid ColumnDefinitions="Auto,Auto,*" AutomationProperties.Name="{Binding Label}">
+                <Border Classes="tabMark" Width="3" Height="16" CornerRadius="2" Margin="-6,0,9,0" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock Grid.Column="2" Classes="tabLabel" Text="{Binding Label}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <ScrollViewer Grid.Column="1" Name="AccountSettingsPages" Height="520">
+          <Panel Margin="12,20,28,24">
+
+            <!-- General: names, colour, alerts, mailing lists, removal -->
+            <StackPanel Name="GeneralPage" Classes="page" Spacing="16" IsVisible="{Binding IsGeneral}">
+              <!-- Picture in front of the name -->
+              <StackPanel Name="PictureSection" Spacing="8" IsVisible="{Binding HasPictures}">
+                <TextBlock Classes="fieldLabel" Text="{l:Tr accountSettings.picture}" />
+                <ItemsControl Name="PictureChoices" ItemsSource="{Binding PictureOptions}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="4" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PictureOptionViewModel">
+                      <Button Classes="pictureChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,0,8,0"
+                              Command="{Binding $parent[ItemsControl].((vm:AccountSettingsViewModel)DataContext).ChoosePictureCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                          <Panel Width="44" Height="44" HorizontalAlignment="Center">
+                            <c:AccountAvatar Width="44" Height="44" FontSize="{DynamicResource FontSize.Subtitle}" Picture="{Binding Image}" IsLogo="{Binding IsLogo}"
+                                             Initial="{Binding $parent[ItemsControl].((vm:AccountSettingsViewModel)DataContext).Initial, FallbackValue=''}"
+                                             BrushKey="{Binding $parent[ItemsControl].((vm:AccountSettingsViewModel)DataContext).BrushKey, FallbackValue='Brush.Avatar.0'}"
+                                             Classes.missing="{Binding IsMissing}" />
+                            <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Inline}" IsVisible="{Binding IsMissing}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                            Foreground="{DynamicResource Brush.Text.Secondary}" />
+                          </Panel>
+                          <TextBlock Classes="caption" Text="{Binding Label}" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Name="PhotoHint" Classes="caption hint" Text="{Binding PhotoHint}" IsVisible="{Binding HasPhotoHint}" />
+                <CheckBox Name="UseGravatarBox" IsChecked="{Binding UseGravatar}" IsVisible="{Binding CanUseGravatar}">
+                  <TextBlock Text="{l:Tr accountSettings.picture.gravatar}" TextWrapping="Wrap" />
+                </CheckBox>
+                <Button Name="PickImageButton" Classes="outline" HorizontalAlignment="Left" Command="{Binding PickImageCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ContentControl Content="{ui:Icon Image, SizeKey=Size.Icon.Body}" />
+                    <TextBlock Text="{l:Tr accountSettings.picture.pick}" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="fieldLabel" Text="{l:Tr accountSettings.menuName}" />
+                <TextBox Name="MenuNameBox" Classes="field" Text="{Binding MenuName}" MaxLength="{Binding MaxMenuNameLength}"
+                         PlaceholderText="{Binding MenuNamePlaceholder}" AutomationProperties.Name="{l:Tr accountSettings.menuName}">
+                  <TextBox.InnerLeftContent>
+                    <ContentControl Classes="fieldIcon" Content="{ui:Icon Label, SizeKey=Size.Icon.Small}" />
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBlock Classes="caption hint" Text="{l:Tr accountSettings.menuName.hint}" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="fieldLabel" Text="{l:Tr accountSettings.senderName}" />
+                <TextBox Name="SenderNameBox" Classes="field" Text="{Binding DisplayName}" MaxLength="200"
+                         AutomationProperties.Name="{l:Tr accountSettings.senderName}">
+                  <TextBox.InnerLeftContent>
+                    <ContentControl Classes="fieldIcon" Content="{ui:Icon User, SizeKey=Size.Icon.Small}" />
+                  </TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBlock Classes="caption hint" Text="{l:Tr accountSettings.senderName.hint}" />
+              </StackPanel>
+
+              <StackPanel>
+                <TextBlock Classes="fieldLabel" Text="{l:Tr settings.accounts.color}" />
+                <ItemsControl Name="ColorChoices" ItemsSource="{Binding ColorChoices}" Margin="0,2,0,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ColorChoiceViewModel">
+                      <Button Classes="swatch" Classes.selected="{Binding IsSelected}" c:ThemeBrush.Background="{Binding BrushKey}"
+                              Command="{Binding $parent[ItemsControl].((vm:AccountSettingsViewModel)DataContext).ChooseColorCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}">
+                        <TextBlock Text="{l:Tr settings.accounts.color.autoShort}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" IsVisible="{Binding IsAutomatic}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" c:ThemeBrush.Foreground="{Binding BrushKey, StringFormat='{}{0}.Foreground'}" />
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <CheckBox Name="NotifyNewMailBox" IsChecked="{Binding NotifyNewMail}">
+                <TextBlock Text="{l:Tr settings.accounts.notify}" TextWrapping="Wrap" />
+              </CheckBox>
+
+              <Border Name="MailingListsGroup" Classes="group" IsVisible="{Binding CanManageSubscriptions}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <ContentControl Content="{ui:Icon MarkUnread, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Classes="groupTitle" Text="{l:Tr accountSettings.mailingLists}" />
+                    <TextBlock Classes="caption" Text="{l:Tr accountSettings.mailingLists.hint}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Name="ManageSubscriptionsButton" Classes="outline" Margin="12,0,0,0" VerticalAlignment="Center"
+                          Command="{Binding ManageSubscriptionsCommand}" Content="{l:Tr accountSettings.mailingLists.open}" />
+                </Grid>
+              </Border>
+
+              <Border Name="RemoveGroup" Classes="group danger">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <ContentControl Content="{ui:Icon Trash, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Error}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Classes="groupTitle" Text="{l:Tr settings.accounts.remove}" />
+                    <TextBlock Classes="caption" Text="{l:Tr settings.accounts.remove.message}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Name="RemoveAccountButton" Classes="outline" Margin="12,0,0,0" VerticalAlignment="Center"
+                          Command="{Binding RemoveCommand}" IsEnabled="{Binding !IsBusy}">
+                    <TextBlock Text="{l:Tr settings.accounts.remove.confirm}" Foreground="{DynamicResource Brush.Error}" />
+                  </Button>
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <!-- Writing: signature and Sent copy -->
+            <StackPanel Name="WritingPage" Classes="page" Spacing="16" IsVisible="{Binding IsWriting}">
+              <StackPanel>
+                <TextBlock Classes="fieldLabel" Text="{l:Tr settings.accounts.signature}" />
+                <!-- Formatted like a message (same editor and toolbar: bold, colours, links, a logo), or plain without a web engine -->
+                <Border Name="SignatureFormattedFrame" Height="240" CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True" IsVisible="{Binding IsSignatureFormatted}"
+                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface.Card}">
+                  <v:HtmlEditorView Name="SignatureFormattedEditor" DataContext="{Binding SignatureEditor}" />
+                </Border>
+                <TextBlock Name="SignatureEditorError" Classes="caption" Foreground="{DynamicResource Brush.Error}" Text="{Binding SignatureEditor.ErrorText, FallbackValue=''}"
+                           IsVisible="{Binding SignatureEditor.ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" TextWrapping="Wrap" />
+                <TextBox Name="SignatureBox" Classes="field" Text="{Binding Signature}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="220"
+                         Padding="12,10" VerticalContentAlignment="Top" IsVisible="{Binding !IsSignatureFormatted}"
+                         MaxLength="{Binding MaxSignatureLength}" PlaceholderText="{l:Tr settings.accounts.signature.placeholder}"
+                         AutomationProperties.Name="{l:Tr settings.accounts.signature}" />
+                <TextBlock Classes="caption hint" Text="{l:Tr settings.accounts.signature.hint}" IsVisible="{Binding !IsSignatureFormatted}" />
+                <TextBlock Classes="caption hint" Text="{l:Tr settings.accounts.signature.formattedHint}" IsVisible="{Binding IsSignatureFormatted}" />
+              </StackPanel>
+              <CheckBox Name="SignatureOnRepliesBox" IsChecked="{Binding SignatureOnReplies}">
+                <TextBlock Text="{l:Tr settings.accounts.signature.replies}" TextWrapping="Wrap" />
+              </CheckBox>
+              <Border Classes="divider" />
+              <CheckBox Name="SaveSentCopyBox" IsChecked="{Binding SaveSentCopy}">
+                <TextBlock Text="{l:Tr settings.accounts.saveSentCopy}" TextWrapping="Wrap" />
+              </CheckBox>
+            </StackPanel>
+
+            <!-- Connection: sign-in, servers, password, test -->
+            <StackPanel Name="ConnectionPage" Classes="page" Spacing="16" IsVisible="{Binding IsConnection}">
+              <!-- Signed in with a provider: fixed servers, a new sign-in -->
+              <Border Name="SignInGroup" Classes="group" IsVisible="{Binding UsesOAuth}">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ContentControl Content="{ui:Icon Lock, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Classes="groupTitle" Text="{Binding SignInText}" TextWrapping="Wrap" />
+                      <TextBlock Classes="caption" Text="{l:Tr oauth.privacy}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Name="ReconnectButton" Classes="outline" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding ReconnectCommand}" IsEnabled="{Binding !IsBusy}">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <ContentControl Content="{ui:Icon SignIn, SizeKey=Size.Icon.Body}" />
+                        <TextBlock Text="{l:Tr settings.accounts.reconnect}" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding SignInStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsSigningIn}"
+                                    Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Grid.Column="1" Name="SignInStatusText" Classes="secondary live" Text="{Binding SignInStatus}" TextWrapping="Wrap" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <StackPanel IsVisible="{Binding UsesOAuth}">
+                <TextBlock Classes="fieldLabel" Text="{l:Tr accountSettings.servers}" />
+                <TextBlock Name="FixedServers" Text="{Binding ServersText}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption hint" Text="{l:Tr accountSettings.servers.fixed}" />
+              </StackPanel>
+
+              <!-- Password account: everything can be changed, after a test -->
+              <StackPanel Spacing="16" IsVisible="{Binding CanEditServers}">
+                <Grid ColumnDefinitions="*,12,*">
+                  <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.userName}" />
+                    <TextBox Name="UserNameBox" Classes="field" Text="{Binding UserName}" PlaceholderText="{Binding Address}" AutomationProperties.Name="{l:Tr account.field.userName}">
+                      <TextBox.InnerLeftContent>
+                        <ContentControl Classes="fieldIcon" Content="{ui:Icon Account, SizeKey=Size.Icon.Small}" />
+                      </TextBox.InnerLeftContent>
+                    </TextBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
+                    <TextBox Name="NewPasswordBox" Classes="field" Text="{Binding NewPassword}" PasswordChar="•" RevealPassword="{Binding IsPasswordVisible}"
+                             PlaceholderText="{l:Tr accountSettings.password.keep}" AutomationProperties.Name="{l:Tr account.field.password}">
+                      <TextBox.InnerLeftContent>
+                        <ContentControl Classes="fieldIcon" Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" />
+                      </TextBox.InnerLeftContent>
+                      <TextBox.InnerRightContent>
+                        <ToggleButton Classes="icon" Width="{DynamicResource Size.IconButton.Small}" Height="{DynamicResource Size.IconButton.Small}" Margin="0,0,4,0" Padding="0"
+                                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Background="Transparent"
+                                      IsChecked="{Binding IsPasswordVisible}"
+                                      AutomationProperties.Name="{l:Tr account.field.password.show}" ToolTip.Tip="{l:Tr account.field.password.show}"
+                                      Content="{ui:Icon Show, SizeKey=Size.Icon.Small}" />
+                      </TextBox.InnerRightContent>
+                    </TextBox>
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel>
+                  <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.incoming}" />
+                  <Grid ColumnDefinitions="*,10,84,10,130">
+                    <TextBox Name="IncomingHostBox" Classes="field" Text="{Binding IncomingHost}" PlaceholderText="{l:Tr account.field.host}"
+                             AutomationProperties.Name="{l:Tr account.section.incoming}">
+                      <TextBox.InnerLeftContent>
+                        <ContentControl Classes="fieldIcon" Content="{ui:Icon Inbox, SizeKey=Size.Icon.Small}" />
+                      </TextBox.InnerLeftContent>
+                    </TextBox>
+                    <NumericUpDown Grid.Column="2" Name="IncomingPortBox" Classes="field" Value="{Binding IncomingPort}" Minimum="1" Maximum="65535" Increment="1"
+                                   FormatString="0" ShowButtonSpinner="False"
+                                   AutomationProperties.Name="{l:Tr account.field.port}" ToolTip.Tip="{l:Tr account.field.port}" />
+                    <ComboBox Grid.Column="4" Name="IncomingSecurityBox" Classes="field" ItemsSource="{Binding SecurityOptions}" SelectedItem="{Binding IncomingSecurity}"
+                              HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr account.field.security}" ToolTip.Tip="{l:Tr account.field.security}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </StackPanel>
+
+                <StackPanel>
+                  <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.outgoing}" />
+                  <Grid ColumnDefinitions="*,10,84,10,130">
+                    <TextBox Name="OutgoingHostBox" Classes="field" Text="{Binding OutgoingHost}" PlaceholderText="{l:Tr account.field.host}"
+                             AutomationProperties.Name="{l:Tr account.section.outgoing}">
+                      <TextBox.InnerLeftContent>
+                        <ContentControl Classes="fieldIcon" Content="{ui:Icon Sent, SizeKey=Size.Icon.Small}" />
+                      </TextBox.InnerLeftContent>
+                    </TextBox>
+                    <NumericUpDown Grid.Column="2" Name="OutgoingPortBox" Classes="field" Value="{Binding OutgoingPort}" Minimum="1" Maximum="65535" Increment="1"
+                                   FormatString="0" ShowButtonSpinner="False"
+                                   AutomationProperties.Name="{l:Tr account.field.port}" ToolTip.Tip="{l:Tr account.field.port}" />
+                    <ComboBox Grid.Column="4" Name="OutgoingSecurityBox" Classes="field" ItemsSource="{Binding SecurityOptions}" SelectedItem="{Binding OutgoingSecurity}"
+                              HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr account.field.security}" ToolTip.Tip="{l:Tr account.field.security}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*">
+                  <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="2,2,8,0" />
+                  <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="{l:Tr accountSettings.connection.hint}" />
+                </Grid>
+              </StackPanel>
+
+              <!-- Test, and its result -->
+              <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding CanTest}">
+                <Button Name="TestConnectionButton" Classes="outline" Command="{Binding TestConnectionCommand}" IsEnabled="{Binding !IsBusy}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ContentControl Content="{ui:Icon Refresh, SizeKey=Size.Icon.Body}" />
+                    <TextBlock Text="{l:Tr account.test}" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="outline" Command="{Binding CancelRunningCommand}" IsVisible="{Binding IsTesting}" Content="{l:Tr account.test.cancel}" />
+              </StackPanel>
+              <Border Name="TestResultPanel" Classes="panel" Classes.success="{Binding TestPassed}" IsVisible="{Binding HasTestResult}">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                  <Panel VerticalAlignment="Top" Margin="0,2,12,0">
+                    <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding IsTesting}" />
+                    <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Success}" IsVisible="{Binding TestPassed}" />
+                    <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding TestFailed}" />
+                  </Panel>
+                  <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Name="TestResultText" Classes="live" Classes.success="{Binding TestPassed}" Text="{Binding TestText}" TextWrapping="Wrap" FontWeight="Medium" />
+                    <ItemsControl ItemsSource="{Binding ValidationMessages}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <TextBlock Classes="error" Text="{Binding}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Name="IncomingResult" Classes="secondary" Text="{Binding IncomingResultText}" TextWrapping="Wrap"
+                               IsVisible="{Binding IncomingResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Name="OutgoingResult" Classes="secondary" Text="{Binding OutgoingResultText}" TextWrapping="Wrap"
+                               IsVisible="{Binding OutgoingResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="strip" IsIndeterminate="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Grid>
+
+      <Border Grid.Row="3" Classes="divider" />
+      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="28,14,28,20">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Center"
+                   IsVisible="{Binding HasChanges}" />
+          <TextBlock Name="AccountSettingsStatus" Classes="secondary live" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"
+                     Text="{Binding StatusText}" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Classes="caption" VerticalAlignment="Center" Text="{l:Tr accountSettings.unsaved}">
+            <TextBlock.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="HasChanges" />
+                <Binding Path="StatusText" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+              </MultiBinding>
+            </TextBlock.IsVisible>
+          </TextBlock>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+          <Button Name="AccountSettingsCancel" Classes="outline" Command="{Binding CloseCommand}" Content="{l:Tr accountSettings.cancel}" MinHeight="38" />
+          <Button Name="AccountSettingsSave" Classes="primary" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="130" MinHeight="38"
+                  IsEnabled="{Binding !IsBusy}">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+              <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Small}" IsVisible="{Binding IsSaving}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr accountSettings.save}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Cropping an image of this computer: over the whole dialog -->
+      <Border Grid.RowSpan="5" Name="CropPanel" IsVisible="{Binding IsCropping}" Background="{DynamicResource Brush.Surface.Card}"
+              CornerRadius="{DynamicResource Radius.Card}">
+        <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="28,22,28,20">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="readingTitle" Text="{l:Tr accountSettings.picture.crop}" />
+            <TextBlock Classes="secondary" Text="{l:Tr accountSettings.picture.crop.hint}" TextWrapping="Wrap" />
+          </StackPanel>
+          <c:ImageCropper Grid.Row="1" Name="Cropper" Source="{Binding CropImage}" Width="320" Height="320" Margin="0,16"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" Cursor="SizeAll"
+                          AutomationProperties.Name="{l:Tr accountSettings.picture.crop}" />
+          <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Width="320" HorizontalAlignment="Center" Margin="0,0,0,16">
+            <ContentControl Content="{ui:Icon Image, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+            <Slider Grid.Column="1" Name="CropZoom" Minimum="1" Maximum="5" Margin="12,0" Value="{Binding #Cropper.Zoom}"
+                    AutomationProperties.Name="{l:Tr accountSettings.picture.zoom}" ToolTip.Tip="{l:Tr accountSettings.picture.zoom}" />
+            <ContentControl Grid.Column="2" Content="{ui:Icon Image, SizeKey=Size.Icon.Prominent}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+          </Grid>
+          <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Name="CropCancel" Classes="outline" Command="{Binding CancelCropCommand}" Content="{l:Tr accountSettings.cancel}" MinHeight="38" />
+            <Button Name="CropApply" Classes="primary" Click="OnCropApply" Content="{l:Tr accountSettings.picture.crop.apply}" MinWidth="130" MinHeight="38" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

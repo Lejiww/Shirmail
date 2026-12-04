@@ -1,0 +1,323 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Message editor (formatted or plain text). Ctrl+Enter sends; Esc closes the suggestions, otherwise saves the draft and closes.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             x:Class="Shirmail.Desktop.Views.ComposeView"
+             x:DataType="vm:ComposeViewModel">
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveDraftCommand}" />
+  </UserControl.KeyBindings>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.fieldLabel">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Width" Value="72" />
+    </Style>
+    <Style Selector="TextBox.bare">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- Quiet notes at the bottom of the window (forgotten attachment): they fade in, never jump out -->
+    <Style Selector="Border.note">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="14,8,8,8" />
+    </Style>
+    <Style Selector="Border.note[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Border.note.attention">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+    </Style>
+    <!-- Shown while files are dragged over the message -->
+    <Style Selector="Border#DropOverlay">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Margin" Value="12" />
+      <Setter Property="Opacity" Value="0.94" />
+    </Style>
+  </UserControl.Styles>
+  <Border Name="ComposeRoot" Background="{DynamicResource Brush.Surface.Card}" DragDrop.AllowDrop="True">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+      <!-- The window title shows the kind of message (new, reply, forward). -->
+      <TextBlock Name="ComposeTitle" Text="{Binding Title}" IsVisible="False" />
+
+      <!-- Header fields -->
+      <StackPanel Grid.Row="1" Margin="20,12,20,0">
+        <Grid ColumnDefinitions="Auto,*" Height="40">
+          <TextBlock Classes="fieldLabel" Text="{l:Tr compose.from}" />
+          <TextBlock Grid.Column="1" Name="FromText" Text="{Binding FromText}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !CanChooseSender}" />
+          <!-- Several accounts: the message can go out from any of them -->
+          <ComboBox Grid.Column="1" Name="FromChoice" ItemsSource="{Binding Senders}" SelectedItem="{Binding SelectedSender}" IsVisible="{Binding CanChooseSender}"
+                    Margin="8,0,0,0" VerticalAlignment="Center" MinWidth="280" AutomationProperties.Name="{l:Tr compose.from}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SenderOption">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding BrushKey}" />
+                  <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <Border Classes="divider" />
+        <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="40">
+          <TextBlock Classes="fieldLabel" Text="{l:Tr compose.to}" />
+          <!-- Recipients as chips: a name holding a comma stays one recipient; each chip opens its panel -->
+          <v:RecipientBox Grid.Column="1" Name="ToRecipients" DataContext="{Binding ToField}" Margin="8,0,0,0"
+                          AutomationProperties.Name="{l:Tr compose.to}" Placeholder="{l:Tr compose.recipients.placeholder}" />
+          <Button Grid.Column="2" Name="CcBccToggle" Classes="icon" Width="NaN" Padding="10,0" Command="{Binding ToggleCcBccCommand}"
+                  Content="{l:Tr compose.ccbcc}" AutomationProperties.Name="{l:Tr compose.ccbcc}" />
+        </Grid>
+        <Border Classes="divider" />
+        <StackPanel IsVisible="{Binding ShowCcBcc}">
+          <Grid ColumnDefinitions="Auto,*" MinHeight="40">
+            <TextBlock Classes="fieldLabel" Text="{l:Tr compose.cc}" />
+            <v:RecipientBox Grid.Column="1" Name="CcRecipients" DataContext="{Binding CcField}" Margin="8,0,0,0" AutomationProperties.Name="{l:Tr compose.cc}" />
+          </Grid>
+          <Border Classes="divider" />
+          <Grid ColumnDefinitions="Auto,*" MinHeight="40">
+            <TextBlock Classes="fieldLabel" Text="{l:Tr compose.bcc}" />
+            <v:RecipientBox Grid.Column="1" Name="BccRecipients" DataContext="{Binding BccField}" Margin="8,0,0,0" AutomationProperties.Name="{l:Tr compose.bcc}" />
+          </Grid>
+          <Border Classes="divider" />
+        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*" MinHeight="40">
+          <TextBlock Classes="fieldLabel" Text="{l:Tr compose.subject}" />
+          <TextBox Grid.Column="1" Name="SubjectBox" Classes="bare" Text="{Binding Subject}" AutomationProperties.Name="{l:Tr compose.subject}" />
+        </Grid>
+        <Border Classes="divider" />
+      </StackPanel>
+
+      <v:HtmlEditorView Grid.Row="2" Name="FormattedEditor" IsVisible="{Binding IsFormatted}" Margin="0,4,0,0" />
+      <TextBox Grid.Row="2" Name="BodyBox" Classes="bare" Text="{Binding Body}" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap" IsVisible="{Binding !IsFormatted}"
+               MinHeight="160" Margin="16,8,16,0" VerticalContentAlignment="Top" VerticalAlignment="Stretch"
+               ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{l:Tr compose.body}" />
+
+      <!-- Attachments and errors -->
+      <StackPanel Grid.Row="3" Margin="22,8,22,0" Spacing="8">
+        <!-- The event sent with the message (invitation, update, cancellation): always attached, as its .ics file -->
+        <Border Name="ComposeCalendarPart" IsVisible="{Binding HasCalendarPart}" HorizontalAlignment="Left" Background="{DynamicResource Brush.Surface.App}"
+                CornerRadius="{DynamicResource Radius.Pill}" Padding="14,7" ToolTip.Tip="{l:Tr compose.calendarPart}">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <ContentControl Content="{ui:Icon Calendar, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" />
+            <TextBlock Name="ComposeCalendarPartName" Text="{Binding CalendarPartName}" VerticalAlignment="Center" FontWeight="Medium" />
+            <TextBlock Classes="caption" Text="{l:Tr compose.calendarPart}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+        <ItemsControl Name="ComposeAttachments" ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ComposeAttachmentViewModel">
+              <Border Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Pill}" Padding="14,4,4,4" Margin="0,0,8,8">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ContentControl Content="{ui:Icon Attachment, SizeKey=Size.Icon.Body}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="caption" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                  <Button Classes="icon" Width="28" Height="28" Content="{ui:Icon Close, SizeKey=Size.Icon.Inline}"
+                          Command="{Binding $parent[UserControl].((vm:ComposeViewModel)DataContext).RemoveAttachmentCommand}" CommandParameter="{Binding}"
+                          AutomationProperties.Name="{l:Tr compose.removeAttachment}" ToolTip.Tip="{l:Tr compose.removeAttachment}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl Name="ComposeErrors" ItemsSource="{Binding Errors}" IsVisible="{Binding HasErrors}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="error" Text="{Binding}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="22,10,22,20">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Name="SendButton" Classes="primary" Command="{Binding SendCommand}" ToolTip.Tip="{l:Tr compose.send.tip}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Sent}" />
+              <TextBlock Text="{l:Tr compose.send}" />
+            </StackPanel>
+          </Button>
+          <!-- A reply can leave and take the answered message to Archive in one click -->
+          <Button Name="SendAndArchiveButton" Classes="outline" Command="{Binding SendAndArchiveCommand}" IsVisible="{Binding CanSendAndArchive}"
+                  ToolTip.Tip="{l:Tr compose.sendArchive.tip}" AutomationProperties.Name="{l:Tr compose.sendArchive}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Archive, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr compose.sendArchive}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="ScheduleSendButton" Classes="icon" Command="{Binding ScheduleSendCommand}" IsVisible="{Binding CanScheduleSend}"
+                  Content="{ui:Icon Snoozed}" AutomationProperties.Name="{l:Tr compose.sendLater}" ToolTip.Tip="{l:Tr compose.sendLater}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="12,0,0,0">
+          <Button Name="AttachButton" Classes="icon" Command="{Binding AttachCommand}" Content="{ui:Icon Attachment}"
+                  AutomationProperties.Name="{l:Tr compose.attach}" ToolTip.Tip="{l:Tr compose.attach}" />
+          <!-- Ready-made replies: found by name or text, inserted at the caret -->
+          <Button Name="TemplatesButton" Classes="icon" Content="{ui:Icon File}" IsVisible="{Binding HasTemplates}"
+                  AutomationProperties.Name="{l:Tr compose.templates}" ToolTip.Tip="{l:Tr compose.templates}">
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedLeft">
+                <StackPanel Width="340" Spacing="8" Margin="4">
+                  <TextBlock Classes="subtitle" Text="{l:Tr compose.templates}" Margin="4,2,0,0" />
+                  <TextBox Name="TemplatePickerSearch" Text="{Binding TemplateSearch}" PlaceholderText="{l:Tr templates.search}"
+                           AutomationProperties.Name="{l:Tr templates.search}" IsVisible="{Binding !HasNoTemplates}" />
+                  <TextBlock Name="TemplatePickerEmpty" Classes="secondary" Text="{l:Tr compose.templates.empty}" TextWrapping="Wrap" Margin="4,0" IsVisible="{Binding HasNoTemplates}" />
+                  <TextBlock Classes="secondary" Text="{l:Tr templates.noMatch}" TextWrapping="Wrap" Margin="4,0" IsVisible="{Binding HasNoTemplateMatch}" />
+                  <ScrollViewer MaxHeight="280">
+                    <ItemsControl Name="TemplatePickerList" ItemsSource="{Binding TemplateChoices}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TemplateItemViewModel">
+                          <Button Classes="icon" Width="NaN" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,8" Height="NaN"
+                                  CornerRadius="{DynamicResource Radius.Control}"
+                                  Command="{Binding $parent[UserControl].((vm:ComposeViewModel)DataContext).InsertTemplateCommand}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontWeight="Medium" Foreground="{DynamicResource Brush.Text.Primary}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="caption" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                  <Border Classes="divider" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Name="SaveAsTemplateButton" Classes="outline" Command="{Binding SaveAsTemplateCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+                        <TextBlock Text="{l:Tr compose.templates.save}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Name="ManageTemplatesButton" Classes="outline" Command="{Binding ManageTemplatesCommand}" Content="{l:Tr compose.templates.manage}" />
+                  </StackPanel>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <TextBlock Grid.Column="2" Name="ComposeStatus" Classes="caption" Text="{Binding StatusText}" VerticalAlignment="Center" Margin="16,0" />
+        <Button Grid.Column="3" Name="SaveDraftButton" Classes="outline" Command="{Binding SaveDraftCommand}" Content="{l:Tr compose.saveDraft}" Margin="0,0,12,0" />
+        <Button Grid.Column="4" Name="DiscardButton" Classes="icon" Command="{Binding DiscardCommand}" Content="{ui:Icon Trash}"
+                AutomationProperties.Name="{l:Tr compose.discard}" ToolTip.Tip="{l:Tr compose.discard}" />
+      </Grid>
+
+      <StackPanel Grid.Row="5" Margin="22,0,22,0">
+      <!-- A scheduled draft opened again: when it leaves, and the way back to an ordinary draft -->
+      <Border Name="ScheduledNote" Classes="note" Margin="0,0,0,16" IsVisible="{Binding IsScheduled}">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBlock Grid.Column="1" Name="ScheduledText" Text="{Binding ScheduledText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Name="UnscheduleButton" Classes="outline" Margin="12,0,0,0" Command="{Binding UnscheduleCommand}" Content="{l:Tr compose.unschedule}" />
+        </Grid>
+      </Border>
+      <!-- Likely slip in a recipient's domain: offered at Send, before anything leaves -->
+      <Border Name="RecipientFixNote" Classes="note attention" Margin="0,0,0,16" IsVisible="{Binding ShowsRecipientFix}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+          <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBlock Grid.Column="1" Name="RecipientFixText" Text="{Binding RecipientFixText}" TextWrapping="Wrap" FontWeight="Medium" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Name="FixRecipientsButton" Classes="outline" Margin="12,0,0,0" Command="{Binding FixRecipientsAndSendCommand}" Content="{l:Tr compose.typo.fix}" />
+          <Button Grid.Column="3" Name="KeepRecipientsButton" Classes="outline" Margin="8,0,0,0" Command="{Binding KeepRecipientsAndSendCommand}" Content="{l:Tr compose.typo.keep}" />
+        </Grid>
+      </Border>
+
+      <!-- Forgotten attachment: a quiet note at the very bottom, with the file picker one click away -->
+      <Border Name="AttachmentReminder" Classes="note" Classes.attention="{Binding IsAttachmentReminderBlocking}"
+              Margin="0,0,0,16" IsVisible="{Binding ShowsAttachmentReminder}">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+          <ContentControl Content="{ui:Icon Attachment, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <Panel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Name="AttachmentReminderText" Classes="secondary" Text="{l:Tr compose.reminder.text}" TextWrapping="Wrap" IsVisible="{Binding !IsAttachmentReminderBlocking}" />
+            <TextBlock Name="AttachmentReminderBlockingText" Text="{l:Tr compose.reminder.blocking}" TextWrapping="Wrap" FontWeight="Medium" IsVisible="{Binding IsAttachmentReminderBlocking}" />
+          </Panel>
+          <Button Grid.Column="2" Name="ReminderAttachButton" Classes="outline" Margin="12,0,0,0" Command="{Binding AttachCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Folder, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr compose.reminder.attach}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Name="SendWithoutAttachmentButton" Classes="outline" Margin="8,0,0,0" Command="{Binding SendWithoutAttachmentCommand}"
+                  IsVisible="{Binding IsAttachmentReminderBlocking}" Content="{l:Tr compose.reminder.sendAnyway}" />
+          <Button Grid.Column="4" Name="DismissReminderButton" Classes="icon" Margin="4,0,0,0" Command="{Binding DismissAttachmentReminderCommand}"
+                  Content="{ui:Icon Close, SizeKey=Size.Icon.Inline}" AutomationProperties.Name="{l:Tr compose.reminder.dismiss}" ToolTip.Tip="{l:Tr compose.reminder.dismiss}" />
+        </Grid>
+      </Border>
+      </StackPanel>
+
+      <!-- Files dragged over the message: dropping them attaches them -->
+      <Border Grid.RowSpan="6" Name="DropOverlay" IsVisible="False" IsHitTestVisible="False">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+          <ContentControl Content="{ui:Icon Attachment, SizeKey=Size.Icon.Placeholder}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" />
+          <TextBlock Classes="subtitle" Text="{l:Tr compose.dropHere}" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <!-- Recipients suggested from the local cache, under the field being typed in (which keeps the focus). -->
+      <Popup Name="RecipientPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="False">
+        <Border Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                CornerRadius="{DynamicResource Radius.Control}" Padding="4" MinWidth="320" MaxWidth="520">
+          <ListBox Name="RecipientList" Focusable="False" Background="Transparent" AutomationProperties.Name="{l:Tr compose.suggestions}">
+            <ListBox.Styles>
+              <Style Selector="ListBox#RecipientList ListBoxItem" x:DataType="vm:RecipientSuggestionItem">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+              </Style>
+              <Style Selector="ListBox#RecipientList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+              </Style>
+              <Style Selector="ListBox#RecipientList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecipientSuggestionItem">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontWeight="Medium" />
+                  <TextBlock Classes="caption" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </Popup>
+    </Grid>
+  </Border>
+</UserControl>

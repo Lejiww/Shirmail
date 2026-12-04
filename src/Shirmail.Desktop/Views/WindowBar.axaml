@@ -1,0 +1,23 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Title bar of the secondary windows (message editor, message): logo, window title, window buttons.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+             x:Class="Shirmail.Desktop.Views.WindowBar">
+  <Border Name="Bar" Background="{DynamicResource Brush.Header}" Height="{DynamicResource Size.Header}"
+          chrome:WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Name="BarTitle" Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center">
+        <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="16" Height="16"
+               RenderOptions.BitmapInterpolationMode="HighQuality" VerticalAlignment="Center" />
+        <TextBlock Name="WindowTitle" Text="{Binding $parent[Window].Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   FontSize="{DynamicResource FontSize.Secondary}" FontWeight="Medium" Foreground="{DynamicResource Brush.Header.Foreground}" />
+      </StackPanel>
+      <v:CaptionButtons Grid.Column="2" />
+    </Grid>
+  </Border>
+</UserControl>

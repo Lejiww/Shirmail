@@ -1,0 +1,94 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  New folder, rename, move: the name checked as it is typed, and where the folder goes, in the tree of the account.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.FolderDialogView"
+             x:DataType="vm:FolderDialogViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.problem[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.15" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="ListBox.places">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="ListBox.places ListBoxItem">
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <c:LengthConverter x:Key="FolderIndent" Unit="14" />
+  </UserControl.Resources>
+
+  <Border Name="FolderDialogCard" Classes="card dialogCard" Width="500" BoxShadow="{DynamicResource Shadow.Dialog}"
+          AutomationProperties.Name="{Binding TitleText}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <StackPanel Margin="28,26,28,24" Spacing="16">
+      <!-- Header: a soft round icon, the title and what this does -->
+      <Grid ColumnDefinitions="Auto,*">
+        <Border Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top">
+          <ContentControl Content="{ui:Icon Folder, SizeKey=Size.Icon.Header}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Name="FolderDialogTitle" Classes="subtitle" Text="{Binding TitleText}" TextWrapping="Wrap" />
+          <TextBlock Classes="secondary" Text="{Binding HelpText}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+
+      <!-- The name -->
+      <StackPanel Spacing="6" IsVisible="{Binding ShowsName}">
+        <TextBlock Classes="caption" Text="{l:Tr folder.dialog.name}" />
+        <TextBox Name="FolderNameBox" Text="{Binding FolderName}" PlaceholderText="{l:Tr folder.dialog.name.placeholder}" MaxLength="120"
+                 AutomationProperties.Name="{l:Tr folder.dialog.name}" />
+        <TextBlock Name="FolderProblem" Classes="problem caption" Text="{Binding ProblemText}" IsVisible="{Binding HasProblem}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource Brush.Error}" />
+      </StackPanel>
+
+      <!-- Where it goes -->
+      <StackPanel Spacing="6" IsVisible="{Binding ShowsPlaces}">
+        <TextBlock Classes="caption" Text="{l:Tr folder.dialog.place}" />
+        <ListBox Name="FolderPlaces" Classes="places" ItemsSource="{Binding Places}" SelectedItem="{Binding SelectedPlace}" MaxHeight="260"
+                 AutomationProperties.Name="{l:Tr folder.dialog.place}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FolderChoiceViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.Name="{Binding FullLabel}">
+                <Border Width="{Binding Depth, Converter={StaticResource FolderIndent}}" />
+                <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Name="FolderWhere" Classes="secondary" Text="{Binding WhereText}" TextWrapping="Wrap" />
+        <TextBlock Classes="problem caption" Text="{Binding ProblemText}" IsVisible="{Binding !ShowsName}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource Brush.Error}" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+        <Button Name="FolderCancel" Classes="outline" Content="{l:Tr folder.dialog.cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Name="FolderConfirm" Classes="primary" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsDefault="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

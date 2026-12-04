@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shirmail
+Comment=Free and open source email client
+Exec=@BINDIR@/Shirmail
+Icon=shirmail
+Terminal=false
+Categories=Network;Email;
+MimeType=x-scheme-handler/mailto;
+StartupWMClass=Shirmail

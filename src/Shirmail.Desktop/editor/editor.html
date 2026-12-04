@@ -1,0 +1,49 @@
+<!doctype html>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Page of the WYSIWYG editor, loaded from the application folder in the system web view.
+  Nothing is fetched: scripts only from this folder, images only as data URIs, no network.
+  Colours come from the application theme.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<style>
+  /* Until the host sends the theme's colours: the system's own. */
+  :root { color-scheme: light; --text: CanvasText; --muted: GrayText; --surface: Canvas; --border: GrayText; --link: LinkText; --quote: GrayText; --selection: Highlight; --html-background: #FFFFFF; --html-text: #000000; }
+  body.dark { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--text); }
+  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.55; }
+  body.no-quote #editor { min-height: 100%; }
+  .ProseMirror { min-height: 120px; padding: 12px 20px; outline: none; word-wrap: break-word; }
+  .ProseMirror p { margin: 0 0 0.6em 0; }
+  .ProseMirror h1 { font-size: 1.6em; margin: 0.6em 0 0.3em; }
+  .ProseMirror h2 { font-size: 1.3em; margin: 0.6em 0 0.3em; }
+  .ProseMirror h3 { font-size: 1.1em; margin: 0.6em 0 0.3em; }
+  .ProseMirror a { color: var(--link); cursor: text; }
+  .ProseMirror blockquote { margin: 0.4em 0 0.6em 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--quote); }
+  .ProseMirror img { max-width: 100%; height: auto; }
+  .ProseMirror img.ProseMirror-selectednode { outline: 2px solid var(--link); }
+  .ProseMirror table { border-collapse: collapse; width: 100%; margin: 0.4em 0; table-layout: fixed; }
+  .ProseMirror td, .ProseMirror th { border: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
+  .ProseMirror .selectedCell { background: var(--selection); }
+  .ProseMirror hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
+  .ProseMirror ul, .ProseMirror ol { padding-left: 1.5em; margin: 0 0 0.6em 0; }
+  .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
+  ::selection { background: var(--selection); }
+  /* Quoted original: read-only, below the text; HTML mail is designed for a light page. */
+  .quote { margin: 0 20px 20px; padding: 4px 0 0; color: var(--html-text); overflow-x: auto; }
+  body.dark .quote { background: var(--html-background); border-radius: 6px; padding: 12px; }
+  .quote img { max-width: 100%; height: auto; }
+  body.no-quote .ProseMirror { min-height: calc(100vh - 24px); }
+</style>
+</head>
+<body class="no-quote">
+<div id="editor"></div>
+<div id="quote" class="quote" hidden></div>
+<script src="editor.js"></script>
+</body>
+</html>

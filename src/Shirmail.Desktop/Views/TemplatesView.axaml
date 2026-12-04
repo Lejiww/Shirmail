@@ -1,0 +1,168 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The "Templates" page: ready-made replies in their order on the left, the one chosen edited on the right.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             x:Class="Shirmail.Desktop.Views.TemplatesView"
+             x:DataType="vm:TemplatesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#TemplateList ListBoxItem">
+      <Setter Property="Padding" Value="12,9" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="ListBox#TemplateList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox#TemplateList ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="TextBox.field">
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.field /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+    <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="TextBox.field.multiline">
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <Style Selector="TextBlock.fieldLabel">
+      <Setter Property="Margin" Value="2,0,0,6" />
+    </Style>
+    <Style Selector="StackPanel.reveal[IsVisible=True], TextBlock.reveal[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="TemplatesCard" Classes="card dialogCard" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr templates.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,8">
+        <StackPanel Spacing="2">
+          <TextBlock Name="TemplatesTitle" Classes="readingTitle" Text="{l:Tr templates.title}" />
+          <TextBlock Classes="secondary" Text="{l:Tr templates.intro}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="TemplatesClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+
+      <!-- No template yet: what they are for, and the way to the first one -->
+      <StackPanel Grid.Row="1" Name="TemplatesEmpty" Classes="reveal" IsVisible="{Binding IsEmpty}" Spacing="14" Margin="40,36,40,48" HorizontalAlignment="Center" MaxWidth="440">
+        <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Brush.Surface.App}" HorizontalAlignment="Center">
+          <ContentControl Content="{ui:Icon File, SizeKey=Size.Icon.Feature}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Classes="subtitle" Text="{l:Tr templates.empty.title}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+        <TextBlock Classes="secondary" Text="{l:Tr templates.empty.text}" TextAlignment="Center" TextWrapping="Wrap" />
+        <Button Name="TemplatesCreateFirst" Classes="primary" HorizontalAlignment="Center" Command="{Binding NewCommand}" Margin="0,6,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Tr templates.create}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <Grid Grid.Row="1" Name="TemplatesBody" ColumnDefinitions="260,*" Margin="20,8,20,22" IsVisible="{Binding !IsEmpty}">
+        <!-- The templates, in their order -->
+        <DockPanel Margin="0,0,16,0">
+          <TextBox DockPanel.Dock="Top" Name="TemplateSearch" Classes="field" Text="{Binding SearchText}" PlaceholderText="{l:Tr templates.search}"
+                   AutomationProperties.Name="{l:Tr templates.search}" Margin="0,0,0,10">
+            <TextBox.InnerLeftContent>
+              <ContentControl Content="{ui:Icon Search, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Name="TemplateMoveUp" Classes="outline" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanMove}" Content="{ui:Icon ArrowUp}"
+                      AutomationProperties.Name="{l:Tr templates.moveUp}" ToolTip.Tip="{l:Tr templates.moveUp}" />
+              <Button Name="TemplateMoveDown" Classes="outline" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanMove}" Content="{ui:Icon ArrowDown}"
+                      AutomationProperties.Name="{l:Tr templates.moveDown}" ToolTip.Tip="{l:Tr templates.moveDown}" />
+            </StackPanel>
+            <Button Name="TemplateNew" Classes="outline" HorizontalAlignment="Stretch" Command="{Binding NewCommand}" IsEnabled="{Binding CanChooseAnother}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Body}" />
+                <TextBlock Text="{l:Tr templates.new}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Panel>
+            <ListBox Name="TemplateList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="Transparent"
+                     IsEnabled="{Binding CanChooseAnother}" AutomationProperties.Name="{l:Tr templates.title}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:TemplateItemViewModel">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="TemplatesNoMatch" Classes="secondary" Text="{l:Tr templates.noMatch}" TextWrapping="Wrap" Margin="4,8" IsVisible="{Binding HasNoMatch}" />
+          </Panel>
+        </DockPanel>
+
+        <!-- The template chosen, or the new one -->
+        <Grid Grid.Column="1" Name="TemplateEditorPanel" RowDefinitions="*,Auto" IsVisible="{Binding IsEditing}">
+        <!-- No scrolling area here: the formatted editor is a native web view, which a scroll cannot clip -->
+        <Grid Name="TemplateEditor" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="8,0,8,0">
+            <TextBlock Name="TemplateEditorTitle" Classes="subtitle" Text="{Binding EditorTitle}" Margin="0,0,0,12" />
+            <StackPanel Grid.Row="1" Margin="0,0,0,12">
+              <TextBlock Classes="fieldLabel" Text="{l:Tr templates.field.name}" />
+              <TextBox Name="TemplateNameBox" Classes="field" Text="{Binding EditName}" MaxLength="80" AutomationProperties.Name="{l:Tr templates.field.name}" />
+            </StackPanel>
+            <StackPanel Grid.Row="2" Margin="0,0,0,12">
+              <TextBlock Classes="fieldLabel" Text="{l:Tr templates.field.subject}" />
+              <TextBox Name="TemplateSubjectBox" Classes="field" Text="{Binding EditSubject}" AutomationProperties.Name="{l:Tr templates.field.subject}" />
+            </StackPanel>
+            <TextBlock Grid.Row="3" Classes="fieldLabel" Text="{l:Tr templates.field.body}" />
+            <!-- The text, formatted like a message (same editor and toolbar), or plain without a web engine -->
+            <Border Grid.Row="4" Name="TemplateBodyFrame" MinHeight="180" CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Background="{DynamicResource Brush.Surface.Card}">
+              <Panel>
+                <v:HtmlEditorView Name="TemplateFormattedEditor" IsVisible="{Binding IsFormatted}" />
+                <TextBox Name="TemplateBodyBox" Classes="field multiline" Text="{Binding EditBody}" AcceptsReturn="True" TextWrapping="Wrap" IsVisible="{Binding !IsFormatted}"
+                         BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{l:Tr templates.field.body}" />
+              </Panel>
+            </Border>
+            <StackPanel Grid.Row="5" Spacing="6" Margin="0,8,0,0">
+              <TextBlock Name="TemplateError" Classes="error reveal" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+              <TextBlock Classes="caption" Text="{l:Tr templates.hint}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+            <!-- Actions stay in view at the bottom, whatever the height of the window -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="8,14,8,0">
+              <Button Name="TemplateDuplicate" Classes="outline" Command="{Binding DuplicateCommand}" IsVisible="{Binding !IsNew}" IsEnabled="{Binding CanChooseAnother}"
+                      ToolTip.Tip="{l:Tr templates.duplicate}" AutomationProperties.Name="{l:Tr templates.duplicate}" Content="{l:Tr templates.duplicate}" />
+              <Button Grid.Column="1" Name="TemplateDelete" Classes="icon" Margin="6,0,0,0" Command="{Binding DeleteCommand}" IsVisible="{Binding !IsNew}"
+                      Content="{ui:Icon Trash}" ToolTip.Tip="{l:Tr templates.delete}" AutomationProperties.Name="{l:Tr templates.delete}" />
+              <TextBlock Grid.Column="2" Name="TemplateSaved" Classes="caption reveal" Text="{Binding SavedText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0"
+                         IsVisible="{Binding SavedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Button Grid.Column="3" Name="TemplateRevert" Classes="outline" Command="{Binding RevertCommand}" Content="{l:Tr templates.revert}" Margin="0,0,10,0" />
+              <Button Grid.Column="4" Name="TemplateSave" Classes="primary" Command="{Binding SaveCommand}" Content="{l:Tr templates.save}" MinWidth="110" />
+            </Grid>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

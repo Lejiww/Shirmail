@@ -1,0 +1,376 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The "Rules" page: "always do this" for new mail. On the left the rules, in their order, and the journal; on the
+  right the rule chosen: its conditions in groups that nest, its actions in order, scripts, test and apply now.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.RulesView"
+             x:DataType="vm:RulesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#RuleList ListBoxItem">
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="ListBox#RuleList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox#RuleList ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox#RuleList ListBoxItem Button.reorder">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="ListBox#RuleList ListBoxItem:pointerover Button.reorder, ListBox#RuleList ListBoxItem:selected Button.reorder, ListBox#RuleList ListBoxItem Button.reorder:focus-within">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.reorder">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.fieldLabel">
+      <Setter Property="Margin" Value="2,0,0,6" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="2,4,0,0" />
+    </Style>
+    <!-- A group of conditions: a line on its left, deeper groups set in. -->
+    <Style Selector="Border.ruleGroup">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="Padding" Value="12,4,0,4" />
+    </Style>
+    <Style Selector="Border.ruleGroup.nested">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="Padding" Value="12,8,8,8" />
+    </Style>
+    <Style Selector="Border.ruleStep">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Border.notice">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="AcceptsTab" Value="True" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="MinHeight" Value="110" />
+      <Setter Property="MaxHeight" Value="280" />
+    </Style>
+    <Style Selector="SelectableTextBlock.code">
+      <Setter Property="FontFamily" Value="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <!-- A condition: field, operator, value (a header name, or a script, when the field asks for one). -->
+    <DataTemplate DataType="vm:RuleConditionViewModel">
+      <StackPanel Spacing="6" Margin="0,0,0,6">
+        <Grid ColumnDefinitions="170,8,Auto,8,*,4,Auto">
+          <ComboBox Name="ConditionField" ItemsSource="{Binding Fields}" SelectedItem="{Binding Field}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{l:Tr rules.condition.field}" />
+          <ComboBox Grid.Column="2" Name="ConditionOperator" ItemsSource="{Binding Operators}" SelectedItem="{Binding Operator}" MinWidth="150"
+                    IsVisible="{Binding ShowsOperator}" AutomationProperties.Name="{l:Tr rules.condition.operator}" />
+          <Grid Grid.Column="4" ColumnDefinitions="Auto,*">
+            <TextBox Name="ConditionHeader" Text="{Binding HeaderName}" Width="120" Margin="0,0,6,0" IsVisible="{Binding IsHeader}"
+                     PlaceholderText="{l:Tr rules.condition.header}" AutomationProperties.Name="{l:Tr rules.condition.header}" />
+            <TextBox Grid.Column="1" Name="ConditionValue" Text="{Binding Value}" IsVisible="{Binding ShowsValue}"
+                     PlaceholderText="{Binding ValueHint}" AutomationProperties.Name="{Binding ValueHint}" />
+          </Grid>
+          <Button Grid.Column="6" Name="ConditionRemove" Classes="icon" Command="{Binding RemoveCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                  AutomationProperties.Name="{l:Tr rules.condition.remove}" ToolTip.Tip="{l:Tr rules.condition.remove}" />
+        </Grid>
+        <TextBox Name="ConditionScript" Classes="code" Text="{Binding Value}" IsVisible="{Binding IsScript}"
+                 PlaceholderText="{l:Tr rules.script.condition.placeholder}" AutomationProperties.Name="{l:Tr rules.script.condition}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- A group: how its conditions combine, its conditions, the groups inside, and what can be added. -->
+    <DataTemplate DataType="vm:RuleGroupViewModel">
+      <Border Classes="ruleGroup" Classes.nested="{Binding CanRemove}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <ComboBox Name="GroupMatch" ItemsSource="{Binding Matches}" SelectedItem="{Binding Match}" MinWidth="220"
+                      AutomationProperties.Name="{l:Tr rules.group.match}" />
+            <Button Grid.Column="2" Name="GroupRemove" Classes="icon" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
+                    Content="{ui:Icon Trash, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.group.remove}" ToolTip.Tip="{l:Tr rules.group.remove}" />
+          </Grid>
+          <ItemsControl Name="GroupConditions" ItemsSource="{Binding Conditions}" />
+          <ItemsControl Name="GroupGroups" ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Name="GroupAddCondition" Classes="outline" Command="{Binding AddConditionCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" />
+                <TextBlock Text="{l:Tr rules.condition.add}" />
+              </StackPanel>
+            </Button>
+            <Button Name="GroupAddGroup" Classes="outline" Command="{Binding AddGroupCommand}" IsVisible="{Binding CanAddGroup}" ToolTip.Tip="{l:Tr rules.group.add.tip}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" />
+                <TextBlock Text="{l:Tr rules.group.add}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+
+    <!-- An action, with what it needs, and its place in the order. -->
+    <DataTemplate DataType="vm:RuleStepViewModel">
+      <Border Classes="ruleStep">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="210,8,*,4,Auto,Auto,Auto">
+            <ComboBox Name="StepAction" ItemsSource="{Binding Actions}" SelectedItem="{Binding Action}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{l:Tr rules.step.action}" />
+            <Panel Grid.Column="2">
+              <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" IsVisible="{Binding NeedsFolder}"
+                        HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+              <ComboBox Name="StepHours" ItemsSource="{Binding SnoozeHours}" SelectedItem="{Binding Hours}" IsVisible="{Binding NeedsHours}"
+                        HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr rules.step.hours}" />
+              <ComboBox Name="StepTemplate" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" IsVisible="{Binding NeedsTemplate}"
+                        HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.step.template}" AutomationProperties.Name="{l:Tr rules.step.template}" />
+              <TextBox Name="StepText" Text="{Binding Value}" IsVisible="{Binding NeedsText}"
+                       PlaceholderText="{l:Tr rules.step.notice}" AutomationProperties.Name="{l:Tr rules.step.notice}" />
+              <TextBox Name="StepAddress" Text="{Binding Value}" IsVisible="{Binding NeedsAddress}"
+                       PlaceholderText="{l:Tr rules.step.address}" AutomationProperties.Name="{l:Tr rules.step.address}" />
+            </Panel>
+            <Button Grid.Column="4" Name="StepUp" Classes="icon" Command="{Binding MoveUpCommand}" IsEnabled="{Binding !IsFirst}"
+                    Content="{ui:Icon ArrowUp, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.up}" ToolTip.Tip="{l:Tr rules.step.up}" />
+            <Button Grid.Column="5" Name="StepDown" Classes="icon" Command="{Binding MoveDownCommand}" IsEnabled="{Binding !IsLast}"
+                    Content="{ui:Icon ArrowDown, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.down}" ToolTip.Tip="{l:Tr rules.step.down}" />
+            <Button Grid.Column="6" Name="StepRemove" Classes="icon" Command="{Binding RemoveCommand}"
+                    Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.remove}" ToolTip.Tip="{l:Tr rules.step.remove}" />
+          </Grid>
+          <TextBox Name="StepScript" Classes="code" Text="{Binding Value}" IsVisible="{Binding IsScript}"
+                   PlaceholderText="{l:Tr rules.script.action.placeholder}" AutomationProperties.Name="{l:Tr rules.script.action}" />
+          <TextBlock Classes="caption" Text="{Binding Hint}" IsVisible="{Binding HasHint}" TextWrapping="Wrap" Margin="2,0,0,0" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Border Name="RulesCard" Classes="card dialogCard" Width="1040" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr rules.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,8">
+        <StackPanel Spacing="2">
+          <TextBlock Name="RulesTitle" Classes="readingTitle" Text="{l:Tr rules.title}" />
+          <TextBlock Classes="secondary" Text="{l:Tr rules.intro}" TextWrapping="Wrap" />
+          <TextBlock Classes="caption" Text="{Binding AccountText}" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="RulesClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="300,*" Margin="20,8,20,22" MinHeight="420" MaxHeight="680">
+        <DockPanel Margin="0,0,16,0">
+          <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,12,0,0">
+            <Button Name="RuleNew" Classes="outline" HorizontalAlignment="Stretch" Command="{Binding NewCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Body}" />
+                <TextBlock Text="{l:Tr rules.new}" />
+              </StackPanel>
+            </Button>
+            <Button Name="RuleJournal" Classes="outline" HorizontalAlignment="Stretch" Command="{Binding ShowJournalCommand}" ToolTip.Tip="{l:Tr rules.journal.tip}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <ContentControl Content="{ui:Icon Clock, SizeKey=Size.Icon.Body}" />
+                <TextBlock Text="{l:Tr rules.journal}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <Panel>
+            <ListBox Name="RuleList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="Transparent" AutomationProperties.Name="{l:Tr rules.title}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:RuleItemViewModel">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <CheckBox IsChecked="{Binding Enabled, Mode=OneWay}" VerticalAlignment="Top" Margin="0,0,6,0"
+                              Command="{Binding $parent[UserControl].((vm:RulesViewModel)DataContext).ToggleCommand}" CommandParameter="{Binding}"
+                              AutomationProperties.Name="{l:Tr rules.enabled}" ToolTip.Tip="{l:Tr rules.enabled}" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                        <ContentControl Content="{ui:Icon Code, SizeKey=Size.Icon.Small}" IsVisible="{Binding UsesScripts}" ToolTip.Tip="{l:Tr rules.usesScripts}"
+                                        AutomationProperties.Name="{l:Tr rules.usesScripts}" />
+                        <ContentControl Content="{ui:Icon Sent, SizeKey=Size.Icon.Small}" IsVisible="{Binding Sends}" ToolTip.Tip="{l:Tr rules.sendsMail}"
+                                        AutomationProperties.Name="{l:Tr rules.sendsMail}" />
+                      </StackPanel>
+                      <TextBlock Classes="caption" Text="{Binding Summary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <Button Classes="icon reorder" Name="RuleUp" Command="{Binding $parent[UserControl].((vm:RulesViewModel)DataContext).MoveUpCommand}" CommandParameter="{Binding}"
+                              Content="{ui:Icon ArrowUp, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.moveUp}" ToolTip.Tip="{l:Tr rules.moveUp}" />
+                      <Button Classes="icon reorder" Name="RuleDown" Command="{Binding $parent[UserControl].((vm:RulesViewModel)DataContext).MoveDownCommand}" CommandParameter="{Binding}"
+                              Content="{ui:Icon ArrowDown, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.moveDown}" ToolTip.Tip="{l:Tr rules.moveDown}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="RulesEmpty" Classes="secondary" Text="{l:Tr rules.empty}" TextWrapping="Wrap" Margin="4,8" IsVisible="{Binding IsEmpty}" />
+          </Panel>
+        </DockPanel>
+
+        <!-- The journal of the rules. -->
+        <DockPanel Grid.Column="1" Name="RuleJournalPane" IsVisible="{Binding IsJournalShown}" Margin="8,0">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="subtitle" Text="{l:Tr rules.journal}" />
+              <TextBlock Classes="caption" Text="{l:Tr rules.journal.intro}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Name="RuleJournalClear" Classes="outline" Command="{Binding ClearJournalCommand}" Content="{l:Tr rules.journal.clear}" VerticalAlignment="Top" Margin="0,0,6,0" />
+            <Button Grid.Column="2" Name="RuleJournalClose" Classes="icon" Command="{Binding HideJournalCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                    AutomationProperties.Name="{l:Tr rules.journal.close}" ToolTip.Tip="{l:Tr rules.journal.close}" />
+          </Grid>
+          <Panel>
+            <TextBlock Name="RuleJournalEmpty" Classes="secondary" Text="{l:Tr rules.journal.empty}" IsVisible="{Binding IsJournalEmpty}" TextWrapping="Wrap" />
+            <ScrollViewer>
+              <ItemsControl Name="RuleJournalList" ItemsSource="{Binding Journal}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RuleLogItemViewModel">
+                    <Border Classes="ruleStep" Margin="0,0,0,6">
+                      <StackPanel Spacing="3">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Message}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding When}" Margin="12,0,0,0" />
+                        </Grid>
+                        <TextBlock Classes="caption" TextWrapping="Wrap">
+                          <Run Text="{Binding Rule}" FontWeight="Medium" />
+                          <Run Text="{l:Tr text.separator.dot}" />
+                          <Run Text="{Binding Done}" />
+                        </TextBlock>
+                        <TextBlock Classes="caption" Text="{Binding Kind}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsProblem}" />
+                        <SelectableTextBlock Classes="code" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Panel>
+        </DockPanel>
+
+        <!-- The rule chosen. -->
+        <DockPanel Grid.Column="1" Name="RuleEditor" IsVisible="{Binding ShowsEditor}">
+          <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="8,12,8,0">
+            <TextBlock Name="RuleError" Classes="error" Text="{Binding ErrorText}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+              <Button Name="RuleTest" Classes="outline" Command="{Binding TestCommand}" ToolTip.Tip="{l:Tr rules.test.tip}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ContentControl Content="{ui:Icon Play, SizeKey=Size.Icon.Small}" />
+                  <TextBlock Text="{l:Tr rules.test}" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="1" Name="RuleApplyNow" Classes="outline" Margin="6,0,0,0" Command="{Binding ApplyNowCommand}" Content="{l:Tr rules.applyNow}" ToolTip.Tip="{l:Tr rules.applyNow.tip}" />
+              <Button Grid.Column="2" Name="RuleDuplicate" Classes="icon" Margin="6,0,0,0" Command="{Binding DuplicateCommand}" IsVisible="{Binding !IsNew}" Content="{ui:Icon Copy}"
+                      AutomationProperties.Name="{l:Tr rules.duplicate}" ToolTip.Tip="{l:Tr rules.duplicate}" />
+              <Button Grid.Column="3" Name="RuleDelete" Classes="icon" Command="{Binding DeleteCommand}" IsVisible="{Binding !IsNew}" Content="{ui:Icon Trash}"
+                      AutomationProperties.Name="{l:Tr rules.delete}" ToolTip.Tip="{l:Tr rules.delete}" />
+              <TextBlock Grid.Column="4" Name="RuleStatus" Classes="caption" Text="{Binding StatusText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12,0" />
+              <Button Grid.Column="5" Name="RuleSave" Classes="primary" Command="{Binding SaveCommand}" Content="{l:Tr rules.save}" MinWidth="110" />
+            </Grid>
+          </StackPanel>
+
+          <ScrollViewer Name="RuleEditorScroll">
+            <StackPanel Spacing="14" Margin="8,0,14,0">
+              <TextBlock Classes="subtitle" Text="{Binding EditorTitle}" />
+              <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel>
+                  <TextBlock Classes="fieldLabel" Text="{l:Tr rules.field.name}" />
+                  <TextBox Name="RuleNameBox" Text="{Binding EditName}" AutomationProperties.Name="{l:Tr rules.field.name}" />
+                </StackPanel>
+                <CheckBox Grid.Column="2" Name="RuleEnabled" IsChecked="{Binding EditEnabled}" Content="{l:Tr rules.enabled}" VerticalAlignment="Bottom" />
+              </Grid>
+
+              <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="{l:Tr rules.when}" />
+                <ContentControl Name="RuleConditions" Content="{Binding Root}" />
+                <TextBlock Classes="caption" Text="{l:Tr rules.always}" IsVisible="{Binding MatchesEverything}" TextWrapping="Wrap" Margin="2,0,0,0" />
+              </StackPanel>
+
+              <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="{l:Tr rules.then}" />
+                <ItemsControl Name="RuleSteps" ItemsSource="{Binding Steps}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Button Name="RuleAddStep" Classes="outline" HorizontalAlignment="Left" Command="{Binding AddStepCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" />
+                    <TextBlock Text="{l:Tr rules.step.add}" />
+                  </StackPanel>
+                </Button>
+                <Border Name="RuleSendsNotice" Classes="notice" IsVisible="{Binding SendsMail}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                    <TextBlock Grid.Column="1" Text="{l:Tr rules.sends.notice}" TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+
+              <TextBlock Classes="caption" Text="{l:Tr rules.hint}" TextWrapping="Wrap" />
+
+              <!-- What a script can do, for those who write them. -->
+              <StackPanel Spacing="6" IsVisible="{Binding CanRunScripts}">
+                <Button Name="RuleScriptHelp" Classes="outline" HorizontalAlignment="Left" Command="{Binding ToggleScriptHelpCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Code, SizeKey=Size.Icon.Small}" />
+                    <TextBlock Text="{l:Tr rules.script.help}" />
+                  </StackPanel>
+                </Button>
+                <Border Name="RuleScriptHelpText" Classes="ruleStep" IsVisible="{Binding IsScriptHelpShown}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{l:Tr rules.script.help.intro}" TextWrapping="Wrap" />
+                    <SelectableTextBlock Classes="code" Text="{l:Tr rules.script.help.reference}" />
+                    <TextBlock Classes="caption" Text="{l:Tr rules.script.help.example}" />
+                    <SelectableTextBlock Classes="code" Text="{l:Tr rules.script.help.sample}" />
+                    <TextBlock Classes="caption" Text="{l:Tr rules.script.help.limits}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- What "Test" found. -->
+              <StackPanel Name="RuleTestResults" Spacing="4" IsVisible="{Binding HasTestResults}">
+                <TextBlock Classes="section" Text="{l:Tr rules.test.results}" />
+                <ItemsControl ItemsSource="{Binding TestResults}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RuleTestItem">
+                      <Grid ColumnDefinitions="*,Auto" Margin="2,2">
+                        <TextBlock TextTrimming="CharacterEllipsis">
+                          <Run Text="{Binding Subject}" FontWeight="Medium" />
+                          <Run Text="{l:Tr text.separator.dot}" />
+                          <Run Text="{Binding Sender}" />
+                        </TextBlock>
+                        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding When}" Margin="12,0,0,0" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

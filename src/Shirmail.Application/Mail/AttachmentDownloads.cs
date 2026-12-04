@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.Collections.Frozen;
+using Shirmail.Domain.Accounts;
+using Shirmail.Domain.Mail;
+
+namespace Shirmail.Application.Mail;
+
+/// <summary>
+/// Use case: write one attachment to a destination the user asked for (save dialog, Downloads, or
+/// the temporary copy of a preview). Shirmail never runs an attachment by itself: opening one is an
+/// explicit request, confirmed for files that can run code (<see cref="AttachmentOpening"/>).
+/// </summary>
+public sealed class AttachmentDownloads
+{
+    private readonly IMailStore _store;
+    private readonly MailAccess _access;
+
+    public AttachmentDownloads(IMailStore store, MailAccess access)
+    {
+        _store = store;
+        _access = access;
+    }
+
+    public async Task<SyncReport> SaveAsync(AccountId accountId, MessageKey key, AttachmentInfo attachment, Stream destination, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        ArgumentNullException.ThrowIfNull(destination);
+        var summary = await _store.GetMessageAsync(key, cancellationToken).ConfigureAwait(false);
+        var folder = summary is null ? null : await _store.GetFolderAsync(summary.FolderId, cancellationToken).ConfigureAwait(false);
+        if (summary is null || folder is null)
+        {
+            return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
+        }
+
+        // A message downloaded in one request knows its attachments, not yet their part numbers.
+        var known = (await _store.GetContentAsync(key, cancellationToken).ConfigureAwait(false))?.Attachments ?? [attachment];
+        var index = IndexOf(known, attachment);
+        if (attachment.PartSpecifier is null && index < 0)
+        {
+            // Not an attachment of this message: never fall back on another part.
+            return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
+        }
+
+        return await _access.RunAsync(accountId, async (_, session, ct) =>
+        {
+            if (await session.SelectForReadingAsync(folder.Path, ct).ConfigureAwait(false) != summary.UidValidity)
+            {
+                return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
+            }
+
+            var part = attachment.PartSpecifier
+                       ?? (await AttachmentParts.ResolveAsync(session, summary.Uid, known, ct).ConfigureAwait(false)).ElementAtOrDefault(index)?.PartSpecifier;
+            if (part is null || !await session.CopyPartAsync(summary.Uid, part, destination, ct).ConfigureAwait(false))
+            {
+                return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
+            }
+
+            await destination.FlushAsync(ct).ConfigureAwait(false);
+            return new SyncReport(SyncStatus.Success);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static int IndexOf(IReadOnlyList<AttachmentInfo> attachments, AttachmentInfo attachment)
+    {
+        for (var i = 0; i < attachments.Count; i++)
+        {
+            if (attachments[i] == attachment)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Extensions of files that can run code, or make the system run it, when opened (programs,
+    /// scripts, shortcuts, installers, disk images, documents with macros, add-ins) on Windows,
+    /// macOS or Linux.
+    /// </summary>
+    private static readonly FrozenSet<string> Executable = new[]
+    {
+        // Programs and libraries
+        ".exe", ".com", ".scr", ".pif", ".dll", ".cpl", ".ocx", ".sys", ".drv", ".msc", ".gadget", ".app", ".elf", ".run", ".appimage",
+        // Scripts
+        ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".ps1xml", ".psc1", ".vb", ".vbs", ".vbe", ".js", ".jse", ".mjs", ".wsf", ".wsh", ".wsc", ".sct",
+        ".hta", ".jar", ".py", ".pyw", ".pl", ".rb", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".command", ".tool", ".applescript", ".scpt", ".workflow",
+        // Shortcuts and system settings
+        ".lnk", ".url", ".scf", ".inf", ".reg", ".settingcontent-ms", ".library-ms", ".search-ms", ".desktop", ".webloc", ".chm", ".hlp", ".mht", ".mhtml", ".xbap",
+        // Installers and packages
+        ".msi", ".msp", ".mst", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appref-ms", ".application", ".vsix", ".pkg", ".mpkg", ".deb", ".rpm", ".snap", ".flatpakref",
+        // Disk images
+        ".iso", ".img", ".vhd", ".vhdx", ".dmg",
+        // Documents with macros and Office add-ins
+        ".docm", ".dotm", ".xlsm", ".xltm", ".xlsb", ".xlam", ".xll", ".pptm", ".potm", ".ppsm", ".ppam", ".sldm", ".accde", ".mdb", ".mde", ".accdb",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a file can run code when opened; the UI warns about them.</summary>
+    public static bool IsPotentiallyExecutable(string fileName)
+    {
+        // Windows ignores trailing dots and spaces: "invoice.exe. " opens as a program.
+        var name = (fileName ?? string.Empty).Trim().TrimEnd('.', ' ');
+        return Executable.Contains(Path.GetExtension(name));
+    }
+}

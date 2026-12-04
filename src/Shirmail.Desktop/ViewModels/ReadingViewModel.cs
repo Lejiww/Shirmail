@@ -1,0 +1,981 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Mail;
+using Shirmail.Desktop.Localization;
+using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
+using Shirmail.Domain.Mail;
+
+namespace Shirmail.Desktop.ViewModels;
+
+public enum ReadingState
+{
+    Empty,
+    Loading,
+    Loaded,
+    Unavailable,
+}
+
+/// <summary>Reading pane: headers immediately from the list, body as safe plain text.</summary>
+public sealed partial class ReadingViewModel : ObservableObject, IDisposable
+{
+    private readonly Account _mailboxAccount;
+
+    // Account of the message shown: the mailbox's or, in the unified inbox, the account that received the message.
+    private Account _account;
+    private readonly MailQueries _queries;
+    private readonly AttachmentDownloads _downloads;
+    private readonly MessageImages _images;
+    private readonly PreferencesSession _preferences;
+    private readonly IFileDialogs _files;
+    private readonly IShellFeedback _feedback;
+    private readonly Localizer _localizer;
+
+    // Remote images of the shown message: stored HTML and what the user asked for this message only.
+    private string? _storedHtml;
+    private bool _imagesRequested;
+    private bool _trackersRequested;
+    private CancellationTokenSource? _imagesCts;
+
+    /// <summary>Account of the message shown (in the unified inbox, the one that received it).</summary>
+    public Account ShownAccount => _account;
+
+    /// <summary>The system web view, when it can show HTML messages; otherwise the built-in renderer.</summary>
+    public HtmlEditorSupport? WebView { get; init; }
+
+    /// <summary>Meetings by e-mail (none: invitations are shown as ordinary messages).</summary>
+    public Application.Calendar.MeetingInvitations? Meetings { get; init; }
+
+    /// <summary>Time zone of the calendar, in which invitations say when a meeting is.</summary>
+    public TimeZoneInfo CalendarZone { get; init; } = TimeZoneInfo.Local;
+
+    /// <summary>The invitation, answer or cancellation the message carries, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInvitation))]
+    public partial InvitationCardViewModel? Invitation { get; set; }
+
+    public bool HasInvitation => Invitation is not null;
+
+    private bool _webViewFailed;
+
+    /// <summary>
+    /// The message body shows in the system web view, in a fixed area that scrolls by itself, below a
+    /// fixed header (a native view cannot be clipped by the pane's scrolling); otherwise the whole
+    /// message scrolls, rendered by the built-in renderer.
+    /// </summary>
+    public bool UsesWebView => WebView?.ReaderPage is not null && !_webViewFailed;
+
+    /// <summary>The web view could not start (missing runtime…): the built-in renderer takes over.</summary>
+    public void OnWebViewFailed()
+    {
+        if (!_webViewFailed)
+        {
+            _webViewFailed = true;
+            OnPropertyChanged(nameof(UsesWebView));
+            NotifyThreadShape();
+        }
+    }
+
+    /// <summary>
+    /// The whole conversation in the reader page of the system web view, one card per message, oldest
+    /// first: the message selected in the list, and the others around it, each expanded or collapsed
+    /// in place (a native view cannot be cut into several areas of a scrolling pane).
+    /// </summary>
+    public bool IsThread => UsesWebView && !IsConversationEntry && Message?.Summary.Conversation is { Count: > 1 };
+
+    /// <summary>In a conversation, each message lists its attachments in its own card, under its text.</summary>
+    public bool ShowAttachmentsPanel => HasAttachments && !IsThread;
+
+    /// <summary>The text of a plain-text message, in its own area (a conversation shows it in its card).</summary>
+    public bool ShowTextArea => ShowText && !IsThread;
+
+    /// <summary>The message selected in the list, expanded in the conversation (the user can fold it).</summary>
+    public bool IsFocusExpanded { get; private set; } = true;
+
+    /// <summary>The older messages of a long conversation, folded into one line until the user asks.</summary>
+    public bool OlderShown { get; private set; }
+
+    /// <summary>Something shown in the conversation changed: a message loaded, expanded, got its images...</summary>
+    public event EventHandler? ThreadChanged;
+
+    /// <summary>Reply, reply all or forward asked from the card of a message of the conversation.</summary>
+    public event EventHandler<ThreadActionEventArgs>? ActionRequested;
+
+    /// <summary>Who handles <see cref="ActionRequested"/>: without one, the cards offer no reply.</summary>
+    public bool HasActionHandler => ActionRequested is not null;
+
+    /// <summary>Where an attachment opened from another message of the conversation is shown: the pane.</summary>
+    private ReadingViewModel? _previewTarget;
+
+    private void NotifyThreadShape()
+    {
+        OnPropertyChanged(nameof(IsThread));
+        OnPropertyChanged(nameof(ShowAttachmentsPanel));
+        OnPropertyChanged(nameof(ShowTextArea));
+        OnPropertyChanged(nameof(ShowHtmlArea));
+        RaiseThreadChanged();
+    }
+
+    private void RaiseThreadChanged() => ThreadChanged?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The card of <paramref name="id"/>: the selected message (null entry) or another one of the conversation.</summary>
+    private bool TryFindCard(string? id, out ConversationEntryViewModel? entry)
+    {
+        entry = null;
+        if (id is null || Message is not { } message)
+        {
+            return false;
+        }
+
+        if (id == ThreadPage.IdOf(message.Key))
+        {
+            return true;
+        }
+
+        entry = Earlier.Concat(Later).FirstOrDefault(e => ThreadPage.IdOf(e.Item.Key) == id);
+        return entry is not null;
+    }
+
+    /// <summary>The conversation as the reader page shows it.</summary>
+    public ThreadPageModel BuildThreadPage() => ThreadPage.Build(this, _localizer);
+
+    /// <summary>Folds or unfolds a message of the conversation; unfolded the first time, it loads.</summary>
+    public async Task ToggleCardAsync(string? id)
+    {
+        if (!TryFindCard(id, out var entry))
+        {
+            return;
+        }
+
+        if (entry is null)
+        {
+            IsFocusExpanded = !IsFocusExpanded;
+            RaiseThreadChanged();
+            return;
+        }
+
+        await entry.ToggleCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Shows the older messages folded into one line.</summary>
+    public void ShowOlder()
+    {
+        OlderShown = true;
+        RaiseThreadChanged();
+    }
+
+    /// <summary>Unfolds every message of the conversation, or folds them all but the selected one.</summary>
+    public async Task ExpandAllAsync(bool expand)
+    {
+        OlderShown |= expand;
+        IsFocusExpanded = true;
+        var entries = Earlier.Concat(Later).Where(e => e.IsExpanded != expand).ToList();
+        RaiseThreadChanged();
+        await Task.WhenAll(entries.Select(e => e.ToggleCommand.ExecuteAsync(null)));
+    }
+
+    /// <summary>Opens or saves attachment <paramref name="index"/> of a message of the conversation.</summary>
+    public Task OpenCardAttachmentAsync(string? id, int index, bool save)
+    {
+        if (!TryFindCard(id, out var entry))
+        {
+            return Task.CompletedTask;
+        }
+
+        var reading = entry is null ? this : entry.Reading;
+        if (reading is null || index < 0 || index >= reading.Attachments.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        var item = reading.Attachments[index];
+        return save ? reading.SaveAttachmentCommand.ExecuteAsync(item) : reading.OpenAttachmentCommand.ExecuteAsync(item);
+    }
+
+    /// <summary>Loads the remote images of a message of the conversation, for this message only.</summary>
+    public Task LoadCardImagesAsync(string? id) =>
+        !TryFindCard(id, out var entry) ? Task.CompletedTask
+        : entry is null ? LoadImagesCommand.ExecuteAsync(null)
+        : entry.Reading?.LoadImagesCommand.ExecuteAsync(null) ?? Task.CompletedTask;
+
+    /// <summary>Reply, reply all or forward from the card of a message, once its content is loaded.</summary>
+    public void RequestCardAction(string? id, ThreadAction action)
+    {
+        if (!TryFindCard(id, out var entry) || Message is not { } message)
+        {
+            return;
+        }
+
+        var (item, reading) = entry is null ? (message, this) : (entry.Item, entry.Reading);
+        if (reading is { IsLoaded: true })
+        {
+            ActionRequested?.Invoke(this, new ThreadActionEventArgs(item, reading, action));
+        }
+    }
+
+    public ReadingViewModel(Account account, MailQueries queries, AttachmentDownloads downloads, MessageImages images, PreferencesSession preferences, IFileDialogs files, IShellFeedback feedback, Localizer localizer)
+    {
+        _mailboxAccount = account;
+        _account = account;
+        _queries = queries;
+        _downloads = downloads;
+        _images = images;
+        _preferences = preferences;
+        _files = files;
+        _feedback = feedback;
+        _localizer = localizer;
+    }
+
+    [RelayCommand]
+    private async Task SaveAttachmentAsync(AttachmentItemViewModel? item)
+    {
+        if (item is null || Message is not { } message)
+        {
+            return;
+        }
+
+        bool succeeded;
+        try
+        {
+            var stream = await _files.SaveFileAsync(_localizer["attachment.save"], item.FileName, CancellationToken.None);
+            if (stream is null)
+            {
+                return;
+            }
+
+            await using (stream)
+            {
+                succeeded = (await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, stream, CancellationToken.None)).Succeeded;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A read-only folder, a full disk, a file in use: said, nothing else changes.
+            succeeded = false;
+        }
+
+        _feedback.Notify(succeeded
+            ? _localizer.Format("attachment.saved", ("name", item.FileName))
+            : _localizer.Format("attachment.failed", ("name", item.FileName)));
+    }
+
+    [RelayCommand]
+    private async Task SaveAllAttachmentsAsync()
+    {
+        if (Message is not { } message || Attachments.Count == 0)
+        {
+            return;
+        }
+
+        var create = await _files.PickFolderAsync(_localizer["attachment.saveAll"], CancellationToken.None);
+        if (create is null)
+        {
+            return;
+        }
+
+        var saved = 0;
+        string? failed = null;
+        foreach (var item in Attachments.ToList())
+        {
+            try
+            {
+                var stream = await create(item.FileName);
+                if (stream is null)
+                {
+                    continue;
+                }
+
+                await using (stream)
+                {
+                    if ((await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, stream, CancellationToken.None)).Succeeded)
+                    {
+                        saved++;
+                        continue;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The others are still saved; the first one that failed is named.
+            }
+
+            failed ??= item.FileName;
+        }
+
+        _feedback.Notify(failed is null
+            ? _localizer.Plural("attachment.savedAll", saved)
+            : _localizer.Format("attachment.failed", ("name", failed)));
+    }
+
+    /// <summary>
+    /// Opens an attachment: a format the web view shows (PDF, text, image…) replaces the message body;
+    /// any other file is saved to Downloads and opened by the system's default application, as a
+    /// double-click would; a file that can run code is opened only after a confirmation explaining why.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenAttachmentAsync(AttachmentItemViewModel? item)
+    {
+        if (item is null || Message is not { } message)
+        {
+            return;
+        }
+
+        var mode = AttachmentOpening.ModeOf(item.Attachment);
+        if (mode == AttachmentOpenMode.Preview && UsesWebView && AttachmentOpening.PreviewFileName(item.Attachment) is { } previewName)
+        {
+            await PreviewAttachmentAsync(item, message, previewName);
+            return;
+        }
+
+        if (mode == AttachmentOpenMode.ConfirmThenSystem
+            && !await _feedback.ConfirmAsync(
+                _localizer["attachment.run.title"],
+                _localizer.Format("attachment.run.message", ("name", item.FileName)),
+                _localizer["attachment.run.confirm"],
+                destructive: true))
+        {
+            return;
+        }
+
+        await DownloadAndLaunchAsync(item, message);
+    }
+
+    /// <summary>The attachment shown in place of the message body, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPreviewing))]
+    public partial AttachmentPreview? Preview { get; private set; }
+
+    public bool IsPreviewing => Preview is not null;
+
+    /// <summary>Back to the message from an attachment preview.</summary>
+    [RelayCommand]
+    private void ClosePreview()
+    {
+        if (Preview is not { } preview)
+        {
+            return;
+        }
+
+        Preview = null;
+        _files.DeletePreviewFile(preview.Address.LocalPath);
+    }
+
+    /// <summary>The previewed attachment, in the system's default application instead.</summary>
+    [RelayCommand]
+    private Task OpenPreviewExternallyAsync() =>
+        Preview is { } preview && (preview.Source ?? this) is { Message: { } message } source ? source.DownloadAndLaunchAsync(preview.Item, message) : Task.CompletedTask;
+
+    /// <summary>Saves the previewed attachment, from the message it belongs to.</summary>
+    [RelayCommand]
+    private Task SavePreviewAsync() =>
+        Preview is { } preview ? (preview.Source ?? this).SaveAttachmentCommand.ExecuteAsync(preview.Item) : Task.CompletedTask;
+
+    private async Task PreviewAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, string previewName)
+    {
+        // An attachment of another message of the conversation shows where the body is: in the pane.
+        var target = _previewTarget ?? this;
+        var shown = target.Message;
+        target.ClosePreview();
+        CreatedFile? file;
+        try
+        {
+            file = await _files.CreatePreviewFileAsync(previewName, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            file = null;
+        }
+
+        if (file is null || !await WriteAttachmentAsync(item, message, file))
+        {
+            _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
+            return;
+        }
+
+        // The user moved to another message during the download: the preview no longer belongs here.
+        if (ReferenceEquals(Message, message) && ReferenceEquals(target.Message, shown))
+        {
+            target.Preview = new AttachmentPreview(item, new Uri(file.Path)) { Source = this };
+        }
+        else
+        {
+            _files.DeletePreviewFile(file.Path);
+        }
+    }
+
+    private async Task DownloadAndLaunchAsync(AttachmentItemViewModel item, MessageItemViewModel message)
+    {
+        CreatedFile? file;
+        try
+        {
+            file = await _files.CreateInDownloadsAsync(item.FileName, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            file = null;
+        }
+
+        if (file is null || !await WriteAttachmentAsync(item, message, file))
+        {
+            _feedback.Notify(_localizer.Format("attachment.failed", ("name", item.FileName)));
+            return;
+        }
+
+        var name = Path.GetFileName(file.Path);
+        _feedback.Notify(await _files.LaunchFileAsync(file.Path, CancellationToken.None)
+            ? _localizer.Format("attachment.downloaded", ("name", name))
+            : _localizer.Format("attachment.downloadedNotOpened", ("name", name)));
+    }
+
+    /// <summary>Writes the attachment into a file just created; an incomplete file is removed.</summary>
+    private async Task<bool> WriteAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, CreatedFile file)
+    {
+        bool succeeded;
+        await using (file.Content)
+        {
+            try
+            {
+                succeeded = (await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, file.Content, CancellationToken.None)).Succeeded;
+            }
+            catch (IOException)
+            {
+                succeeded = false;
+            }
+        }
+
+        if (!succeeded)
+        {
+            _files.DeleteIncompleteFile(file);
+        }
+
+        return succeeded;
+    }
+
+    public ObservableCollection<AttachmentItemViewModel> Attachments { get; } = [];
+
+    /// <summary>A message shown inside a conversation: it never loads a conversation of its own.</summary>
+    public bool IsConversationEntry { get; init; }
+
+    /// <summary>Messages of the conversation before the one shown, oldest first (collapsed).</summary>
+    public ObservableCollection<ConversationEntryViewModel> Earlier { get; } = [];
+
+    /// <summary>Messages of the conversation after the one shown (a reply sent from another folder).</summary>
+    public ObservableCollection<ConversationEntryViewModel> Later { get; } = [];
+
+    public bool HasEarlier => Earlier.Count > 0;
+
+    public bool HasLater => Later.Count > 0;
+
+    /// <summary>The loaded content (used to quote replies and forward attachments).</summary>
+    public MessageContent? Content { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(IsLoading), nameof(IsLoaded), nameof(IsUnavailable), nameof(HasMessage), nameof(ShowHtml), nameof(ShowText), nameof(ShowSafeTextNotice), nameof(ShowHtmlArea), nameof(ShowTextArea))]
+    public partial ReadingState State { get; set; }
+
+    /// <summary>Sanitized HTML of the message (no script, nothing fetched), or null for a plain-text message.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHtml), nameof(ShowText), nameof(HasHtml), nameof(ShowSafeTextNotice), nameof(ShowHtmlArea), nameof(ShowTextArea))]
+    public partial string? Html { get; set; }
+
+    /// <summary>The user's choice for this message: formatted (default) or plain text.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHtml), nameof(ShowText), nameof(FormatToggleText), nameof(ShowSafeTextNotice), nameof(ShowHtmlArea), nameof(ShowTextArea))]
+    public partial bool PreferHtml { get; set; } = true;
+
+    /// <summary>Remote images found in the message and not loaded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBlockedImages), nameof(BlockedImagesText))]
+    public partial int BlockedRemoteImages { get; set; }
+
+    /// <summary>Tracking pixels detected in the message (blocked or loaded).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice), nameof(TrackerNoticeText))]
+    public partial int TrackingPixels { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TrackersBlocked), nameof(TrackerNoticeText))]
+    public partial int BlockedTrackingPixels { get; set; }
+
+    /// <summary>A label is shown in the message where each tracking pixel stands.</summary>
+    [ObservableProperty]
+    public partial bool HighlightTrackers { get; set; }
+
+    // The display is prepared again with or without the labels; nothing more is requested than what was already allowed.
+    partial void OnHighlightTrackersChanged(bool value) => UiTasks.Observe(LoadRemoteImagesAsync(always: true));
+
+    /// <summary>What is known of each tracking pixel of the message, without any request.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<TrackerDetailViewModel> TrackerDetails { get; set; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFailedImages), nameof(FailedImagesText))]
+    public partial int FailedImages { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingImages { get; set; }
+
+    /// <summary>The user chose to keep the tracking pixels of this message blocked: the notice goes away.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice))]
+    public partial bool TrackerNoticeDismissed { get; set; }
+
+    public bool HasHtml => Html is not null;
+
+    public bool ShowHtml => IsLoaded && Html is not null && PreferHtml;
+
+    public bool ShowText => IsLoaded && !ShowHtml;
+
+    /// <summary>Kept visible while the next message loads: toggling a native WebView2 can leave it blank.</summary>
+    public bool ShowHtmlArea => IsThread || ShowHtml || IsLoading;
+
+    /// <summary>An HTML message shown as text (old cache or the user's choice).</summary>
+    public bool ShowSafeTextNotice => ShowText && WasHtml;
+
+    public string FormatToggleText => _localizer[PreferHtml ? "reading.format.text" : "reading.format.html"];
+
+    public bool HasBlockedImages => BlockedRemoteImages > 0;
+
+    public string BlockedImagesText => _localizer.Plural("reading.remoteImagesBlocked", BlockedRemoteImages);
+
+    public bool ShowTrackerNotice => TrackingPixels > 0 && _preferences.Current.WarnTrackingPixels && !TrackerNoticeDismissed;
+
+    public bool TrackersBlocked => BlockedTrackingPixels > 0;
+
+    public string TrackerNoticeText => TrackersBlocked
+        ? _localizer.Plural("reading.trackers.blocked", BlockedTrackingPixels)
+        : _localizer.Plural("reading.trackers.loaded", TrackingPixels);
+
+    public bool HasFailedImages => FailedImages > 0;
+
+    public string FailedImagesText => _localizer.Plural("reading.remoteImagesFailed", FailedImages);
+
+    /// <summary>A link the user agreed to open; the view hands it to the system browser or mail client.</summary>
+    public event EventHandler<Uri>? LinkApproved;
+
+    [ObservableProperty]
+    public partial MessageItemViewModel? Message { get; set; }
+
+    [ObservableProperty]
+    public partial string Body { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RecipientsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string DetailsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowDetails { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSafeTextNotice))]
+    public partial bool WasHtml { get; set; }
+
+    [ObservableProperty]
+    public partial string ErrorText { get; set; } = string.Empty;
+
+    public bool IsEmpty => State == ReadingState.Empty;
+
+    public bool IsLoading => State == ReadingState.Loading;
+
+    public bool IsLoaded => State == ReadingState.Loaded;
+
+    public bool IsUnavailable => State == ReadingState.Unavailable;
+
+    public bool HasMessage => State != ReadingState.Empty;
+
+    public bool HasAttachments => Attachments.Count > 0;
+
+    public string AttachmentsTitle => _localizer.Plural("reading.attachments", Attachments.Count);
+
+    public string SenderAddress => Message?.Summary.From?.Address ?? string.Empty;
+
+    public string DateText => Message?.TimeText ?? string.Empty;
+
+    public string FullDateText => Message is null ? string.Empty : DisplayFormat.FullDate(Message.Summary.Date, _localizer);
+
+    private MessageItemViewModel? _pending;
+
+    // The message shown is loaded with its conversation: selecting it again reloads nothing.
+    private bool _settled;
+
+    public async Task ShowAsync(MessageItemViewModel? message, CancellationToken cancellationToken)
+    {
+        // The list was refreshed and the same message is selected again (a new row for it): nothing to
+        // reload, the body stays as it is instead of being emptied and shown again.
+        if (message is not null && Message is { } current && _settled
+            && current.Key == message.Key && current.Summary.Conversation?.Count == message.Summary.Conversation?.Count
+            && ReferenceEquals(_account, message.Owner ?? _mailboxAccount))
+        {
+            _pending = message;
+            Message = message;
+            return;
+        }
+
+        Reset(message);
+        if (message is null)
+        {
+            State = ReadingState.Empty;
+            return;
+        }
+
+        ShowRecipients(message.Summary);
+        State = ReadingState.Loading;
+
+        // The other messages of the conversation come from the local cache: listed while the body loads.
+        var thread = LoadConversationAsync(message, cancellationToken);
+        try
+        {
+            if (!await ShowContentAsync(message, cancellationToken))
+            {
+                UiTasks.Observe(thread);
+                return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            UiTasks.Observe(thread);
+            return;
+        }
+
+        State = ReadingState.Loaded;
+        RaiseThreadChanged();
+        await thread;
+        _settled = ReferenceEquals(_pending, message) && !cancellationToken.IsCancellationRequested;
+        await LoadRemoteImagesAsync();
+    }
+
+    /// <summary>Empties the pane for <paramref name="message"/> (or for nothing).</summary>
+    private void Reset(MessageItemViewModel? message)
+    {
+        _settled = false;
+        _pending = message;
+        _account = message?.Owner ?? _mailboxAccount;
+        Message = message;
+        Content = null;
+        Invitation = null;
+        ClosePreview();
+        Attachments.Clear();
+        Body = string.Empty;
+        WasHtml = false;
+        Html = null;
+        ResetRemoteImages();
+        ClearConversation();
+        PreferHtml = true;
+        ShowDetails = false;
+        IsFocusExpanded = true;
+        OlderShown = false;
+        NotifyThreadShape();
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(ShowAttachmentsPanel));
+        OnPropertyChanged(nameof(SenderAddress));
+        OnPropertyChanged(nameof(DateText));
+        OnPropertyChanged(nameof(FullDateText));
+    }
+
+    private void ShowRecipients(Domain.Mail.MessageSummary summary)
+    {
+        var toMe = summary.To.Any(a => a.Address.Equals(_account.EmailAddress, StringComparison.OrdinalIgnoreCase));
+        RecipientsText = toMe || summary.To.Count == 0
+            ? _localizer["reading.toMe"]
+            : _localizer.Format("reading.to", ("recipients", DisplayText.List(_localizer, summary.To.Select(a => a.Label))));
+        DetailsText = _localizer.Format("reading.details.to", ("recipients", DisplayText.List(_localizer, summary.To.Select(a => a.Address))));
+    }
+
+    /// <summary>
+    /// Reads the body (the cache, else the server) and shows it with its invitation and attachments. False when
+    /// another message was chosen meanwhile, or when the body is unavailable (the pane then says why).
+    /// </summary>
+    private async Task<bool> ShowContentAsync(MessageItemViewModel message, CancellationToken cancellationToken)
+    {
+        var result = await _queries.GetContentAsync(_account.Id, message.Summary.Key, cancellationToken);
+        if (!ReferenceEquals(_pending, message))
+        {
+            return false;
+        }
+
+        if (result.Status != ContentStatus.Loaded || result.Content is null)
+        {
+            ErrorText = result.Failure is { ServerOutcome: { } outcome }
+                ? _localizer.Format("reading.unavailable.server", ("reason", _localizer[$"probe.outcome.{outcome}"]))
+                : _localizer["reading.unavailable"];
+            State = ReadingState.Unavailable;
+            return false;
+        }
+
+        var content = result.Content;
+        Body = content.PlainText;
+        WasHtml = content.HadHtml;
+        if (content.Html is { } stored)
+        {
+            // First render without any request; replies and forwards quote this form, never remote images.
+            _storedHtml = stored;
+            var blocked = await _images.PrepareAsync(stored, _account.EmailAddress, RemoteImagePolicy.None, cancellationToken);
+            if (!ReferenceEquals(_pending, message))
+            {
+                return false;
+            }
+
+            content = content with { Html = blocked.Html };
+            Show(blocked);
+        }
+
+        Content = content;
+        if (Meetings is { } meetings && content.Calendar is not null)
+        {
+            var card = await InvitationCardViewModel.CreateAsync(content.Calendar, _account, meetings, _feedback, _localizer, CalendarZone, message.Summary.From?.Address, cancellationToken);
+            if (!ReferenceEquals(_pending, message))
+            {
+                return false;
+            }
+
+            Invitation = card;
+        }
+
+        if (content.Cc.Count > 0)
+        {
+            DetailsText += "\n" + _localizer.Format("reading.details.cc", ("recipients", DisplayText.List(_localizer, content.Cc.Select(a => a.Address))));
+        }
+
+        foreach (var attachment in content.Attachments)
+        {
+            Attachments.Add(new AttachmentItemViewModel(attachment, _localizer) { Open = OpenAttachmentCommand, Save = SaveAttachmentCommand });
+        }
+
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(ShowAttachmentsPanel));
+        OnPropertyChanged(nameof(AttachmentsTitle));
+        return true;
+    }
+
+    /// <summary>The other messages of a conversation, around the one shown.</summary>
+    private async Task LoadConversationAsync(MessageItemViewModel message, CancellationToken cancellationToken)
+    {
+        if (IsConversationEntry || message.Summary.Conversation is not { Count: > 1 } conversation)
+        {
+            return;
+        }
+
+        IReadOnlyList<Domain.Mail.MessageSummary> thread;
+        try
+        {
+            thread = await _queries.GetConversationAsync(_account.Id, conversation.ThreadId, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_pending, message))
+        {
+            return;
+        }
+
+        var now = message.Summary.Date;
+        var shown = thread.FirstOrDefault(m => m.Key == message.Key || (m.MessageIdHeader is { } id && id == message.Summary.MessageIdHeader));
+        foreach (var summary in thread.Where(m => !ReferenceEquals(m, shown)))
+        {
+            var entry = new ConversationEntryViewModel(
+                new MessageItemViewModel(summary, _localizer, now) { Owner = _account },
+                DisplayFormat.FullDate(summary.Date, _localizer),
+                CreateEntryReading);
+            entry.PropertyChanged += OnEntryChanged;
+            (summary.Date <= message.Summary.Date ? Earlier : Later).Add(entry);
+        }
+
+        OnPropertyChanged(nameof(HasEarlier));
+        OnPropertyChanged(nameof(HasLater));
+        RaiseThreadChanged();
+
+        // As in any conversation view: the messages not read yet are unfolded.
+        if (IsThread)
+        {
+            foreach (var unread in Earlier.Concat(Later).Where(e => e.Item.Summary.IsUnread && !e.IsExpanded).ToList())
+            {
+                UiTasks.Observe(unread.ToggleCommand.ExecuteAsync(null));
+            }
+        }
+    }
+
+    private ReadingViewModel CreateEntryReading()
+    {
+        var reading = new ReadingViewModel(_account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer)
+        {
+            IsConversationEntry = true,
+            Meetings = Meetings,
+            CalendarZone = CalendarZone,
+            _previewTarget = this,
+        };
+        reading.PropertyChanged += OnEntryReadingChanged;
+        return reading;
+    }
+
+    private void OnEntryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ConversationEntryViewModel.IsExpanded) or nameof(ConversationEntryViewModel.Reading))
+        {
+            RaiseThreadChanged();
+        }
+    }
+
+    private void OnEntryReadingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(State) or nameof(Html) or nameof(BlockedRemoteImages) or nameof(IsLoadingImages) or nameof(PreferHtml))
+        {
+            RaiseThreadChanged();
+        }
+    }
+
+    private void ClearConversation()
+    {
+        foreach (var entry in Earlier.Concat(Later))
+        {
+            entry.PropertyChanged -= OnEntryChanged;
+            if (entry.Reading is { } reading)
+            {
+                reading.PropertyChanged -= OnEntryReadingChanged;
+            }
+
+            entry.Dispose();
+        }
+
+        Earlier.Clear();
+        Later.Clear();
+        OnPropertyChanged(nameof(HasEarlier));
+        OnPropertyChanged(nameof(HasLater));
+    }
+
+    /// <summary>Loads the remote images of this message, even when the settings do not load them automatically.</summary>
+    [RelayCommand]
+    private Task LoadImagesAsync()
+    {
+        _imagesRequested = true;
+        return LoadRemoteImagesAsync();
+    }
+
+    /// <summary>The user decided to load the tracking pixels of this message anyway.</summary>
+    [RelayCommand]
+    private Task LoadTrackersAsync()
+    {
+        _trackersRequested = true;
+        return LoadRemoteImagesAsync();
+    }
+
+    [RelayCommand]
+    private void KeepTrackersBlocked() => TrackerNoticeDismissed = true;
+
+    /// <summary>
+    /// Second render, with the images the policy allows. Superseded when another message is shown;
+    /// a failed image only falls back to its alternative text.
+    /// </summary>
+    private async Task LoadRemoteImagesAsync(bool always = false)
+    {
+        var message = _pending;
+        var policy = MessageImages.PolicyFor(_preferences.Current, _imagesRequested, _trackersRequested) with
+        {
+            TrackerMark = HighlightTrackers ? _localizer["reading.trackers.mark"] : null,
+        };
+        var wanted = (policy.LoadImages && BlockedRemoteImages > 0) || (policy.LoadTrackers && BlockedTrackingPixels > 0);
+        if (_storedHtml is not { } stored || !(wanted || always))
+        {
+            return;
+        }
+
+        _imagesCts?.Cancel();
+        _imagesCts?.Dispose();
+        var cts = _imagesCts = new CancellationTokenSource();
+        IsLoadingImages = wanted;
+        try
+        {
+            var prepared = await _images.PrepareAsync(stored, _account.EmailAddress, policy, cts.Token);
+            if (ReferenceEquals(_pending, message) && !cts.IsCancellationRequested)
+            {
+                Show(prepared);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_imagesCts, cts))
+            {
+                IsLoadingImages = false;
+            }
+        }
+    }
+
+    private void Show(PreparedHtml prepared)
+    {
+        Html = prepared.Html;
+        BlockedRemoteImages = prepared.BlockedImages;
+        TrackingPixels = prepared.Trackers;
+        BlockedTrackingPixels = prepared.BlockedTrackers;
+        TrackerDetails = [.. prepared.TrackerDetails.Select((t, i) => TrackerDetailViewModel.From(t, i + 1, _localizer))];
+        FailedImages = prepared.FailedImages;
+    }
+
+    /// <summary>Stops a download of remote images still running.</summary>
+    public void Dispose()
+    {
+        ClosePreview();
+        ClearConversation();
+        _imagesCts?.Cancel();
+        _imagesCts?.Dispose();
+        _imagesCts = null;
+    }
+
+    private void ResetRemoteImages()
+    {
+        _imagesCts?.Cancel();
+        _imagesCts?.Dispose();
+        _imagesCts = null;
+        _storedHtml = null;
+        _imagesRequested = false;
+        _trackersRequested = false;
+        IsLoadingImages = false;
+        HighlightTrackers = false;
+        TrackerNoticeDismissed = false;
+        BlockedRemoteImages = 0;
+        TrackingPixels = 0;
+        BlockedTrackingPixels = 0;
+        TrackerDetails = [];
+        FailedImages = 0;
+    }
+
+    [RelayCommand]
+    private void ToggleDetails() => ShowDetails = !ShowDetails;
+
+    [RelayCommand]
+    private void ToggleFormat() => PreferHtml = !PreferHtml;
+
+    /// <summary>
+    /// A link clicked in an HTML message. Only web and mail links are accepted, and the real address
+    /// is shown before anything opens: the text of a link can lie about where it goes.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenLinkAsync(string? address)
+    {
+        if (!Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https" or "mailto"))
+        {
+            _feedback.Notify(_localizer["reading.link.unsupported"]);
+            return;
+        }
+
+        if (await _feedback.ConfirmAsync(
+                _localizer["reading.link.title"],
+                _localizer.Format("reading.link.message", ("address", uri.AbsoluteUri)),
+                _localizer["reading.link.open"],
+                destructive: false))
+        {
+            LinkApproved?.Invoke(this, uri);
+        }
+    }
+}

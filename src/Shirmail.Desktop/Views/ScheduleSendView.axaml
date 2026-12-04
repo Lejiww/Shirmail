@@ -1,0 +1,147 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  "Send later": ready-made times or a date and time of one's own, what happens next explained plainly.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.ScheduleSendView"
+             x:DataType="vm:ScheduleSendViewModel">
+  <UserControl.Styles>
+    <!-- One row per time: the whole row is the button, the chosen one gets the turquoise ring -->
+    <Style Selector="Button.timeOption">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="48" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    </Style>
+    <Style Selector="Button.timeOption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.timeOption.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.timeOption ContentControl.check">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.timeOption.selected ContentControl.check">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="StackPanel.reveal[IsVisible=True], Border.reveal[IsVisible=True], TextBlock.reveal[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="ScheduleCard" Classes="card dialogCard" Width="500" BoxShadow="{DynamicResource Shadow.Dialog}"
+          AutomationProperties.Name="{Binding TitleText}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="*,Auto,Auto">
+      <ScrollViewer MaxHeight="600">
+        <StackPanel Margin="28,26,28,20" Spacing="16">
+          <!-- Header: a soft round icon, the title and what this does -->
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top">
+              <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon.Header}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="4" VerticalAlignment="Center">
+              <TextBlock Name="ScheduleTitle" Classes="subtitle" Text="{Binding TitleText}" />
+              <TextBlock Classes="secondary" Text="{Binding IntroText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Ready-made times -->
+          <ItemsControl Name="ScheduleOptions" ItemsSource="{Binding Options}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SendTimeOption">
+                <Button Classes="timeOption" Classes.selected="{Binding IsSelected}"
+                        Command="{Binding $parent[UserControl].((vm:ScheduleSendViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
+                        AutomationProperties.Name="{Binding AccessibleName}">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding TimeText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <ContentControl Grid.Column="2" Classes="check" Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- A date and time of one's own -->
+          <Button Name="CustomTimeButton" Classes="timeOption" Classes.selected="{Binding IsCustom}" Command="{Binding ChooseCustomCommand}"
+                  AutomationProperties.Name="{l:Tr schedule.option.custom}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <TextBlock Grid.Column="1" Text="{l:Tr schedule.option.custom}" FontWeight="Medium" VerticalAlignment="Center" />
+              <ContentControl Grid.Column="2" Classes="check" Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+          <Grid Name="CustomTimeFields" Classes="reveal" ColumnDefinitions="*,12,*" IsVisible="{Binding IsCustom}">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="caption" Text="{l:Tr schedule.date}" />
+              <CalendarDatePicker Name="ScheduleDate" SelectedDate="{Binding CustomDate}" DisplayDateStart="{Binding FirstDate}" HorizontalAlignment="Stretch" MinWidth="0"
+                                  AutomationProperties.Name="{l:Tr schedule.date}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <TextBlock Classes="caption" Text="{l:Tr schedule.time}" />
+              <TimePicker Name="ScheduleTime" SelectedTime="{Binding CustomTime}" MinuteIncrement="5" HorizontalAlignment="Stretch" MinWidth="0"
+                          AutomationProperties.Name="{l:Tr schedule.time}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- When it leaves, said in full -->
+          <Grid Name="ScheduleSummary" Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding !HasError}">
+            <ContentControl Content="{ui:Icon Sent, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Top" Margin="2,2,10,0" />
+            <TextBlock Grid.Column="1" Name="ScheduleSummaryText" Text="{Binding SummaryText}" TextWrapping="Wrap" FontWeight="Medium" />
+          </Grid>
+          <TextBlock Name="ScheduleError" Classes="error reveal" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+
+          <!-- What happens until then, and if Shirmail is closed -->
+          <Border Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Card}" Padding="14,12">
+            <Grid ColumnDefinitions="Auto,*">
+              <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,10,0" />
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Classes="caption" Text="{Binding ExplainWait}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption" Text="{Binding ExplainOpen}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Grid.Row="1" Classes="divider" />
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="28,14,28,20">
+        <Button Name="ScheduleCancelButton" Classes="outline" Content="{l:Tr action.cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Name="ScheduleConfirmButton" Classes="primary" Command="{Binding ConfirmCommand}" IsDefault="True" MinHeight="38">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ConfirmText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

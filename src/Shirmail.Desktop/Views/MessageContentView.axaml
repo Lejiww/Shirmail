@@ -1,0 +1,280 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Content of a message (state, body, attachments), shared by the reading pane and the message window.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:html="clr-namespace:TheArtOfDev.HtmlRenderer.Avalonia;assembly=Avalonia.HtmlRenderer"
+             x:Class="Shirmail.Desktop.Views.MessageContentView"
+             x:DataType="vm:ReadingViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.attachmentCard">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="MinWidth" Value="200" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.attachmentCard:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.attachmentMain, Button.attachmentArrow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.attachmentMain">
+      <Setter Property="Padding" Value="12,9,8,9" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.attachmentArrow">
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.attachmentMain:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.attachmentArrow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.attachmentArrow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+    <Style Selector="TextBlock.attachmentIcon">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.ReadingTitle}" />
+    </Style>
+    <Style Selector="StackPanel.statusLine TextBlock.icon">
+      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Small}" />
+    </Style>
+  </UserControl.Styles>
+  <Panel>
+  <!-- Whole message (Part All), or its notices and attachments only (Part Notices) -->
+  <StackPanel Name="InlineContent" Spacing="16">
+    <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoading}">
+      <ContentControl Content="{ui:Icon Loading}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+      <TextBlock Classes="secondary" Text="{l:Tr reading.loading}" />
+    </StackPanel>
+    <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsUnavailable}">
+      <ContentControl Content="{ui:Icon Warning}" Foreground="{DynamicResource Brush.Warning}" />
+      <TextBlock Name="ReadingError" Classes="secondary" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+    </StackPanel>
+    <!-- HTML: privacy notices (remote images, tracking pixels) and format switch -->
+    <StackPanel Spacing="8" IsVisible="{Binding HasHtml}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <ContentControl Content="{ui:Icon Lock}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0"
+                        IsVisible="{Binding HasBlockedImages}" />
+        <TextBlock Grid.Column="1" Name="BlockedImagesNotice" Classes="caption" Text="{Binding BlockedImagesText}" TextWrapping="Wrap"
+                   VerticalAlignment="Center" IsVisible="{Binding HasBlockedImages}" />
+        <Button Grid.Column="2" Name="LoadImagesButton" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding LoadImagesCommand}"
+                IsVisible="{Binding HasBlockedImages}" IsEnabled="{Binding !IsLoadingImages}">
+          <TextBlock Text="{l:Tr reading.remoteImages.load}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />
+        </Button>
+        <Button Grid.Column="3" Name="FormatToggle" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding ToggleFormatCommand}">
+          <TextBlock Text="{Binding FormatToggleText}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />
+        </Button>
+      </Grid>
+      <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoadingImages}">
+        <ContentControl Content="{ui:Icon Loading}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <TextBlock Classes="caption" Text="{l:Tr reading.remoteImages.loading}" />
+      </StackPanel>
+      <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasFailedImages}">
+        <ContentControl Content="{ui:Icon Warning}" Foreground="{DynamicResource Brush.Warning}" />
+        <TextBlock Name="FailedImagesNotice" Classes="caption" Text="{Binding FailedImagesText}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <!-- Tracking pixels: detected before any request, blocked unless the user decides otherwise -->
+      <Border Name="TrackerNotice" IsVisible="{Binding ShowTrackerNotice}" Background="{DynamicResource Brush.Surface.App}"
+              CornerRadius="{DynamicResource Radius.Control}" Padding="10,7">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+          <ContentControl Content="{ui:Icon Tracker}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Name="TrackerNoticeText" Classes="caption" Text="{Binding TrackerNoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <!-- What a tracking pixel is, then what is known of each one. Addresses are plain text: opening one would be the request that was blocked. -->
+            <Button Name="TrackerInfo" Classes="icon small" Content="{ui:Icon Info}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{l:Tr reading.trackers.details}" AutomationProperties.HelpText="{l:Tr reading.trackers.info}"
+                    ToolTip.ShowDelay="150">
+              <ToolTip.Tip>
+                <StackPanel MaxWidth="360" Spacing="6">
+                  <TextBlock FontWeight="SemiBold" Text="{l:Tr reading.trackers.infoTitle}" TextWrapping="Wrap" />
+                  <TextBlock Text="{l:Tr reading.trackers.info}" TextWrapping="Wrap" />
+                  <TextBlock FontWeight="Medium" Text="{l:Tr reading.trackers.details}" TextWrapping="Wrap" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <ScrollViewer MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Name="TrackerDetailsPanel" Width="380" Spacing="8" Margin="4">
+                      <TextBlock FontWeight="SemiBold" Text="{l:Tr reading.trackers.infoTitle}" TextWrapping="Wrap" />
+                      <TextBlock Classes="caption" Text="{l:Tr reading.trackers.info}" TextWrapping="Wrap" />
+                      <Border Classes="divider" Margin="0,4" />
+                      <TextBlock FontWeight="SemiBold" Text="{l:Tr reading.trackers.detailsTitle}" TextWrapping="Wrap" />
+                      <TextBlock Classes="caption" Text="{l:Tr reading.trackers.detailsHint}" TextWrapping="Wrap" />
+                      <ItemsControl Name="TrackerDetailsList" ItemsSource="{Binding TrackerDetails}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:TrackerDetailViewModel">
+                            <Border Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}" Padding="10,8">
+                              <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Secondary}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="caption" Text="{Binding Service}" TextWrapping="Wrap" IsVisible="{Binding HasService}" />
+                                <TextBlock Classes="caption" Text="{Binding Status}" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding Reasons}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                      <TextBlock Classes="caption" Text="{Binding}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Classes="caption" Text="{Binding Size}" TextWrapping="Wrap" IsVisible="{Binding HasSize}" />
+                                <TextBlock Classes="caption" Text="{l:Tr reading.trackers.detail.address}" FontWeight="Medium" Margin="0,2,0,0" />
+                                <SelectableTextBlock Classes="caption" Text="{Binding Address}" TextWrapping="Wrap" MaxLines="6" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <ToggleButton Name="HighlightTrackersButton" Classes="icon" Width="{DynamicResource Size.IconButton.Small}" Height="{DynamicResource Size.IconButton.Small}"
+                          Padding="0" VerticalAlignment="Center" Content="{ui:Icon Highlight, SizeKey=Size.Icon.Small}" IsChecked="{Binding HighlightTrackers}"
+                          AutomationProperties.Name="{l:Tr reading.trackers.highlight}" ToolTip.Tip="{l:Tr reading.trackers.highlight}" />
+          </StackPanel>
+          <Button Grid.Column="2" Name="LoadTrackersButton" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding LoadTrackersCommand}"
+                  IsVisible="{Binding TrackersBlocked}" IsEnabled="{Binding !IsLoadingImages}">
+            <TextBlock Text="{l:Tr reading.trackers.load}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />
+          </Button>
+          <Button Grid.Column="3" Name="KeepTrackersBlockedButton" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding KeepTrackersBlockedCommand}"
+                  IsVisible="{Binding TrackersBlocked}">
+            <TextBlock Text="{l:Tr reading.trackers.keepBlocked}" Foreground="{DynamicResource Brush.Text.Secondary}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />
+          </Button>
+        </Grid>
+      </Border>
+    </StackPanel>
+    <Border IsVisible="{Binding ShowSafeTextNotice}" Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}" Padding="10,7">
+      <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8">
+        <ContentControl Content="{ui:Icon Lock}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <TextBlock Classes="caption" Text="{l:Tr reading.htmlAsText}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <StackPanel Name="InlineBody" Spacing="16">
+      <SelectableTextBlock Name="ReadingBody" Text="{Binding Body}" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720" HorizontalAlignment="Left"
+                           FontSize="{DynamicResource FontSize.Body}" IsVisible="{Binding ShowText}" />
+
+      <!-- Sanitized HTML, rendered without scripts by the built-in renderer; HTML mail is designed for a light page, kept in both themes.
+           Its text is bound in code, only where it is shown (never under the web view). -->
+      <Border Name="HtmlFrame" IsVisible="{Binding ShowHtml}" Background="{DynamicResource Brush.Html.Background}"
+              CornerRadius="{DynamicResource Radius.Control}" Padding="{DynamicResource Padding.Html}" ClipToBounds="True">
+        <html:HtmlLabel Name="HtmlBody" Background="Transparent" BaseStylesheet="{DynamicResource Html.BaseStylesheet}"
+                        IsContextMenuEnabled="False" HorizontalAlignment="Stretch" AutoSize="False" AutoSizeHeightOnly="True" />
+      </Border>
+    </StackPanel>
+
+    <!-- Attachments (metadata only) -->
+    <StackPanel Name="AttachmentsPanel" Spacing="10" IsVisible="{Binding ShowAttachmentsPanel}">
+      <Border Classes="divider" />
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Name="AttachmentsTitle" FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Secondary}" Text="{Binding AttachmentsTitle}" VerticalAlignment="Center" />
+        <Border Grid.Column="1" Width="6" />
+        <Button Grid.Column="2" Name="SaveAllButton" Classes="icon" Width="NaN" Padding="4,0" HorizontalAlignment="Left"
+                Command="{Binding SaveAllAttachmentsCommand}">
+          <TextBlock Text="{l:Tr attachment.saveAll}" Foreground="{DynamicResource Brush.Text.Link}" FontWeight="Medium" FontSize="{DynamicResource FontSize.Secondary}" />
+        </Button>
+        <!-- The same action as the link: one stop for the keyboard and for screen readers. -->
+        <Button Grid.Column="3" Name="SaveAllIconButton" Classes="icon" Content="{ui:Icon Download}" Command="{Binding SaveAllAttachmentsCommand}"
+                IsTabStop="False" AutomationProperties.AccessibilityView="Raw" ToolTip.Tip="{l:Tr attachment.saveAll}" />
+      </Grid>
+      <ItemsControl ItemsSource="{Binding Attachments}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:AttachmentItemViewModel">
+            <!-- The card saves the attachment; its arrow opens a menu (Open, Save as). -->
+            <Border Classes="attachmentCard">
+              <Grid ColumnDefinitions="*,Auto">
+                <Button Name="AttachmentSave" Classes="attachmentMain" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}"
+                        Command="{Binding Save}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <ui:IconView Classes="attachmentIcon" Kind="{Binding Icon}" VerticalAlignment="Center" c:ThemeBrush.Foreground="{Binding IconBrushKey}" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" MaxWidth="200" FontSize="{DynamicResource FontSize.Secondary}" FontWeight="Medium" />
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Mini}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsRisky}" />
+                        <TextBlock Classes="caption" Text="{Binding SizeText}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Name="AttachmentMenu" Classes="attachmentArrow" Content="{ui:Icon Expand, SizeKey=Size.Icon.Caption}"
+                        AutomationProperties.Name="{Binding MenuName}" ToolTip.Tip="{Binding MenuName}">
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                      <MenuItem Name="AttachmentOpenItem" Header="{l:Tr attachment.open}" Icon="{ui:Icon OpenWindow, SizeKey=Size.Icon.Small}" Command="{Binding Open}" CommandParameter="{Binding}" />
+                      <MenuItem Name="AttachmentSaveItem" Header="{l:Tr attachment.saveAs}" Icon="{ui:Icon Download, SizeKey=Size.Icon.Small}" Command="{Binding Save}" CommandParameter="{Binding}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+
+  <!-- Body only (Part Body), filling its area and scrolling by itself: the system web view, or the text -->
+  <Panel Name="FillBody" IsVisible="False">
+    <!-- An attachment opened in place of the body: a locked web view showing a temporary copy of it -->
+    <Grid Name="PreviewPanel" RowDefinitions="Auto,*" IsVisible="{Binding IsPreviewing}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,8">
+        <Button Name="PreviewBackButton" Classes="outline" Command="{Binding ClosePreviewCommand}" ToolTip.Tip="{l:Tr attachment.preview.back}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Back, SizeKey=Size.Icon.Small}" />
+            <TextBlock Text="{l:Tr attachment.preview.back}" />
+          </StackPanel>
+        </Button>
+        <TextBlock Grid.Column="1" Name="PreviewTitle" Text="{Binding Preview.FileName, FallbackValue=''}" FontWeight="SemiBold"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0,10,0" />
+        <Button Grid.Column="2" Name="PreviewOpenButton" Classes="icon" Content="{ui:Icon OpenWindow}" Command="{Binding OpenPreviewExternallyCommand}"
+                AutomationProperties.Name="{l:Tr attachment.preview.openExternally}" ToolTip.Tip="{l:Tr attachment.preview.openExternally}" />
+        <Button Grid.Column="3" Name="PreviewSaveButton" Classes="icon" Content="{ui:Icon Download}" Command="{Binding SavePreviewCommand}"
+                AutomationProperties.Name="{l:Tr attachment.preview.save}" ToolTip.Tip="{l:Tr attachment.preview.save}" />
+      </Grid>
+      <Border Grid.Row="1" Name="PreviewFrame" Background="{DynamicResource Brush.Html.Background}" CornerRadius="{DynamicResource Radius.Control}"
+              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+        <Border Name="PreviewHost" />
+      </Border>
+    </Grid>
+    <Panel Name="FillMessage" IsVisible="{Binding !IsPreviewing}">
+      <ScrollViewer Name="FillTextScroll" IsVisible="{Binding ShowTextArea}" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock Name="FillReadingBody" Text="{Binding Body}" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720"
+                             HorizontalAlignment="Left" FontSize="{DynamicResource FontSize.Body}" Margin="0,0,0,16" />
+      </ScrollViewer>
+      <Border Name="FillHtmlFrame" IsVisible="{Binding ShowHtmlArea}" Background="{DynamicResource Brush.Html.Background}"
+              CornerRadius="{DynamicResource Radius.Control}">
+        <Border Name="ReaderHost" />
+      </Border>
+    </Panel>
+  </Panel>
+  </Panel>
+</UserControl>

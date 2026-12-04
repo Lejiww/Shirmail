@@ -1,0 +1,83 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+        xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+        xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+        x:Class="Shirmail.Desktop.Views.TrayMenuWindow"
+        x:DataType="vm:ShellViewModel"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        Topmost="True"
+        CanResize="False"
+        SizeToContent="WidthAndHeight"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Title="{l:Tr tray.menu}"
+        AutomationProperties.Name="{l:Tr tray.menu}">
+  <Window.Styles>
+    <Style Selector="Button.trayItem">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.MenuItem}" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.trayItem:pointerover /template/ ContentPresenter, Button.trayItem:focus-visible /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="Button.trayItem:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Pressed}" />
+    </Style>
+    <Style Selector="Button.trayItem.danger">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Name="MenuCard"
+          Margin="12"
+          MinWidth="230"
+          Padding="6"
+          Background="{DynamicResource Brush.Menu.Background}"
+          BorderBrush="{DynamicResource Brush.Menu.Border}"
+          BorderThickness="1"
+          CornerRadius="{DynamicResource Radius.Menu}"
+          BoxShadow="{DynamicResource Shadow.Menu}">
+    <StackPanel Spacing="2">
+      <StackPanel Orientation="Horizontal" Spacing="10" Margin="10,6,10,8">
+        <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20" />
+        <TextBlock Text="{l:Tr app.name}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Primary}" />
+      </StackPanel>
+      <Button Name="OpenItem" Classes="trayItem" Command="{Binding ShowWindowCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ContentControl Content="{ui:Icon OpenWindow, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+          <TextBlock Text="{l:Tr tray.open}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Name="NewMessageItem" Classes="trayItem" Command="{Binding NewMessageCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ContentControl Content="{ui:Icon Compose, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+          <TextBlock Text="{l:Tr tray.newMessage}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button Name="CheckMailItem" Classes="trayItem" Command="{Binding SyncNowCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ContentControl Content="{ui:Icon Refresh, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+          <TextBlock Text="{l:Tr tray.checkMail}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Border Classes="divider" Margin="6,4" />
+      <Button Name="QuitItem" Classes="trayItem danger" Command="{Binding QuitCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ContentControl Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+          <TextBlock Text="{l:Tr tray.quit}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
+  </Border>
+</Window>

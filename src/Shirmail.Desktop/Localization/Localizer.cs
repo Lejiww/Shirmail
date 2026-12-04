@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.ComponentModel;
+using System.Globalization;
+using System.Text;
+
+namespace Shirmail.Desktop.Localization;
+
+/// <summary>
+/// Resolves translation keys for the current language with fallback to English, then to
+/// <c>[key]</c>. Raises <see cref="PropertyChanged"/> for the indexer when the language changes,
+/// so every <c>{l:Tr}</c> binding refreshes live.
+/// </summary>
+public sealed class Localizer : INotifyPropertyChanged
+{
+    private const string IndexerName = "Item[]";
+
+    private readonly IReadOnlyDictionary<string, LanguageFile> _languages;
+    private readonly LanguageFile? _reference;
+    private LanguageFile? _current;
+
+    public Localizer(IReadOnlyDictionary<string, LanguageFile> languages, string languageCode)
+    {
+        ArgumentNullException.ThrowIfNull(languages);
+        _languages = languages;
+        _languages.TryGetValue(LanguageCatalog.ReferenceLanguage, out _reference);
+        SetLanguage(languageCode);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The instance used by XAML markup; set once by the application at startup.</summary>
+    public static Localizer? Current { get; set; }
+
+    /// <summary>Languages discovered from files, sorted by native name.</summary>
+    public IReadOnlyList<LanguageInfo> AvailableLanguages =>
+        [.. _languages.Values.Select(l => l.Info).OrderBy(l => l.NativeName, StringComparer.CurrentCultureIgnoreCase)];
+
+    public string CurrentLanguage => _current?.Info.Code ?? LanguageCatalog.ReferenceLanguage;
+
+    public CultureInfo Culture => _current?.Culture ?? CultureInfo.GetCultureInfo(LanguageCatalog.ReferenceLanguage);
+
+    public string this[string key] => Get(key);
+
+    /// <summary>Switches language; unknown codes fall back to English. Returns the code actually applied.</summary>
+    public string SetLanguage(string? languageCode)
+    {
+        var next = languageCode is not null && _languages.TryGetValue(languageCode, out var found) ? found : _reference;
+        if (!ReferenceEquals(next, _current))
+        {
+            _current = next;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(IndexerName));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item"));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLanguage)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Culture)));
+        }
+
+        return CurrentLanguage;
+    }
+
+    public string Get(string key)
+    {
+        var value = Resolve(key);
+        return value?.Text ?? value?.PluralForms?["other"] ?? Missing(key);
+    }
+
+    /// <summary>Replaces named placeholders such as <c>{host}</c>; values are inserted as plain text.</summary>
+    public string Format(string key, params (string Name, object? Value)[] arguments) =>
+        Substitute(Get(key), arguments);
+
+    public string Plural(string key, long count, params (string Name, object? Value)[] arguments)
+    {
+        var value = Resolve(key);
+        string template;
+        if (value?.PluralForms is { } forms)
+        {
+            var category = PluralRules.Category(CurrentLanguage, count);
+            template = forms.TryGetValue(category, out var form) ? form : forms["other"];
+        }
+        else
+        {
+            template = value?.Text ?? Missing(key);
+        }
+
+        return Substitute(template, [("count", count), .. arguments]);
+    }
+
+    /// <summary>True when the key exists in the reference (English) file.</summary>
+    public bool HasReferenceKey(string key) => _reference?.Entries.ContainsKey(key) == true;
+
+    private static string Missing(string key) => $"[{key}]";
+
+    private LocalizedValue? Resolve(string key)
+    {
+        // An empty translation counts as missing: English shows instead (only English may be empty on purpose).
+        if (_current is not null && _current.Entries.TryGetValue(key, out var value)
+            && (value.Text is not "" || ReferenceEquals(_current, _reference)))
+        {
+            return value;
+        }
+
+        return _reference is not null && _reference.Entries.TryGetValue(key, out var fallback) ? fallback : null;
+    }
+
+    private string Substitute(string template, (string Name, object? Value)[] arguments)
+    {
+        if (arguments.Length == 0 || !template.Contains('{', StringComparison.Ordinal))
+        {
+            return template;
+        }
+
+        var builder = new StringBuilder(template.Length + 16);
+        var i = 0;
+        while (i < template.Length)
+        {
+            var open = template.IndexOf('{', i);
+            var close = open < 0 ? -1 : template.IndexOf('}', open + 1);
+            if (open < 0 || close < 0)
+            {
+                builder.Append(template, i, template.Length - i);
+                break;
+            }
+
+            builder.Append(template, i, open - i);
+            var name = template.AsSpan(open + 1, close - open - 1);
+            var replaced = false;
+            foreach (var (argName, argValue) in arguments)
+            {
+                if (name.Equals(argName, StringComparison.Ordinal))
+                {
+                    builder.Append(argValue is IFormattable formattable ? formattable.ToString(null, Culture) : argValue?.ToString());
+                    replaced = true;
+                    break;
+                }
+            }
+
+            if (!replaced)
+            {
+                builder.Append(template, open, close - open + 1);
+            }
+
+            i = close + 1;
+        }
+
+        return builder.ToString();
+    }
+}

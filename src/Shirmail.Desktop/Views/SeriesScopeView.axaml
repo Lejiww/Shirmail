@@ -1,0 +1,26 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  A repeating event changed or deleted: this date only, or the whole series. Cancel is the safe default.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.SeriesScopeView"
+             x:DataType="vm:SeriesScopeViewModel">
+  <Border Classes="card" Width="440" BoxShadow="{DynamicResource Shadow.Dialog}" Padding="28,24" AutomationProperties.Name="{Binding Title}">
+    <StackPanel Spacing="18">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <ContentControl Content="{ui:Icon Repeat, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Selection.Accent}" VerticalAlignment="Center" />
+        <TextBlock Name="ScopeTitle" Classes="subtitle" Text="{Binding Title}" TextWrapping="Wrap" />
+      </StackPanel>
+      <TextBlock Classes="secondary" Text="{Binding Message}" TextWrapping="Wrap" />
+      <StackPanel Spacing="8">
+        <Button Name="ScopeThisButton" Classes="primary" HorizontalAlignment="Stretch" Content="{Binding ThisLabel}" Command="{Binding ThisOccurrenceCommand}" IsDefault="True" />
+        <Button Name="ScopeAllButton" Classes="outline" HorizontalAlignment="Stretch" Content="{Binding AllLabel}" Command="{Binding WholeSeriesCommand}" />
+        <Button Name="ScopeCancelButton" Classes="outline" HorizontalAlignment="Stretch" Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsCancel="True" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

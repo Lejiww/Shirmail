@@ -1,0 +1,786 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.ComponentModel;
+using System.Reflection;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Shirmail.Application.Preferences;
+using Shirmail.Desktop.Icons;
+using Shirmail.Desktop.Localization;
+using Shirmail.Desktop.Services;
+
+namespace Shirmail.Desktop.ViewModels;
+
+/// <summary>
+/// The application settings, in sections (general, appearance, notifications, reading and privacy, writing,
+/// organising mail, downloads, accounts, about) with a search over their names. Every change applies at once and
+/// is saved; the pages these settings lead to (templates, rules, senders, clean-up, accounts) open from here.
+/// </summary>
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable, IOverlayPage
+{
+    void IOverlayPage.RequestClose() => Close();
+
+    private readonly Localizer _localizer;
+    private readonly AppearanceService _appearance;
+    private readonly IPreferencesStore _store;
+    private readonly ILogger<SettingsViewModel> _logger;
+    private readonly PreferencesSession _session;
+    private bool _loading;
+
+    public SettingsViewModel(
+        PreferencesSession session,
+        Localizer localizer,
+        AppearanceService appearance,
+        IPreferencesStore store,
+        ILogger<SettingsViewModel> logger)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _session = session;
+        _localizer = localizer;
+        _appearance = appearance;
+        _store = store;
+        _logger = logger;
+
+        ThemeOptions = [.. Enum.GetValues<AppTheme>().Select(t => new OptionItem<AppTheme>(t, $"settings.theme.{t}", localizer)
+        {
+            Icon = t switch { AppTheme.Light => IconKind.ThemeLight, AppTheme.Dark => IconKind.ThemeDark, _ => IconKind.ThemeSystem },
+        })];
+        DensityOptions = [.. Enum.GetValues<UiDensity>().Select(d => new OptionItem<UiDensity>(d, $"settings.density.{d}", localizer))];
+        NotificationDetailOptions = [.. Enum.GetValues<NotificationDetail>().Select(d => new NotificationDetailOption(d, localizer))];
+        ReminderDetailOptions = [.. Enum.GetValues<ReminderDetail>().Select(d => new ReminderDetailOption(d, localizer))];
+        NotificationStyleOptions = [.. Enum.GetValues<NotificationStyle>().Select(v => new OptionItem<NotificationStyle>(v, $"settings.notifications.style.{v}", localizer)
+        {
+            Icon = v == NotificationStyle.Shirmail ? IconKind.Bell : IconKind.ThemeSystem,
+        })];
+        NewMailDurationOptions = Durations(localizer);
+        ReminderDurationOptions = Durations(localizer);
+        RuleDurationOptions = Durations(localizer);
+        Languages = localizer.AvailableLanguages;
+        DownloadScopeOptions = [.. Enum.GetValues<DownloadAheadScope>().Select(v => new OptionItem<DownloadAheadScope>(v, $"settings.download.scope.{v}", localizer))];
+        DownloadCountOptions = Counts([25, 50, 100, 250, 500], Preferences.DownloadAheadCount, "settings.download.count.option");
+        DownloadSizeOptions = [.. WithCurrent([256, 1024, 5 * 1024, 25 * 1024], Preferences.DownloadAheadMaxSizeKb).Select(kb => new OptionItem<int>(kb, "settings.download.size", localizer, l => SizeLabel(l, kb)))];
+        DownloadParallelismOptions = Counts([1, 2, 3], Preferences.DownloadAheadParallelism, "settings.download.parallel.option");
+        SyncWindowOptions = Counts([200, 500, 1000, 2000, 5000], Preferences.SyncWindow, "settings.download.syncWindow.option");
+        UndoSendOptions = [.. WithCurrent([0, 5, 10, 20, 30], Preferences.UndoSendSeconds)
+            .Select(n => new OptionItem<int>(n, "settings.sending.undo.option", localizer, l => n == 0 ? l["settings.sending.undo.off"] : l.Plural("settings.sending.undo.option", n)))];
+
+        _loading = true;
+        SelectedTheme = ThemeOptions.First(o => o.Value == Preferences.Theme);
+        SelectedDensity = DensityOptions.First(o => o.Value == Preferences.Density);
+        SelectedLanguage = Languages.FirstOrDefault(l => l.Code.Equals(localizer.CurrentLanguage, StringComparison.OrdinalIgnoreCase));
+        TextScalePercent = Math.Round(Preferences.TextScale * 100);
+        ShowAccent();
+        NotificationsEnabled = Preferences.NotificationsEnabled;
+        NotificationsShowContent = Preferences.NotificationsShowContent;
+        SelectedNotificationDetail = NotificationDetailOptions.First(o => o.Value == Preferences.NewMailDetail);
+        SelectedNotificationStyle = NotificationStyleOptions.First(o => o.Value == Preferences.NotificationStyle);
+        ReminderNotificationsEnabled = Preferences.ReminderNotificationsEnabled;
+        SelectedReminderDetail = ReminderDetailOptions.First(o => o.Value == Preferences.ReminderDetail);
+        RuleNotificationsEnabled = Preferences.RuleNotificationsEnabled;
+        SelectedNewMailDuration = NewMailDurationOptions.First(o => o.Value == Preferences.NewMailNotificationSeconds);
+        SelectedReminderDuration = ReminderDurationOptions.First(o => o.Value == Preferences.ReminderNotificationSeconds);
+        SelectedRuleDuration = RuleDurationOptions.First(o => o.Value == Preferences.RuleNotificationSeconds);
+        CloseToTray = Preferences.CloseToTray;
+        LoadRemoteImages = Preferences.LoadRemoteImages;
+        BlockTrackingPixels = Preferences.BlockTrackingPixels;
+        WarnTrackingPixels = Preferences.WarnTrackingPixels;
+        GroupConversations = Preferences.GroupConversations;
+        DownloadAhead = Preferences.DownloadAhead;
+        SelectedDownloadScope = DownloadScopeOptions.First(o => o.Value == Preferences.DownloadAheadScope);
+        SelectedDownloadCount = DownloadCountOptions.First(o => o.Value == Preferences.DownloadAheadCount);
+        SelectedDownloadSize = DownloadSizeOptions.First(o => o.Value == Preferences.DownloadAheadMaxSizeKb);
+        SelectedDownloadParallelism = DownloadParallelismOptions.First(o => o.Value == Preferences.DownloadAheadParallelism);
+        SelectedSyncWindow = SyncWindowOptions.First(o => o.Value == Preferences.SyncWindow);
+        SelectedUndoSend = UndoSendOptions.First(o => o.Value == Preferences.UndoSendSeconds);
+        _loading = false;
+        Sections =
+        [
+            new(SettingsSection.General, IconKind.Settings, localizer, "settings.language", "settings.closeToTray.title", "settings.closeToTray",
+                "settings.startWithSystem.title"),
+            new(SettingsSection.Appearance, IconKind.ThemeSystem, localizer, "settings.theme", "settings.textSize", "settings.density", "settings.accent",
+                "settings.theme.Light", "settings.theme.Dark", "settings.theme.System"),
+            new(SettingsSection.Notifications, IconKind.Bell, localizer, "settings.notifications.enabled.title", "settings.notifications.content.title",
+                "settings.notifications.detail.Account", "settings.notifications.detail.Sender", "settings.notifications.detail.SenderAndSubject", "settings.notifications.detail.Everything",
+                "settings.notifications.style", "settings.notifications.duration", "settings.reminders.title", "settings.reminders.enabled.title",
+                "settings.ruleNotices.title", "settings.notifications.try"),
+            new(SettingsSection.Reading, IconKind.Shield, localizer, "settings.conversations.title", "settings.privacy.remoteImages.title",
+                "settings.privacy.blockTrackers.title", "settings.privacy.warnTrackers.title"),
+            new(SettingsSection.Writing, IconKind.Compose, localizer, "settings.sending.undo", "settings.signature.title", "settings.templates.title"),
+            new(SettingsSection.Organize, IconKind.Filter, localizer, "settings.rules.title", "settings.senders.title", "settings.cleanup.title"),
+            new(SettingsSection.Downloads, IconKind.Download, localizer, "settings.download.ahead.title", "settings.download.scope",
+                "settings.download.count", "settings.download.size", "settings.download.parallel", "settings.download.syncWindow"),
+            new(SettingsSection.Accounts, IconKind.Account, localizer, "settings.accounts.add", "settings.accounts.order"),
+            new(SettingsSection.About, IconKind.Info, localizer, "settings.about.licences", "settings.about.license"),
+        ];
+        SelectedSection = Sections[0];
+        _localizer.PropertyChanged += OnLocalizerChanged;
+    }
+
+    // ---- Sections and search ----------------------------------------------------------------
+
+    public IReadOnlyList<SettingsSectionViewModel> Sections { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsAppearance), nameof(IsNotifications), nameof(IsReading), nameof(IsWriting),
+        nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAbout))]
+    public partial SettingsSectionViewModel? SelectedSection { get; set; }
+
+    // The list never stays without a section: a click on the selected one keeps it.
+    partial void OnSelectedSectionChanged(SettingsSectionViewModel? oldValue, SettingsSectionViewModel? newValue)
+    {
+        if (newValue is null && oldValue is not null && Sections.Any(s => s.IsMatch))
+        {
+            SelectedSection = oldValue.IsMatch ? oldValue : Sections.First(s => s.IsMatch);
+        }
+    }
+
+    /// <summary>Shows one section (opened from elsewhere, or a link inside the settings).</summary>
+    public void Show(SettingsSection section)
+    {
+        SearchText = string.Empty;
+        SelectedSection = Sections.First(s => s.Section == section);
+    }
+
+    private bool Is(SettingsSection section) => SelectedSection?.Section == section;
+
+    public bool IsGeneral => Is(SettingsSection.General);
+
+    public bool IsAppearance => Is(SettingsSection.Appearance);
+
+    public bool IsNotifications => Is(SettingsSection.Notifications);
+
+    public bool IsReading => Is(SettingsSection.Reading);
+
+    public bool IsWriting => Is(SettingsSection.Writing);
+
+    public bool IsOrganize => Is(SettingsSection.Organize);
+
+    public bool IsDownloads => Is(SettingsSection.Downloads);
+
+    public bool IsAccounts => Is(SettingsSection.Accounts);
+
+    public bool IsAbout => Is(SettingsSection.About);
+
+    /// <summary>Words searched in the names of the sections and of their settings.</summary>
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
+
+    /// <summary>The search finds nothing.</summary>
+    [ObservableProperty]
+    public partial bool HasNoMatch { get; set; }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        foreach (var section in Sections)
+        {
+            section.IsMatch = section.Matches(value);
+        }
+
+        HasNoMatch = Sections.All(s => !s.IsMatch);
+        if (SelectedSection is not { IsMatch: true } && Sections.FirstOrDefault(s => s.IsMatch) is { } first)
+        {
+            SelectedSection = first;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => SearchText = string.Empty;
+
+    [RelayCommand]
+    private void ShowSection(SettingsSection section) => Show(section);
+
+    // ---- Pages the settings lead to ----------------------------------------------------------
+
+    /// <summary>A page of the application is asked for; the shell opens it.</summary>
+    public event EventHandler<SettingsLink>? LinkRequested;
+
+    /// <summary>The pages the shell can open (the rows of the others are hidden).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTemplates), nameof(HasRules), nameof(HasSenders), nameof(HasCleanup), nameof(HasOrganize))]
+    public partial IReadOnlySet<SettingsLink> Links { get; set; } = new HashSet<SettingsLink>();
+
+    public bool HasTemplates => Links.Contains(SettingsLink.Templates);
+
+    public bool HasRules => Links.Contains(SettingsLink.Rules);
+
+    public bool HasSenders => Links.Contains(SettingsLink.Senders);
+
+    public bool HasCleanup => Links.Contains(SettingsLink.Cleanup);
+
+    public bool HasOrganize => HasRules || HasSenders || HasCleanup;
+
+    [RelayCommand]
+    private void Open(SettingsLink link) => LinkRequested?.Invoke(this, link);
+
+    // ---- Text size ---------------------------------------------------------------------------
+
+    /// <summary>One step of the text size buttons, in percent.</summary>
+    public const double TextScaleStep = 10;
+
+    [RelayCommand]
+    private void SmallerText() => TextScalePercent = Math.Max(MinTextScalePercent, TextScalePercent - TextScaleStep);
+
+    [RelayCommand]
+    private void LargerText() => TextScalePercent = Math.Min(MaxTextScalePercent, TextScalePercent + TextScaleStep);
+
+    [RelayCommand]
+    private void ResetTextSize() => TextScalePercent = 100;
+
+    public bool IsDefaultTextSize => Math.Abs(TextScalePercent - 100) < 0.5;
+
+    // ---- About -------------------------------------------------------------------------------
+
+    /// <summary>Opens files with the system (the licences of the components); none: the button is hidden.</summary>
+    public IFileDialogs? Files { get; set; }
+
+    /// <summary>The licences of every component shipped, written next to the executable by the packages.</summary>
+    public static string ThirdPartyNoticesPath => Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
+
+    public bool HasThirdPartyNotices => Files is not null && File.Exists(ThirdPartyNoticesPath);
+
+    [RelayCommand]
+    private async Task OpenThirdPartyNoticesAsync()
+    {
+        if (Files is { } files && File.Exists(ThirdPartyNoticesPath))
+        {
+            await files.LaunchFileAsync(ThirdPartyNoticesPath, CancellationToken.None);
+        }
+    }
+
+    /// <summary>The project's donation pages, opened in the browser on request only.</summary>
+    public static readonly Uri SponsorsPage = new("https://github.com/sponsors/Lejiww");
+
+    public static readonly Uri SupportPage = new("https://liberapay.com/lejiww");
+
+    /// <summary>A web page to open in the browser (a donation page).</summary>
+    public event EventHandler<Uri>? OpenWebRequested;
+
+    [RelayCommand]
+    private void OpenSponsorsPage() => OpenWebRequested?.Invoke(this, SponsorsPage);
+
+    [RelayCommand]
+    private void OpenSupportPage() => OpenWebRequested?.Invoke(this, SupportPage);
+
+    public event EventHandler? CloseRequested;
+
+    public UserPreferences Preferences => _session.Current;
+
+    /// <summary>Accounts section, provided by the shell (it needs the shell feedback channel).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAccountsSection))]
+    public partial AccountsSettingsViewModel? AccountsSection { get; set; }
+
+    public bool HasAccountsSection => AccountsSection is { Items.Count: > 0 };
+
+    public IReadOnlyList<OptionItem<AppTheme>> ThemeOptions { get; }
+
+    public IReadOnlyList<OptionItem<UiDensity>> DensityOptions { get; }
+
+    public IReadOnlyList<LanguageInfo> Languages { get; }
+
+    public double MinTextScalePercent => UserPreferences.MinTextScale * 100;
+
+    public double MaxTextScalePercent => UserPreferences.MaxTextScale * 100;
+
+    public string Version =>
+        typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+
+    public string VersionText => _localizer.Format("settings.about.version", ("version", Version));
+
+    public string TextScaleText => _localizer.Format("settings.textSize.value", ("percent", (int)TextScalePercent));
+
+    [ObservableProperty]
+    public partial OptionItem<AppTheme>? SelectedTheme { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<UiDensity>? SelectedDensity { get; set; }
+
+    [ObservableProperty]
+    public partial LanguageInfo? SelectedLanguage { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TextScaleText), nameof(IsDefaultTextSize))]
+    public partial double TextScalePercent { get; set; }
+
+    /// <summary>The accent colour: the one chosen, or that of the design in the theme shown.</summary>
+    [ObservableProperty]
+    public partial Avalonia.Media.Color AccentColor { get; set; }
+
+    /// <summary>An accent colour was chosen (the design's own can be put back).</summary>
+    public bool HasCustomAccent => Preferences.AccentColor is not null;
+
+    // The colour shown is being read from the preferences, not chosen.
+    private bool _showingAccent;
+
+    private void ShowAccent()
+    {
+        _showingAccent = true;
+        AccentColor = Preferences.AccentColor is { } chosen && Avalonia.Media.Color.TryParse(chosen, out var color)
+            ? color
+            : _appearance.DefaultAccent();
+        _showingAccent = false;
+        OnPropertyChanged(nameof(HasCustomAccent));
+    }
+
+    partial void OnAccentColorChanged(Avalonia.Media.Color value)
+    {
+        if (_showingAccent || _loading)
+        {
+            return;
+        }
+
+        Update(p => p with { AccentColor = $"#{value.R:X2}{value.G:X2}{value.B:X2}" });
+        OnPropertyChanged(nameof(HasCustomAccent));
+    }
+
+    [RelayCommand]
+    private void ResetAccent()
+    {
+        Update(p => p with { AccentColor = null });
+        ShowAccent();
+    }
+
+    [ObservableProperty]
+    public partial bool NotificationsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool NotificationsShowContent { get; set; }
+
+    partial void OnNotificationsEnabledChanged(bool value) => Update(p => p with { NotificationsEnabled = value });
+
+    /// <summary>Content allowed or not, in one switch: sender and subject, or the address alone.</summary>
+    partial void OnNotificationsShowContentChanged(bool value)
+    {
+        if (_loading || SelectedNotificationDetail is null || (SelectedNotificationDetail.Value >= NotificationDetail.SenderAndSubject) == value)
+        {
+            return;
+        }
+
+        SelectedNotificationDetail = NotificationDetailOptions.First(o => o.Value == (value ? NotificationDetail.SenderAndSubject : NotificationDetail.Account));
+    }
+
+    /// <summary>What a new-mail notification shows, each choice with an example of the notification it gives.</summary>
+    public IReadOnlyList<NotificationDetailOption> NotificationDetailOptions { get; }
+
+    [ObservableProperty]
+    public partial NotificationDetailOption? SelectedNotificationDetail { get; set; }
+
+    partial void OnSelectedNotificationDetailChanged(NotificationDetailOption? value)
+    {
+        foreach (var option in NotificationDetailOptions)
+        {
+            option.IsSelected = ReferenceEquals(option, value);
+        }
+
+        if (value is null)
+        {
+            return;
+        }
+
+        var showContent = value.Value >= NotificationDetail.SenderAndSubject;
+        if (NotificationsShowContent != showContent)
+        {
+            var loading = _loading;
+            _loading = true;
+            NotificationsShowContent = showContent;
+            _loading = loading;
+        }
+
+        Update(p => p with { NotificationDetail = value.Value, NotificationsShowContent = showContent });
+    }
+
+    [RelayCommand]
+    private void ChooseNotificationDetail(NotificationDetailOption? option)
+    {
+        if (option is not null)
+        {
+            SelectedNotificationDetail = option;
+        }
+    }
+
+    // ---- Kinds of notification: how they show, how long they stay, reminders and rules ----------
+
+    /// <summary>Shirmail's own notifications (their duration can be set) or the system's.</summary>
+    public IReadOnlyList<OptionItem<NotificationStyle>> NotificationStyleOptions { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesOwnNotifications))]
+    public partial OptionItem<NotificationStyle>? SelectedNotificationStyle { get; set; }
+
+    partial void OnSelectedNotificationStyleChanged(OptionItem<NotificationStyle>? value) =>
+        Update(p => value is null ? p : p with { NotificationStyle = value.Value });
+
+    /// <summary>Shirmail shows its own notifications: their duration can be chosen (the system decides for its own).</summary>
+    public bool UsesOwnNotifications => SelectedNotificationStyle?.Value != NotificationStyle.System;
+
+    /// <summary>The durations offered, the same for every kind: a few seconds, a minute, or until closed.</summary>
+    public IReadOnlyList<OptionItem<int>> NewMailDurationOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> ReminderDurationOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> RuleDurationOptions { get; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedNewMailDuration { get; set; }
+
+    partial void OnSelectedNewMailDurationChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { NewMailNotificationSeconds = value.Value });
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedReminderDuration { get; set; }
+
+    partial void OnSelectedReminderDurationChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { ReminderNotificationSeconds = value.Value });
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedRuleDuration { get; set; }
+
+    partial void OnSelectedRuleDurationChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { RuleNotificationSeconds = value.Value });
+
+    private static OptionItem<int>[] Durations(Localizer localizer) =>
+        [.. UserPreferences.NotificationDurations.Select(n => new OptionItem<int>(n, "settings.notifications.duration", localizer, l =>
+            n == 0 ? l["settings.notifications.duration.untilClosed"]
+            : n % 60 == 0 ? l.Plural("settings.notifications.duration.minutes", n / 60)
+            : l.Plural("settings.notifications.duration.seconds", n)))];
+
+    /// <summary>Calendar reminders show a notification.</summary>
+    [ObservableProperty]
+    public partial bool ReminderNotificationsEnabled { get; set; }
+
+    partial void OnReminderNotificationsEnabledChanged(bool value) => Update(p => p with { ReminderNotificationsEnabled = value });
+
+    /// <summary>What a reminder shows, each choice with an example of the notification it gives.</summary>
+    public IReadOnlyList<ReminderDetailOption> ReminderDetailOptions { get; }
+
+    [ObservableProperty]
+    public partial ReminderDetailOption? SelectedReminderDetail { get; set; }
+
+    partial void OnSelectedReminderDetailChanged(ReminderDetailOption? value)
+    {
+        foreach (var option in ReminderDetailOptions)
+        {
+            option.IsSelected = ReferenceEquals(option, value);
+        }
+
+        if (value is not null)
+        {
+            Update(p => p with { ReminderDetail = value.Value });
+        }
+    }
+
+    [RelayCommand]
+    private void ChooseReminderDetail(ReminderDetailOption? option)
+    {
+        if (option is not null)
+        {
+            SelectedReminderDetail = option;
+        }
+    }
+
+    /// <summary>The notifications that rules ask for are shown.</summary>
+    [ObservableProperty]
+    public partial bool RuleNotificationsEnabled { get; set; }
+
+    partial void OnRuleNotificationsEnabledChanged(bool value) => Update(p => p with { RuleNotificationsEnabled = value });
+
+    /// <summary>Shows a notification (the example of the level chosen), to see how it looks and how long it stays.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTryNotifications))]
+    public partial Action<NotificationKind, string, string>? ShowExample { get; set; }
+
+    public bool CanTryNotifications => ShowExample is not null;
+
+    [RelayCommand]
+    private void TryNotification(NotificationKind kind)
+    {
+        var mail = SelectedNotificationDetail ?? NotificationDetailOptions[0];
+        var (title, body) = kind switch
+        {
+            NotificationKind.Reminder => (SelectedReminderDetail ?? ReminderDetailOptions[0]).Example,
+            NotificationKind.Rule => (_localizer["settings.notifications.example.address"], _localizer["settings.ruleNotices.example"]),
+            _ => (mail.PreviewTitle, mail.PreviewBody),
+        };
+        ShowExample?.Invoke(kind, title, body);
+    }
+
+    /// <summary>Closing the window keeps Shirmail running behind its notification-area icon.</summary>
+    [ObservableProperty]
+    public partial bool CloseToTray { get; set; }
+
+    partial void OnCloseToTrayChanged(bool value) => Update(p => p with { CloseToTray = value });
+
+    // ---- Launch when the session opens ----------------------------------------------------------
+
+    private IStartupRegistration? _startup;
+    private bool _readingStartup;
+
+    /// <summary>
+    /// The launch of Shirmail when the session opens, held by the system: the switch shows what the system
+    /// says, not a copy of it. None, or not supported here: the row is hidden.
+    /// </summary>
+    public IStartupRegistration? Startup
+    {
+        get => _startup;
+        set
+        {
+            _startup = value;
+            OnPropertyChanged(nameof(CanStartWithSystem));
+            ReadStartup();
+        }
+    }
+
+    public bool CanStartWithSystem => _startup is { IsSupported: true };
+
+    [ObservableProperty]
+    public partial bool StartsWithSystem { get; set; }
+
+    partial void OnStartsWithSystemChanged(bool value)
+    {
+        if (_readingStartup || _startup is not { IsSupported: true } startup || startup.TrySetEnabled(value))
+        {
+            return;
+        }
+
+        // The system refused: the switch goes back to what is really registered.
+        LogStartupRefused();
+        Avalonia.Threading.Dispatcher.UIThread.Post(ReadStartup);
+    }
+
+    private void ReadStartup()
+    {
+        _readingStartup = true;
+        StartsWithSystem = _startup is { IsSupported: true, IsEnabled: true };
+        _readingStartup = false;
+    }
+
+    /// <summary>Load remote images without asking; the view keeps the warning about what it reveals visible.</summary>
+    [ObservableProperty]
+    public partial bool LoadRemoteImages { get; set; }
+
+    [ObservableProperty]
+    public partial bool BlockTrackingPixels { get; set; }
+
+    [ObservableProperty]
+    public partial bool WarnTrackingPixels { get; set; }
+
+    partial void OnLoadRemoteImagesChanged(bool value) => Update(p => p with { LoadRemoteImages = value });
+
+    partial void OnBlockTrackingPixelsChanged(bool value) => Update(p => p with { BlockTrackingPixels = value });
+
+    partial void OnWarnTrackingPixelsChanged(bool value) => Update(p => p with { WarnTrackingPixels = value });
+
+    /// <summary>One row per conversation in the lists (on by default).</summary>
+    [ObservableProperty]
+    public partial bool GroupConversations { get; set; }
+
+    partial void OnGroupConversationsChanged(bool value) => Update(p => p with { GroupConversations = value });
+
+    // Downloads
+    public IReadOnlyList<OptionItem<DownloadAheadScope>> DownloadScopeOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> DownloadCountOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> DownloadSizeOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> DownloadParallelismOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> SyncWindowOptions { get; }
+
+    public IReadOnlyList<OptionItem<int>> UndoSendOptions { get; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedUndoSend { get; set; }
+
+    partial void OnSelectedUndoSendChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { UndoSendSeconds = value.Value });
+
+    [ObservableProperty]
+    public partial bool DownloadAhead { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<DownloadAheadScope>? SelectedDownloadScope { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedDownloadCount { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedDownloadSize { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedDownloadParallelism { get; set; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedSyncWindow { get; set; }
+
+    partial void OnDownloadAheadChanged(bool value) => Update(p => p with { DownloadAhead = value });
+
+    partial void OnSelectedDownloadScopeChanged(OptionItem<DownloadAheadScope>? value) =>
+        Update(p => value is null ? p : p with { DownloadAheadScope = value.Value });
+
+    partial void OnSelectedDownloadCountChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { DownloadAheadCount = value.Value });
+
+    partial void OnSelectedDownloadSizeChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { DownloadAheadMaxSizeKb = value.Value });
+
+    partial void OnSelectedDownloadParallelismChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { DownloadAheadParallelism = value.Value });
+
+    partial void OnSelectedSyncWindowChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { SyncWindow = value.Value });
+
+    /// <summary>The offered values, plus the current one when it was set to another value (edited preferences file).</summary>
+    private static IEnumerable<int> WithCurrent(int[] offered, int current) =>
+        offered.Contains(current) ? offered : offered.Append(current).Order();
+
+    private IReadOnlyList<OptionItem<int>> Counts(int[] offered, int current, string pluralKey) =>
+        [.. WithCurrent(offered, current).Select(n => new OptionItem<int>(n, pluralKey, _localizer, l => l.Plural(pluralKey, n)))];
+
+    private static string SizeLabel(Localizer localizer, int kb) => kb >= 1024 && kb % 1024 == 0
+        ? localizer.Format("settings.download.size.mb", ("size", (kb / 1024).ToString(localizer.Culture)))
+        : localizer.Format("settings.download.size.kb", ("size", kb.ToString(localizer.Culture)));
+
+    /// <summary>Completes when the latest change has been saved.</summary>
+    public Task PendingSave { get; private set; } = Task.CompletedTask;
+
+    /// <summary>A change is saved this long after the last one (a slider dragged: one save, not fifty).</summary>
+    public static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(300);
+
+    // Each change takes a number; only the latest one is saved, and one save at a time.
+    private int _saveVersion;
+    private Task _saving = Task.CompletedTask;
+
+    public void Dispose()
+    {
+        // Closed before the delay was over: the last change is saved now rather than lost.
+        if (!PendingSave.IsCompleted)
+        {
+            _saveVersion++;
+            _saving = SaveAfterAsync(_saving, Preferences);
+            PendingSave = _saving;
+            Services.UiTasks.Observe(_saving);
+        }
+
+        _localizer.PropertyChanged -= OnLocalizerChanged;
+        foreach (var option in ThemeOptions)
+        {
+            option.Dispose();
+        }
+
+        foreach (var option in NotificationDetailOptions)
+        {
+            option.Dispose();
+        }
+
+        foreach (var option in ReminderDetailOptions)
+        {
+            option.Dispose();
+        }
+
+        foreach (var option in NotificationStyleOptions.Cast<LocalizedOption>().Concat(NewMailDurationOptions).Concat(ReminderDurationOptions).Concat(RuleDurationOptions))
+        {
+            option.Dispose();
+        }
+
+        foreach (var option in DensityOptions.Cast<LocalizedOption>().Concat(DownloadScopeOptions).Concat(DownloadCountOptions)
+                     .Concat(DownloadSizeOptions).Concat(DownloadParallelismOptions).Concat(SyncWindowOptions).Concat(UndoSendOptions))
+        {
+            option.Dispose();
+        }
+    }
+
+    [RelayCommand]
+    private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    partial void OnSelectedThemeChanged(OptionItem<AppTheme>? value)
+    {
+        Update(p => p with { Theme = value?.Value ?? AppTheme.System });
+        if (!_loading && !HasCustomAccent)
+        {
+            // The accent of the design differs from one theme to the other.
+            ShowAccent();
+        }
+    }
+
+    partial void OnSelectedDensityChanged(OptionItem<UiDensity>? value) =>
+        Update(p => p with { Density = value?.Value ?? UiDensity.Comfortable });
+
+    partial void OnTextScalePercentChanged(double value) =>
+        Update(p => p with { TextScale = Math.Round(value) / 100 });
+
+    partial void OnSelectedLanguageChanged(LanguageInfo? value)
+    {
+        if (_loading || value is null)
+        {
+            return;
+        }
+
+        var applied = _localizer.SetLanguage(value.Code);
+        Update(p => p with { Language = applied });
+    }
+
+    private void Update(Func<UserPreferences, UserPreferences> change)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        _session.Current = change(Preferences).Normalize();
+        _appearance.Apply(Preferences);
+        PendingSave = SaveLatestAsync(++_saveVersion);
+    }
+
+    private async Task SaveLatestAsync(int version)
+    {
+        await Task.Delay(SaveDelay);
+        if (version != _saveVersion)
+        {
+            // A newer change came: it saves everything.
+            return;
+        }
+
+        var previous = _saving;
+        _saving = SaveAfterAsync(previous, Preferences);
+        await _saving;
+    }
+
+    private async Task SaveAfterAsync(Task previous, UserPreferences preferences)
+    {
+        await previous;
+        await SaveAsync(preferences);
+    }
+
+    private async Task SaveAsync(UserPreferences preferences)
+    {
+        try
+        {
+            await _store.SaveAsync(preferences, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogSaveFailed(ex.GetType().Name);
+        }
+    }
+
+    private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(VersionText));
+        OnPropertyChanged(nameof(TextScaleText));
+        foreach (var section in Sections)
+        {
+            section.Refresh();
+            section.IsMatch = section.Matches(SearchText);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The launch at sign-in could not be changed")]
+    private partial void LogStartupRefused();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Preferences could not be saved ({ExceptionType})")]
+    private partial void LogSaveFailed(string exceptionType);
+}

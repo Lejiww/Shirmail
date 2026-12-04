@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+namespace Shirmail.Application.Preferences;
+
+public enum AppTheme
+{
+    System,
+    Light,
+    Dark,
+}
+
+public enum UiDensity
+{
+    Comfortable,
+    Compact,
+}
+
+/// <summary>Folders whose messages are downloaded ahead.</summary>
+public enum DownloadAheadScope
+{
+    /// <summary>INBOX only, after each synchronization.</summary>
+    Inbox,
+
+    /// <summary>INBOX, and every folder the user opens.</summary>
+    InboxAndOpenedFolders,
+}
+
+/// <summary>
+/// What a new-mail notification shows. The address of the account that received the mail is always shown; each
+/// level adds to the one before it.
+/// </summary>
+public enum NotificationDetail
+{
+    /// <summary>The address of the account and how many messages arrived.</summary>
+    Account,
+
+    /// <summary>And who sent them.</summary>
+    Sender,
+
+    /// <summary>And their subjects.</summary>
+    SenderAndSubject,
+
+    /// <summary>And the beginning of the message.</summary>
+    Everything,
+}
+
+/// <summary>What a calendar reminder shows. The address of the account the calendar belongs to is always shown.</summary>
+public enum ReminderDetail
+{
+    /// <summary>When the event starts, without its title.</summary>
+    When,
+
+    /// <summary>And the event's title.</summary>
+    Title,
+
+    /// <summary>And where it takes place.</summary>
+    TitleAndPlace,
+
+    /// <summary>And the beginning of its description.</summary>
+    Everything,
+}
+
+/// <summary>The kinds of notification, each with its own settings (on or off, how long it stays).</summary>
+public enum NotificationKind
+{
+    /// <summary>New messages arrived.</summary>
+    NewMail,
+
+    /// <summary>A calendar event is about to start.</summary>
+    Reminder,
+
+    /// <summary>A rule asked for a notification.</summary>
+    Rule,
+}
+
+/// <summary>How notifications are shown.</summary>
+public enum NotificationStyle
+{
+    /// <summary>Shirmail's own notifications, in the corner of the screen, which stay as long as the settings say.</summary>
+    Shirmail,
+
+    /// <summary>The operating system's notifications (the system decides how long they stay).</summary>
+    System,
+}
+
+/// <summary>Non-sensitive display preferences of the local user.</summary>
+public sealed record UserPreferences
+{
+    public const string DefaultLanguage = "en";
+    public const double MinTextScale = 0.9;
+    public const double MaxTextScale = 1.5;
+
+    public AppTheme Theme { get; init; } = AppTheme.System;
+
+    public string Language { get; init; } = DefaultLanguage;
+
+    public UiDensity Density { get; init; } = UiDensity.Comfortable;
+
+    public double TextScale { get; init; } = 1.0;
+
+    /// <summary>
+    /// The accent colour chosen, as <c>#RRGGBB</c>; null for the accent of the design. The main action, links,
+    /// selection marks, hovers of the navigation and the line around dialogs are all drawn from it.
+    /// </summary>
+    public string? AccentColor { get; init; }
+
+    /// <summary>Name of <see cref="AccentColor"/> in the files written while it only coloured the line around dialogs.</summary>
+    public string? DialogOutlineColor { get; init; }
+
+    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+
+    /// <summary><paramref name="value"/> as an upper-case <c>#RRGGBB</c>, or null when it is not one.</summary>
+    public static string? NormalizeColor(string? value)
+    {
+        var text = value?.Trim();
+        return text is { Length: 7 } && text[0] == '#' && !text.AsSpan(1).ContainsAnyExcept(HexDigits)
+            ? text.ToUpperInvariant()
+            : null;
+    }
+
+    public bool NavigationCollapsed { get; init; }
+
+    /// <summary>Width of the message list, set by dragging its edge (0: the width of the design).</summary>
+    public double MessageListWidth { get; init; }
+
+    public const double MinMessageListWidth = 340;
+    public const double MaxMessageListWidth = 1200;
+
+    public bool NotificationsEnabled { get; init; } = true;
+
+    /// <summary>Show sender and subject in notifications (off by default: lock screens, screen sharing).</summary>
+    public bool NotificationsShowContent { get; init; }
+
+    /// <summary>
+    /// What a new-mail notification shows besides the address of the account. Unset in the files of older
+    /// versions: then sender and subject when <see cref="NotificationsShowContent"/> allowed content, else the
+    /// address alone (see <see cref="Normalize"/>).
+    /// </summary>
+    public NotificationDetail? NotificationDetail { get; init; }
+
+    /// <summary>The level of <see cref="NotificationDetail"/> in force.</summary>
+    public NotificationDetail NewMailDetail =>
+        NotificationDetail is { } detail && Enum.IsDefined(detail) ? detail
+        : NotificationsShowContent ? Preferences.NotificationDetail.SenderAndSubject
+        : Preferences.NotificationDetail.Account;
+
+    /// <summary>Shirmail's own notifications (their duration can be set) or the system's.</summary>
+    public NotificationStyle NotificationStyle { get; init; } = NotificationStyle.Shirmail;
+
+    /// <summary>Calendar reminders show a notification.</summary>
+    public bool ReminderNotificationsEnabled { get; init; } = true;
+
+    /// <summary>What a reminder notification shows besides the account's address (by default, when only: lock screens, shared screens).</summary>
+    public ReminderDetail ReminderDetail { get; init; } = ReminderDetail.When;
+
+    /// <summary>The notifications asked for by rules are shown.</summary>
+    public bool RuleNotificationsEnabled { get; init; } = true;
+
+    /// <summary>Seconds a new-mail notification stays on screen (0: until it is closed).</summary>
+    public int NewMailNotificationSeconds { get; init; } = 10;
+
+    /// <summary>Seconds a reminder stays on screen (0, the default: until it is closed).</summary>
+    public int ReminderNotificationSeconds { get; init; }
+
+    /// <summary>Seconds a rule's notification stays on screen (0: until it is closed).</summary>
+    public int RuleNotificationSeconds { get; init; } = 10;
+
+    /// <summary>The durations offered for a notification, in seconds; 0 means until it is closed.</summary>
+    public static IReadOnlyList<int> NotificationDurations { get; } = [5, 10, 20, 30, 60, 0];
+
+    /// <summary>Whether notifications of <paramref name="kind"/> are shown.</summary>
+    public bool Notifies(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Reminder => ReminderNotificationsEnabled,
+        NotificationKind.Rule => RuleNotificationsEnabled,
+        _ => NotificationsEnabled,
+    };
+
+    /// <summary>How long notifications of <paramref name="kind"/> stay on screen (<see cref="TimeSpan.Zero"/>: until closed).</summary>
+    public TimeSpan NotificationDuration(NotificationKind kind) => TimeSpan.FromSeconds(kind switch
+    {
+        NotificationKind.Reminder => ReminderNotificationSeconds,
+        NotificationKind.Rule => RuleNotificationSeconds,
+        _ => NewMailNotificationSeconds,
+    });
+
+    private static int Duration(int seconds, int fallback) => NotificationDurations.Contains(seconds) ? seconds : fallback;
+
+    /// <summary>Closing the main window keeps Shirmail running behind its notification-area icon.</summary>
+    public bool CloseToTray { get; init; } = true;
+
+    /// <summary>The notice "Shirmail keeps running" was shown once, the first time the window was closed.</summary>
+    public bool TrayHintShown { get; init; }
+
+    /// <summary>Load remote images of messages without asking (off by default: reveals opening and IP address).</summary>
+    public bool LoadRemoteImages { get; init; }
+
+    /// <summary>Never load detected tracking pixels automatically, even when remote images load.</summary>
+    public bool BlockTrackingPixels { get; init; } = true;
+
+    /// <summary>Tell the user when a message contains tracking pixels.</summary>
+    public bool WarnTrackingPixels { get; init; } = true;
+
+    /// <summary>Lists show one row per conversation (otherwise one row per message).</summary>
+    public bool GroupConversations { get; init; } = true;
+
+    /// <summary>Download message contents in the background, so that opening them is immediate (and works offline).</summary>
+    public bool DownloadAhead { get; init; } = true;
+
+    public DownloadAheadScope DownloadAheadScope { get; init; } = DownloadAheadScope.InboxAndOpenedFolders;
+
+    /// <summary>Newest messages of a folder downloaded ahead (older ones are downloaded when opened).</summary>
+    public int DownloadAheadCount { get; init; } = 50;
+
+    /// <summary>Larger messages are downloaded only when opened.</summary>
+    public int DownloadAheadMaxSizeKb { get; init; } = 1024;
+
+    /// <summary>Messages downloaded at the same time (each one uses a connection to the server).</summary>
+    public int DownloadAheadParallelism { get; init; } = 2;
+
+    /// <summary>
+    /// Messages listed when a folder is synchronized for the first time, newest first; older ones are
+    /// listed when the user scrolls down. A mailbox of tens of thousands of messages is never listed whole.
+    /// </summary>
+    public int SyncWindow { get; init; } = 500;
+
+    /// <summary>Seconds a sent message waits before leaving, so that its sending can be undone (0: at once).</summary>
+    public int UndoSendSeconds { get; init; } = 10;
+
+    public const int MaxUndoSendSeconds = 60;
+
+    public const int MinDownloadAheadCount = 10;
+    public const int MaxDownloadAheadCount = 1000;
+    public const int MinDownloadAheadMaxSizeKb = 64;
+    public const int MaxDownloadAheadMaxSizeKb = 50 * 1024;
+    public const int MaxDownloadAheadParallelism = 3;
+    public const int MinSyncWindow = 100;
+    public const int MaxSyncWindow = 10_000;
+
+    /// <summary>Returns a copy whose values are all inside their allowed ranges.</summary>
+    public UserPreferences Normalize() => this with
+    {
+        DownloadAheadScope = Enum.IsDefined(DownloadAheadScope) ? DownloadAheadScope : DownloadAheadScope.InboxAndOpenedFolders,
+        DownloadAheadCount = Math.Clamp(DownloadAheadCount, MinDownloadAheadCount, MaxDownloadAheadCount),
+        DownloadAheadMaxSizeKb = Math.Clamp(DownloadAheadMaxSizeKb, MinDownloadAheadMaxSizeKb, MaxDownloadAheadMaxSizeKb),
+        DownloadAheadParallelism = Math.Clamp(DownloadAheadParallelism, 1, MaxDownloadAheadParallelism),
+        SyncWindow = Math.Clamp(SyncWindow, MinSyncWindow, MaxSyncWindow),
+        UndoSendSeconds = Math.Clamp(UndoSendSeconds, 0, MaxUndoSendSeconds),
+        Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
+        Density = Enum.IsDefined(Density) ? Density : UiDensity.Comfortable,
+        Language = string.IsNullOrWhiteSpace(Language) || Language.Length > 35 ? DefaultLanguage : Language.Trim(),
+        MessageListWidth = double.IsFinite(MessageListWidth) && MessageListWidth > 0
+            ? Math.Clamp(MessageListWidth, MinMessageListWidth, MaxMessageListWidth)
+            : 0,
+        TextScale = double.IsFinite(TextScale) ? Math.Clamp(TextScale, MinTextScale, MaxTextScale) : 1.0,
+        AccentColor = NormalizeColor(AccentColor) ?? NormalizeColor(DialogOutlineColor),
+        DialogOutlineColor = null,
+        NotificationDetail = NewMailDetail,
+        NotificationsShowContent = NewMailDetail >= Preferences.NotificationDetail.SenderAndSubject,
+        NotificationStyle = Enum.IsDefined(NotificationStyle) ? NotificationStyle : NotificationStyle.Shirmail,
+        ReminderDetail = Enum.IsDefined(ReminderDetail) ? ReminderDetail : ReminderDetail.When,
+        NewMailNotificationSeconds = Duration(NewMailNotificationSeconds, 10),
+        ReminderNotificationSeconds = Duration(ReminderNotificationSeconds, 0),
+        RuleNotificationSeconds = Duration(RuleNotificationSeconds, 10),
+    };
+}

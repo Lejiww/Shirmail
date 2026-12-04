@@ -1,0 +1,105 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Modern dialog forms (add an account, settings of an account): fields on a soft
+  filled surface with a turquoise ring on focus, quiet result panels. Included by each dialog only.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Every block that appears (result panels, password, settings) slides up while it fades in -->
+  <Style Selector="Border.panel[IsVisible=True], StackPanel.reveal[IsVisible=True], Grid.reveal[IsVisible=True], TextBlock.reveal[IsVisible=True]">
+    <Style.Animations>
+      <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Input fields: soft filled surface, rounded, a turquoise ring on focus -->
+  <Style Selector="TextBox.field, NumericUpDown.field, ComboBox.field">
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox.field">
+    <Setter Property="Padding" Value="12,0" />
+  </Style>
+  <Style Selector="NumericUpDown.field">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.field /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox.field:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+  <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="TextBox.field:focus ContentControl.fieldIcon">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+  </Style>
+  <!-- Password refused by the server: red ring and icon until it is changed -->
+  <Style Selector="TextBox.field.error /template/ Border#PART_BorderElement, TextBox.field.error:pointerover /template/ Border#PART_BorderElement, TextBox.field.error:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Error}" />
+  </Style>
+  <Style Selector="TextBox.field.error ContentControl.fieldIcon, TextBox.field.error:focus ContentControl.fieldIcon">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+  </Style>
+  <!-- Fields wait quietly while Shirmail searches or tests -->
+  <Style Selector="TextBox.field:disabled">
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+  <Style Selector="TextBox.field:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+  </Style>
+  <Style Selector="ComboBox.field:pointerover /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+  <Style Selector="NumericUpDown.field:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+  <!-- Leading icon inside the address, password and name fields -->
+  <Style Selector="ContentControl.fieldIcon">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="Margin" Value="14,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.fieldLabel">
+    <Setter Property="Margin" Value="2,0,0,6" />
+  </Style>
+  <!-- Result panels: one quiet surface, a coloured edge only when it matters -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    <Setter Property="Padding" Value="16,12" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.panel.success">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
+  </Style>
+  <!-- Thin running line at the bottom of a panel while something is in progress -->
+  <Style Selector="ProgressBar.strip">
+    <Setter Property="Height" Value="3" />
+    <Setter Property="MinHeight" Value="3" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+    <Setter Property="Margin" Value="-16,10,-16,-12" />
+  </Style>
+</Styles>

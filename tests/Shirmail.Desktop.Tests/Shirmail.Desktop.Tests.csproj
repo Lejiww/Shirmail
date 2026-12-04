@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Shirmail.Desktop\Shirmail.Desktop.csproj" />
+    <!-- Tests run the real SQLite cache with a scripted IMAP server; production Desktop never references storage. -->
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Calendar\Shirmail.Infrastructure.Calendar.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Storage\Shirmail.Infrastructure.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Mail\Shirmail.Infrastructure.Mail.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Scripting\Shirmail.Infrastructure.Scripting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+</Project>

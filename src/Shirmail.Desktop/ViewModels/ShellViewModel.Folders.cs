@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Mail;
+using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
+
+namespace Shirmail.Desktop.ViewModels;
+
+/// <summary>Folders and subfolders created, renamed, moved and deleted from the navigation.</summary>
+public sealed partial class ShellViewModel
+{
+    /// <summary>Folders can be created, renamed, moved and deleted (the folder menu offers it).</summary>
+    public bool CanManageFolders => _services.Folders is not null;
+
+    /// <summary>A new folder below the one given (none: at the top of the account shown).</summary>
+    [RelayCommand]
+    private Task NewFolderAsync(FolderItemViewModel? parent) =>
+        OpenFolderDialogAsync(FolderDialogMode.Create, parent?.Folder.AccountId ?? Mailbox?.Account.Id, parent?.Folder);
+
+    /// <summary>A new folder at the top of the account of the folder given (or of the account shown).</summary>
+    [RelayCommand]
+    private Task NewTopFolderAsync(FolderItemViewModel? anyFolder) =>
+        OpenFolderDialogAsync(FolderDialogMode.Create, anyFolder?.Folder.AccountId ?? Mailbox?.Account.Id, null);
+
+    [RelayCommand]
+    private Task RenameFolderAsync(FolderItemViewModel? folder) =>
+        folder is null ? Task.CompletedTask : OpenFolderDialogAsync(FolderDialogMode.Rename, folder.Folder.AccountId, folder.Folder);
+
+    [RelayCommand]
+    private Task MoveFolderAsync(FolderItemViewModel? folder) =>
+        folder is null ? Task.CompletedTask : OpenFolderDialogAsync(FolderDialogMode.Move, folder.Folder.AccountId, folder.Folder);
+
+    private async Task OpenFolderDialogAsync(FolderDialogMode mode, AccountId? account, Domain.Mail.MailFolder? folder)
+    {
+        if (_services.Folders is not { } manage || account is not { } accountId)
+        {
+            return;
+        }
+
+        if (mode != FolderDialogMode.Create && folder is { IsSystem: true })
+        {
+            Notify(_services.Localizer["folder.problem.SpecialFolder"]);
+            return;
+        }
+
+        var folders = await _services.Mail.GetFoldersAsync(accountId, CancellationToken.None);
+        var dialog = new FolderDialogViewModel(mode, accountId, folder, folders, manage, _services.Localizer);
+        dialog.CloseRequested += (_, _) =>
+        {
+            RemoveOverlay(dialog);
+            if (dialog.Result is { } done)
+            {
+                UiTasks.Observe(FoldersChangedAsync(accountId, done, _services.Localizer.Format($"folder.done.{mode}", ("folder", done.Name))));
+            }
+        };
+        Overlay = dialog;
+    }
+
+    /// <summary>
+    /// Deletes a folder and its subfolders after saying what it means: their messages go to the Trash first (nothing
+    /// is destroyed), then the empty folders are deleted on the server.
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteFolderAsync(FolderItemViewModel? item)
+    {
+        if (_services.Folders is not { } manage || item is null)
+        {
+            return;
+        }
+
+        var localizer = _services.Localizer;
+        var (problem, plan) = await manage.PlanDeleteAsync(item.Folder.Id, CancellationToken.None);
+        if (problem != FolderProblem.None || plan is null)
+        {
+            Notify(localizer[$"folder.problem.{problem}"]);
+            return;
+        }
+
+        var subfolders = plan.Folders.Count - 1;
+        var messages = localizer.Plural("folder.delete.messages", plan.Messages);
+        var text = subfolders == 0
+            ? localizer.Format("folder.delete.message", ("messages", messages))
+            : localizer.Format("folder.delete.messageWithSubfolders", ("subfolders", localizer.Plural("folder.delete.subfolders", subfolders)), ("messages", messages));
+        if (!await ConfirmAsync(localizer.Format("folder.delete.title", ("folder", item.FullName)), text, localizer["folder.delete.confirm"], destructive: true))
+        {
+            return;
+        }
+
+        Notify(localizer["folder.delete.working"]);
+        var result = await manage.DeleteAsync(item.Folder.Id, null, CancellationToken.None);
+        if (Mailbox is { } mailbox && mailbox.SelectedFolder?.Folder is { } shown && Domain.Mail.FolderTree.IsWithin(shown, plan.Folder))
+        {
+            // The folder shown is gone: back to the inbox.
+            mailbox.SelectedFolder = mailbox.SystemFolders.FirstOrDefault();
+        }
+
+        await FoldersChangedAsync(
+            item.Folder.AccountId,
+            null,
+            result.Succeeded
+                ? localizer.Plural("folder.deleted", result.MovedToTrash)
+                : result.Problem != FolderProblem.None ? localizer[$"folder.problem.{result.Problem}"] : localizer["folder.failed"]);
+    }
+
+    /// <summary>Folders of an account changed on the server: the navigation reads them again, the folder concerned in view.</summary>
+    private async Task FoldersChangedAsync(AccountId accountId, Domain.Mail.MailFolder? reveal, string? notice)
+    {
+        if (reveal is not null)
+        {
+            _services.Expansion.Reveal(reveal, await _services.Mail.GetFoldersAsync(accountId, CancellationToken.None));
+        }
+
+        if (Mailbox is { } mailbox && (mailbox.Account.Id == accountId || mailbox.IsUnified))
+        {
+            await mailbox.ReloadFoldersAsync();
+        }
+
+        await RefreshAccountCountersAsync(CancellationToken.None);
+        if (!string.IsNullOrEmpty(notice))
+        {
+            Notify(notice);
+        }
+    }
+}

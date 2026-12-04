@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Shirmail.App/Shirmail.App.csproj" />
+    <Project Path="src/Shirmail.Application/Shirmail.Application.csproj" />
+    <Project Path="src/Shirmail.Desktop/Shirmail.Desktop.csproj" />
+    <Project Path="src/Shirmail.Domain/Shirmail.Domain.csproj" />
+    <Project Path="src/Shirmail.Infrastructure.Calendar/Shirmail.Infrastructure.Calendar.csproj" />
+    <Project Path="src/Shirmail.Infrastructure.Mail/Shirmail.Infrastructure.Mail.csproj" />
+    <Project Path="src/Shirmail.Infrastructure.Platform/Shirmail.Infrastructure.Platform.csproj" />
+    <Project Path="src/Shirmail.Infrastructure.Scripting/Shirmail.Infrastructure.Scripting.csproj" />
+    <Project Path="src/Shirmail.Infrastructure.Storage/Shirmail.Infrastructure.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shirmail.Architecture.Tests/Shirmail.Architecture.Tests.csproj" />
+    <Project Path="tests/Shirmail.Core.Tests/Shirmail.Core.Tests.csproj" />
+    <Project Path="tests/Shirmail.Desktop.Tests/Shirmail.Desktop.Tests.csproj" />
+    <Project Path="tests/Shirmail.Infrastructure.Tests/Shirmail.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>

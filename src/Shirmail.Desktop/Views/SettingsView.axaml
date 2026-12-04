@@ -1,0 +1,985 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Application settings: on the left, a search and the sections; on the right, the section chosen, as groups of
+  rows (what the setting does, in a few words, and its switch or choice). Every change applies at once.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:app="clr-namespace:Shirmail.Application.Preferences;assembly=Shirmail.Application"
+             x:Class="Shirmail.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Shirmail.Desktop/Themes/Forms.axaml" />
+
+    <!-- Sections list -->
+    <Style Selector="ListBox.sections">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem">
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Height" Value="{DynamicResource Size.NavItem}" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.sections ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem Border.mark">
+      <Setter Property="Width" Value="3" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem:selected Border.mark">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem TextBlock.sectionIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem:selected TextBlock.sectionIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <Style Selector="ListBox.sections ListBoxItem:selected TextBlock.sectionLabel">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Levels of detail of the notifications, each with its example -->
+    <Style Selector="Button.detailChoice">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="14,12" />
+    </Style>
+    <Style Selector="Button.detailChoice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.detailChoice.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.detailChoice Border.radio">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.detailChoice.selected Border.radio">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.detailChoice Border.radioDot">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.detailChoice.selected Border.radioDot">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Border.toastPreview">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Segment}" />
+    </Style>
+    <Style Selector="TextBlock.toastApp">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.toastTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.toastBody">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="MaxLines" Value="4" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- Groups of rows -->
+    <Style Selector="Border.group">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Grid.row">
+      <Setter Property="Margin" Value="18,14" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="Border.rowDivider">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="Margin" Value="18,0" />
+    </Style>
+    <Style Selector="TextBlock.rowTitle">
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.rowText">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+    </Style>
+    <Style Selector="Grid.row > StackPanel.rowLabel">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,20,0" />
+    </Style>
+    <Style Selector="Grid.row ComboBox">
+      <Setter Property="MinWidth" Value="230" />
+      <Setter Property="MaxWidth" Value="330" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.row ToggleSwitch">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.groupTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Margin" Value="4,6,0,8" />
+    </Style>
+
+    <!-- Theme tiles and the density segments: a list that looks like a choice of cards -->
+    <Style Selector="ListBox.tiles">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem Border.tile">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Padding" Value="12,14" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem:pointerover Border.tile">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem:selected Border.tile">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem TextBlock.tileIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem:selected TextBlock.tileIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+
+    <Style Selector="ListBox.segments">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.segments ListBoxItem">
+      <Setter Property="Padding" Value="14,6" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBox.segments ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.segments ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Segment}" />
+    </Style>
+    <Style Selector="ListBox.segments ListBoxItem:selected TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- The section shown glides in when chosen -->
+    <Style Selector="StackPanel.page[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.16" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="TranslateTransform.Y" Value="8" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="TranslateTransform.Y" Value="0" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="SettingsCard" Classes="card dialogCard" Width="980" Height="700" Padding="0"
+          MaxWidth="{Binding $parent[Window].Bounds.Width, FallbackValue=980}" MaxHeight="{Binding $parent[Window].Bounds.Height, FallbackValue=700}"
+          BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr settings.title}">
+    <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
+    <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
+    <Grid ColumnDefinitions="272,*">
+      <!-- Search and sections -->
+      <Border Background="{DynamicResource Brush.Surface.App}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="14,20,14,14">
+          <TextBlock Classes="readingTitle" Text="{l:Tr settings.title}" Margin="6,0,0,14" />
+          <TextBox Grid.Row="1" Name="SettingsSearchBox" Classes="field" Text="{Binding SearchText}" PlaceholderText="{l:Tr settings.search.placeholder}"
+                   AutomationProperties.Name="{l:Tr settings.search.placeholder}" Margin="0,0,0,14">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Escape" Command="{Binding ClearSearchCommand}" />
+            </TextBox.KeyBindings>
+            <TextBox.InnerLeftContent>
+              <ContentControl Classes="fieldIcon" Content="{ui:Icon Search, SizeKey=Size.Icon.Small}" />
+            </TextBox.InnerLeftContent>
+          </TextBox>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <ListBox Name="SettingsSections" Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}"
+                       AutomationProperties.Name="{l:Tr settings.title}">
+                <ListBox.Styles>
+                  <Style Selector="ListBox#SettingsSections ListBoxItem" x:DataType="vm:SettingsSectionViewModel">
+                    <Setter Property="IsVisible" Value="{Binding IsMatch}" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SettingsSectionViewModel">
+                    <Grid ColumnDefinitions="Auto,Auto,*">
+                      <Border Classes="mark" />
+                      <ui:IconView Grid.Column="1" Classes="sectionIcon" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" Width="20" Margin="0,0,10,0"
+                                   TextAlignment="Center" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="sectionLabel" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding Title}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Name="SettingsNoMatch" Classes="caption" Margin="8,4,0,0" TextWrapping="Wrap" Text="{l:Tr settings.search.none}" IsVisible="{Binding HasNoMatch}" />
+            </StackPanel>
+          </ScrollViewer>
+          <TextBlock Grid.Row="3" Classes="caption" Margin="8,10,0,0" Text="{Binding VersionText}" />
+        </Grid>
+      </Border>
+
+      <!-- The section chosen -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="32,22,18,6">
+          <StackPanel Spacing="4">
+            <TextBlock Name="SectionTitle" Classes="readingTitle" Text="{Binding SelectedSection.Title, FallbackValue=''}" />
+            <TextBlock Name="SectionDescription" Classes="secondary" TextWrapping="Wrap" Text="{Binding SelectedSection.Description, FallbackValue=''}" />
+          </StackPanel>
+          <Button Grid.Column="1" Name="CloseButton" Classes="icon close" Command="{Binding CloseCommand}" VerticalAlignment="Top"
+                  Content="{ui:Icon Close}" AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Name="SettingsPages" HorizontalScrollBarVisibility="Disabled">
+          <Panel Margin="32,12,32,28">
+            <!-- General -->
+            <StackPanel Name="GeneralPage" Classes="page" Spacing="18" IsVisible="{Binding IsGeneral}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.language}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.language.hint}" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Name="LanguageBox" Classes="field" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
+                              AutomationProperties.Name="{l:Tr settings.language}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="l:LanguageInfo">
+                          <TextBlock Text="{Binding NativeName}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.closeToTray.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.closeToTray.text}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Name="CloseToTrayBox" IsChecked="{Binding CloseToTray}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                  AutomationProperties.Name="{l:Tr settings.closeToTray.title}" />
+                  </Grid>
+                  <!-- Held by the system, where it allows it -->
+                  <StackPanel Name="StartWithSystemRow" IsVisible="{Binding CanStartWithSystem}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.startWithSystem.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.startWithSystem.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="StartWithSystemBox" IsChecked="{Binding StartsWithSystem}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.startWithSystem.title}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Appearance -->
+            <StackPanel Name="AppearancePage" Classes="page" Spacing="18" IsVisible="{Binding IsAppearance}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <StackPanel Margin="18,14,18,18" Spacing="12">
+                  <StackPanel>
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.theme}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.theme.text}" />
+                  </StackPanel>
+                  <ListBox Name="ThemeBox" Classes="tiles" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme}"
+                           AutomationProperties.Name="{l:Tr settings.theme}">
+                    <ListBox.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LocalizedOption">
+                        <Border Classes="tile">
+                          <StackPanel Spacing="8">
+                            <ui:IconView Classes="tileIcon" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Large}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.textSize}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.textSize.text}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Name="SmallerTextButton" Classes="icon" Command="{Binding SmallerTextCommand}" Content="{ui:Icon Previous, SizeKey=Size.Icon.Small}"
+                              AutomationProperties.Name="{l:Tr settings.textSize.smaller}" ToolTip.Tip="{l:Tr settings.textSize.smaller}" />
+                      <Slider Name="TextScaleSlider" Width="170" Minimum="{Binding MinTextScalePercent}" Maximum="{Binding MaxTextScalePercent}"
+                              Value="{Binding TextScalePercent}" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                              AutomationProperties.Name="{l:Tr settings.textSize}" />
+                      <Button Name="LargerTextButton" Classes="icon" Command="{Binding LargerTextCommand}" Content="{ui:Icon Next, SizeKey=Size.Icon.Small}"
+                              AutomationProperties.Name="{l:Tr settings.textSize.larger}" ToolTip.Tip="{l:Tr settings.textSize.larger}" />
+                      <TextBlock Name="TextScaleValue" Classes="secondary" MinWidth="46" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding TextScaleText}" />
+                      <Button Name="ResetTextSizeButton" Classes="outline" Command="{Binding ResetTextSizeCommand}" Content="{l:Tr settings.textSize.reset}"
+                              IsEnabled="{Binding !IsDefaultTextSize}" Margin="6,0,0,0" />
+                    </StackPanel>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.density}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.density.text}" />
+                    </StackPanel>
+                    <ListBox Grid.Column="1" Name="DensityBox" Classes="segments" ItemsSource="{Binding DensityOptions}" SelectedItem="{Binding SelectedDensity}"
+                             AutomationProperties.Name="{l:Tr settings.density}">
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.accent}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.accent.text}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <ColorPicker Name="AccentPicker" Color="{Binding AccentColor, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False"
+                                   VerticalAlignment="Center" AutomationProperties.Name="{l:Tr settings.accent}" />
+                      <Button Name="ResetAccentButton" Classes="outline" Command="{Binding ResetAccentCommand}" Content="{l:Tr settings.textSize.reset}"
+                              IsEnabled="{Binding HasCustomAccent}" Margin="6,0,0,0" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Notifications -->
+            <StackPanel Name="NotificationsPage" Classes="page" Spacing="18" IsVisible="{Binding IsNotifications}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <!-- How notifications show: Shirmail's own (their duration can be set) or the system's -->
+              <StackPanel Spacing="8">
+                <Border Classes="group">
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.style}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.style.text}" />
+                    </StackPanel>
+                    <ListBox Grid.Column="1" Name="NotificationStyleBox" Classes="segments" ItemsSource="{Binding NotificationStyleOptions}" SelectedItem="{Binding SelectedNotificationStyle}"
+                             AutomationProperties.Name="{l:Tr settings.notifications.style}">
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Grid>
+                </Border>
+                <TextBlock Name="SystemDurationNote" Classes="caption" TextWrapping="Wrap" Margin="4,0,0,0" Text="{l:Tr settings.notifications.style.systemNote}"
+                           IsVisible="{Binding !UsesOwnNotifications}" />
+              </StackPanel>
+
+              <!-- New mail -->
+              <StackPanel Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.notifications.newMail}" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.enabled.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.enabled.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="NotificationsBox" IsChecked="{Binding NotificationsEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.notifications.enabled.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <StackPanel Name="NotificationDetailRow" Margin="18,14" Spacing="10" IsEnabled="{Binding NotificationsEnabled}">
+                      <StackPanel>
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.content.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.content.text}" />
+                      </StackPanel>
+                      <!-- Each level of detail with an example of the notification it gives -->
+                      <ItemsControl Name="NotificationDetailChoices" ItemsSource="{Binding NotificationDetailOptions}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:NotificationDetailOption">
+                            <Button Classes="detailChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseNotificationDetailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                    AutomationProperties.Name="{Binding AccessibleName}">
+                              <Grid ColumnDefinitions="Auto,*,Auto">
+                                <!-- A radio mark -->
+                                <Border Classes="radio" VerticalAlignment="Center" Margin="0,0,12,0">
+                                  <Border Classes="radioDot" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                  <TextBlock Classes="rowTitle" Text="{Binding Label}" />
+                                  <TextBlock Classes="rowText" Text="{Binding Description}" />
+                                </StackPanel>
+                                <!-- The example: a notification as the system shows it -->
+                                <Border Grid.Column="2" Classes="toastPreview" Width="290" VerticalAlignment="Center">
+                                  <Grid ColumnDefinitions="Auto,*">
+                                    <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,10,0"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                      <TextBlock Classes="toastApp" Text="{l:Tr app.name}" />
+                                      <TextBlock Classes="toastTitle" Text="{Binding PreviewTitle}" />
+                                      <TextBlock Classes="toastBody" Text="{Binding PreviewBody}" />
+                                    </StackPanel>
+                                  </Grid>
+                                </Border>
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="NewMailDurationBox" Classes="field" ItemsSource="{Binding NewMailDurationOptions}" SelectedItem="{Binding SelectedNewMailDuration}"
+                                AutomationProperties.Name="{l:Tr settings.notifications.duration}">
+                        <ComboBox.IsEnabled>
+                          <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="UsesOwnNotifications" />
+                            <Binding Path="NotificationsEnabled" />
+                          </MultiBinding>
+                        </ComboBox.IsEnabled>
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Grid.Column="2" Name="NewMailTryButton" Classes="outline" Margin="8,0,0,0" VerticalAlignment="Center"
+                              Command="{Binding TryNotificationCommand}" CommandParameter="{x:Static app:NotificationKind.NewMail}"
+                              IsVisible="{Binding CanTryNotifications}" IsEnabled="{Binding NotificationsEnabled}"
+                              Content="{l:Tr settings.notifications.try}" ToolTip.Tip="{l:Tr settings.notifications.try.tip}"
+                              AutomationProperties.Name="{l:Tr settings.notifications.try.tip}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Margin="4,0,0,0" Text="{l:Tr settings.notifications.perAccount}" />
+              </StackPanel>
+
+              <!-- Calendar reminders -->
+              <StackPanel Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.reminders.title}" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.reminders.enabled.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.reminders.enabled.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="ReminderNotificationsBox" IsChecked="{Binding ReminderNotificationsEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.reminders.enabled.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <StackPanel Name="ReminderDetailRow" Margin="18,14" Spacing="10" IsEnabled="{Binding ReminderNotificationsEnabled}">
+                      <StackPanel>
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.reminders.content.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.reminders.content.text}" />
+                      </StackPanel>
+                      <!-- Each level of detail with an example of the notification it gives -->
+                      <ItemsControl Name="ReminderDetailChoices" ItemsSource="{Binding ReminderDetailOptions}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ReminderDetailOption">
+                            <Button Classes="detailChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseReminderDetailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                    AutomationProperties.Name="{Binding AccessibleName}">
+                              <Grid ColumnDefinitions="Auto,*,Auto">
+                                <!-- A radio mark -->
+                                <Border Classes="radio" VerticalAlignment="Center" Margin="0,0,12,0">
+                                  <Border Classes="radioDot" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                  <TextBlock Classes="rowTitle" Text="{Binding Label}" />
+                                  <TextBlock Classes="rowText" Text="{Binding Description}" />
+                                </StackPanel>
+                                <!-- The example: a notification as the system shows it -->
+                                <Border Grid.Column="2" Classes="toastPreview" Width="290" VerticalAlignment="Center">
+                                  <Grid ColumnDefinitions="Auto,*">
+                                    <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,10,0"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                      <TextBlock Classes="toastApp" Text="{l:Tr app.name}" />
+                                      <TextBlock Classes="toastTitle" Text="{Binding PreviewTitle}" />
+                                      <TextBlock Classes="toastBody" Text="{Binding PreviewBody}" />
+                                    </StackPanel>
+                                  </Grid>
+                                </Border>
+                              </Grid>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="ReminderDurationBox" Classes="field" ItemsSource="{Binding ReminderDurationOptions}" SelectedItem="{Binding SelectedReminderDuration}"
+                                AutomationProperties.Name="{l:Tr settings.notifications.duration}">
+                        <ComboBox.IsEnabled>
+                          <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="UsesOwnNotifications" />
+                            <Binding Path="ReminderNotificationsEnabled" />
+                          </MultiBinding>
+                        </ComboBox.IsEnabled>
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Grid.Column="2" Name="ReminderTryButton" Classes="outline" Margin="8,0,0,0" VerticalAlignment="Center"
+                              Command="{Binding TryNotificationCommand}" CommandParameter="{x:Static app:NotificationKind.Reminder}"
+                              IsVisible="{Binding CanTryNotifications}" IsEnabled="{Binding ReminderNotificationsEnabled}"
+                              Content="{l:Tr settings.notifications.try}" ToolTip.Tip="{l:Tr settings.notifications.try.tip}"
+                              AutomationProperties.Name="{l:Tr settings.notifications.try.tip}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- Notifications asked for by rules -->
+              <StackPanel Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.ruleNotices.title}" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.ruleNotices.enabled.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.ruleNotices.enabled.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="RuleNotificationsBox" IsChecked="{Binding RuleNotificationsEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.ruleNotices.enabled.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="RuleDurationBox" Classes="field" ItemsSource="{Binding RuleDurationOptions}" SelectedItem="{Binding SelectedRuleDuration}"
+                                AutomationProperties.Name="{l:Tr settings.notifications.duration}">
+                        <ComboBox.IsEnabled>
+                          <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="UsesOwnNotifications" />
+                            <Binding Path="RuleNotificationsEnabled" />
+                          </MultiBinding>
+                        </ComboBox.IsEnabled>
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Grid.Column="2" Name="RuleTryButton" Classes="outline" Margin="8,0,0,0" VerticalAlignment="Center"
+                              Command="{Binding TryNotificationCommand}" CommandParameter="{x:Static app:NotificationKind.Rule}"
+                              IsVisible="{Binding CanTryNotifications}" IsEnabled="{Binding RuleNotificationsEnabled}"
+                              Content="{l:Tr settings.notifications.try}" ToolTip.Tip="{l:Tr settings.notifications.try.tip}"
+                              AutomationProperties.Name="{l:Tr settings.notifications.try.tip}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Reading and privacy -->
+            <StackPanel Name="ReadingPage" Classes="page" Spacing="18" IsVisible="{Binding IsReading}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                  <StackPanel Classes="rowLabel">
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.conversations.title}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.conversations.text}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" Name="GroupConversationsBox" IsChecked="{Binding GroupConversations}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                AutomationProperties.Name="{l:Tr settings.conversations.title}" />
+                </Grid>
+              </Border>
+              <StackPanel>
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.privacy}" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.privacy.remoteImages.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.privacy.remoteImages.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="LoadRemoteImagesBox" IsChecked="{Binding LoadRemoteImages}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.privacy.remoteImages.title}" />
+                    </Grid>
+                    <Border Name="RemoteImagesWarning" Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}" Padding="12,9" Margin="18,0,18,14">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                        <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="{l:Tr settings.privacy.remoteImages.warning}" />
+                      </Grid>
+                    </Border>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.privacy.blockTrackers.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.privacy.blockTrackers.hint}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="BlockTrackersBox" IsChecked="{Binding BlockTrackingPixels}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.privacy.blockTrackers.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.privacy.warnTrackers.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.privacy.warnTrackers.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="WarnTrackersBox" IsChecked="{Binding WarnTrackingPixels}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.privacy.warnTrackers.title}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Writing and sending -->
+            <StackPanel Name="WritingPage" Classes="page" Spacing="18" IsVisible="{Binding IsWriting}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                  <StackPanel Classes="rowLabel">
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.sending.undo}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.sending.undo.hint}" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Name="UndoSendBox" Classes="field" ItemsSource="{Binding UndoSendOptions}" SelectedItem="{Binding SelectedUndoSend}"
+                            AutomationProperties.Name="{l:Tr settings.sending.undo}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LocalizedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+              </Border>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.signature.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.signature.text}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Name="SignatureLinkButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.signature.open}"
+                            Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:SettingsSection.Accounts}" />
+                  </Grid>
+                  <StackPanel IsVisible="{Binding HasTemplates}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.templates.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.templates.text}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Name="TemplatesLinkButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.open}"
+                              Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.Templates}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Organising mail -->
+            <StackPanel Name="OrganizePage" Classes="page" Spacing="18" IsVisible="{Binding IsOrganize}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group" IsVisible="{Binding HasOrganize}">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding HasRules}">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.rules.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.rules.text}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Name="RulesLinkButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.open}"
+                            Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.Rules}" />
+                  </Grid>
+                  <StackPanel IsVisible="{Binding HasSenders}">
+                    <Border Classes="rowDivider" IsVisible="{Binding HasRules}" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.senders.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.senders.text}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Name="SendersLinkButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.open}"
+                              Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.Senders}" />
+                    </Grid>
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding HasCleanup}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.cleanup.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.cleanup.text}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Name="CleanupLinkButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.open}"
+                              Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.Cleanup}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="caption" TextWrapping="Wrap" Margin="4,0,0,0" Text="{l:Tr settings.organize.none}" IsVisible="{Binding !HasOrganize}" />
+            </StackPanel>
+
+            <!-- Downloads and offline -->
+            <StackPanel Name="DownloadsPage" Classes="page" Spacing="18" IsVisible="{Binding IsDownloads}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.ahead.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.download.ahead}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Name="DownloadAheadBox" IsChecked="{Binding DownloadAhead}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                  AutomationProperties.Name="{l:Tr settings.download.ahead.title}" />
+                  </Grid>
+                  <StackPanel IsEnabled="{Binding DownloadAhead}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.scope}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="DownloadScopeBox" Classes="field" ItemsSource="{Binding DownloadScopeOptions}" SelectedItem="{Binding SelectedDownloadScope}"
+                                AutomationProperties.Name="{l:Tr settings.download.scope}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.count}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.download.count.hint}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="DownloadCountBox" Classes="field" ItemsSource="{Binding DownloadCountOptions}" SelectedItem="{Binding SelectedDownloadCount}"
+                                AutomationProperties.Name="{l:Tr settings.download.count}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.size}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="DownloadSizeBox" Classes="field" ItemsSource="{Binding DownloadSizeOptions}" SelectedItem="{Binding SelectedDownloadSize}"
+                                AutomationProperties.Name="{l:Tr settings.download.size}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.parallel}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.download.parallel.hint}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="DownloadParallelBox" Classes="field" ItemsSource="{Binding DownloadParallelismOptions}" SelectedItem="{Binding SelectedDownloadParallelism}"
+                                AutomationProperties.Name="{l:Tr settings.download.parallel}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Classes="group">
+                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                  <StackPanel Classes="rowLabel">
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.download.syncWindow}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.download.syncWindow.hint}" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Name="SyncWindowBox" Classes="field" ItemsSource="{Binding SyncWindowOptions}" SelectedItem="{Binding SelectedSyncWindow}"
+                            AutomationProperties.Name="{l:Tr settings.download.syncWindow}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LocalizedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <!-- Accounts -->
+            <StackPanel Name="AccountsPage" Classes="page" Spacing="18" IsVisible="{Binding IsAccounts}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group" IsVisible="{Binding HasAccountsSection}">
+                <ItemsControl Name="AccountSettingsList" ItemsSource="{Binding AccountsSection.Items, FallbackValue={x:Null}}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
+                      <Grid Classes="row" ColumnDefinitions="Auto,*,Auto">
+                        <c:AccountAvatar Width="34" Height="34" Margin="0,0,14,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.accounts.manage}"
+                                Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).AccountsSection.ManageCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <TextBlock Classes="caption" Margin="4,0,0,0" Text="{l:Tr settings.accounts.empty}" IsVisible="{Binding !HasAccountsSection}" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Name="SettingsAddAccountButton" Classes="primary" Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.AddAccount}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr settings.accounts.add}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Name="SettingsAccountsOrderButton" Classes="outline" Content="{l:Tr settings.accounts.order}" IsVisible="{Binding HasAccountsSection}"
+                        Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.ManageAccounts}" ToolTip.Tip="{l:Tr settings.accounts.order.text}" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- About -->
+            <StackPanel Name="AboutPage" Classes="page" Spacing="18" IsVisible="{Binding IsAbout}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <Border Classes="group">
+                <Grid ColumnDefinitions="Auto,*" Margin="20,18">
+                  <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="64" Height="64" VerticalAlignment="Top" Margin="0,0,18,0"
+                         RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{l:Tr app.name}" />
+                  <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Classes="readingTitle" Text="{l:Tr app.name}" />
+                    <TextBlock Classes="secondary" Text="{Binding VersionText}" />
+                    <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{l:Tr welcome.tagline}" />
+                    <TextBlock Name="Attribution" Text="{l:Tr settings.about.attribution}" FontWeight="Medium" Margin="0,6,0,0" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.about.licenseTitle}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.about.license}" />
+                    </StackPanel>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.about.licences}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.about.thirdParty}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Name="ThirdPartyButton" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.open}"
+                            Command="{Binding OpenThirdPartyNoticesCommand}" IsVisible="{Binding HasThirdPartyNotices}" />
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.about.support}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.about.support.text}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Name="SponsorsButton" Classes="outline" Content="{l:Tr settings.about.support.github}"
+                              Command="{Binding OpenSponsorsPageCommand}" />
+                      <Button Name="SupportButton" Classes="outline" Content="{l:Tr settings.about.support.open}"
+                              Command="{Binding OpenSupportPageCommand}" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+    </Border>
+  </Border>
+</UserControl>

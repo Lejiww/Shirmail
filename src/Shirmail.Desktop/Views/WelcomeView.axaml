@@ -1,0 +1,264 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Welcome screen, while no account exists: on the left, Shirmail in the colours of the navigation (Ardoise
+  design) and what it is in three lines; on the right, the provider of the first account, the three steps,
+  the language, and "Later".
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.WelcomeView"
+             x:DataType="vm:WelcomeViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Shirmail.Desktop/Themes/Forms.axaml" />
+
+    <!-- Left panel: what Shirmail is -->
+    <Style Selector="TextBlock.heroTitle">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.ReadingTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.heroText">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <Style Selector="TextBlock.featureTitle">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.featureText">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.featureIcon">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Border.featureIcon ContentControl">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Right panel: one tile per kind of provider -->
+    <Style Selector="Button.providerTile">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.providerTile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <Style Selector="Button.providerTile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="Button.providerTile:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.providerTile Border.tileIcon">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+      <Setter Property="Margin" Value="0,0,14,0" />
+    </Style>
+    <Style Selector="Button.providerTile Border.tileIcon ContentControl">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.providerTile TextBlock.tileTitle">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Button.providerTile TextBlock.tileText">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.providerTile ContentControl.chevron">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="10,0,0,0" />
+    </Style>
+
+    <!-- The three steps -->
+    <Style Selector="Border.stepNumber">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Border.stepNumber TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.stepText">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="WelcomeCard" Classes="card dialogCard" Width="860" MaxWidth="{Binding $parent[Window].Bounds.Width, FallbackValue=860}"
+          BoxShadow="{DynamicResource Shadow.Dialog}" Padding="0"
+          AutomationProperties.Name="{l:Tr welcome.firstAccount}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
+    <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*">
+    <!-- The accent of the application, across the card -->
+    <Border Name="WelcomeAccent" Height="4" Background="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
+    <Grid Grid.Row="1" ColumnDefinitions="330,*">
+      <!-- What Shirmail is -->
+      <Border Name="WelcomeHero" Background="{DynamicResource Brush.Nav.Background}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Row="1" Margin="32,32,32,24" Spacing="22">
+            <Image Name="WelcomeLogo" Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="64" Height="64" HorizontalAlignment="Left"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{l:Tr app.name}" />
+            <StackPanel Spacing="8">
+              <TextBlock Name="WelcomeTitle" Classes="heroTitle" Text="{l:Tr welcome.title}" IsVisible="{Binding IsFirstAccount}" />
+              <TextBlock Name="WelcomeAppName" Classes="heroTitle" Text="{l:Tr app.name}" IsVisible="{Binding IsAnotherAccount}" />
+              <TextBlock Classes="heroText" Text="{l:Tr welcome.tagline}" />
+            </StackPanel>
+            <StackPanel Name="WelcomeFeatures" Spacing="16" Margin="0,6,0,0">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Classes="featureIcon"><ContentControl Content="{ui:Icon Shield, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="featureTitle" Text="{l:Tr welcome.feature.private}" />
+                  <TextBlock Classes="featureText" Text="{l:Tr welcome.feature.private.text}" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Classes="featureIcon"><ContentControl Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="featureTitle" Text="{l:Tr welcome.feature.local}" />
+                  <TextBlock Classes="featureText" Text="{l:Tr welcome.feature.local.text}" />
+                </StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*">
+                <Border Classes="featureIcon"><ContentControl Content="{ui:Icon Calendar, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Classes="featureTitle" Text="{l:Tr welcome.feature.together}" />
+                  <TextBlock Classes="featureText" Text="{l:Tr welcome.feature.together.text}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Grid.Row="2" Classes="featureText" Margin="32,0,32,24" Text="{l:Tr welcome.openSource}" />
+        </Grid>
+      </Border>
+
+      <!-- The first account -->
+      <Grid Grid.Column="1" RowDefinitions="*,Auto">
+        <StackPanel Margin="36,36,36,20" Spacing="18">
+          <StackPanel Spacing="6">
+            <TextBlock Name="FirstAccountTitle" Classes="dialogTitle" FontSize="{DynamicResource FontSize.ListTitle}" FontWeight="SemiBold" Text="{l:Tr welcome.firstAccount}" IsVisible="{Binding IsFirstAccount}" />
+            <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{l:Tr welcome.firstAccount.text}" IsVisible="{Binding IsFirstAccount}" />
+            <TextBlock Name="AnotherAccountTitle" Classes="dialogTitle" FontSize="{DynamicResource FontSize.ListTitle}" FontWeight="SemiBold" Text="{l:Tr welcome.anotherAccount}" IsVisible="{Binding IsAnotherAccount}" />
+            <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{l:Tr welcome.anotherAccount.text}" IsVisible="{Binding IsAnotherAccount}" />
+          </StackPanel>
+
+          <StackPanel Name="ProviderTiles" Spacing="10">
+            <Button Name="WelcomeGoogleButton" Classes="providerTile" Command="{Binding ChooseCommand}" CommandParameter="{x:Static vm:FirstAccountChoice.Google}"
+                    AutomationProperties.Name="{l:Tr welcome.google}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="tileIcon"><ContentControl Content="{ui:Icon SignIn, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="tileTitle" Text="{l:Tr welcome.google}" />
+                  <TextBlock Classes="tileText" Text="{l:Tr welcome.google.text}" />
+                </StackPanel>
+                <ContentControl Grid.Column="2" Classes="chevron" Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" />
+              </Grid>
+            </Button>
+            <Button Name="WelcomeMicrosoftButton" Classes="providerTile" Command="{Binding ChooseCommand}" CommandParameter="{x:Static vm:FirstAccountChoice.Microsoft}"
+                    AutomationProperties.Name="{l:Tr welcome.microsoft}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="tileIcon"><ContentControl Content="{ui:Icon SignIn, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="tileTitle" Text="{l:Tr welcome.microsoft}" />
+                  <TextBlock Classes="tileText" Text="{l:Tr welcome.microsoft.text}" />
+                </StackPanel>
+                <ContentControl Grid.Column="2" Classes="chevron" Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" />
+              </Grid>
+            </Button>
+            <Button Name="WelcomeOtherButton" Classes="providerTile" Command="{Binding ChooseCommand}" CommandParameter="{x:Static vm:FirstAccountChoice.OtherAddress}"
+                    AutomationProperties.Name="{l:Tr welcome.other}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="tileIcon"><ContentControl Content="{ui:Icon Mail, SizeKey=Size.Icon.Small}" /></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="tileTitle" Text="{l:Tr welcome.other}" />
+                  <TextBlock Classes="tileText" Text="{l:Tr welcome.other.text}" />
+                </StackPanel>
+                <ContentControl Grid.Column="2" Classes="chevron" Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" />
+              </Grid>
+            </Button>
+          </StackPanel>
+
+          <!-- How it goes -->
+          <WrapPanel Name="WelcomeSteps" Orientation="Horizontal" Margin="0,4,0,0">
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,6">
+              <Border Classes="stepNumber"><TextBlock Text="{l:Tr welcome.step.one}" /></Border>
+              <TextBlock Classes="stepText" Text="{l:Tr welcome.step.choose}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,18,6">
+              <Border Classes="stepNumber"><TextBlock Text="{l:Tr welcome.step.two}" /></Border>
+              <TextBlock Classes="stepText" Text="{l:Tr welcome.step.signIn}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+              <Border Classes="stepNumber"><TextBlock Text="{l:Tr welcome.step.three}" /></Border>
+              <TextBlock Classes="stepText" Text="{l:Tr welcome.step.ready}" />
+            </StackPanel>
+          </WrapPanel>
+        </StackPanel>
+
+        <!-- Language and "Later" -->
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="36,14">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <ComboBox Name="WelcomeLanguage" Classes="field" MinWidth="170" IsVisible="{Binding HasSeveralLanguages}"
+                      ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
+                      AutomationProperties.Name="{l:Tr settings.language}" ToolTip.Tip="{l:Tr settings.language}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="l:LanguageInfo">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Language, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding NativeName}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2" Name="WelcomeLaterButton" Classes="outline" Content="{l:Tr welcome.later}" Command="{Binding LaterCommand}"
+                    ToolTip.Tip="{l:Tr welcome.later.tip}" IsVisible="{Binding IsFirstAccount}" />
+            <Button Grid.Column="2" Name="WelcomeCancelButton" Classes="outline" Content="{l:Tr welcome.cancel}" Command="{Binding LaterCommand}"
+                    IsVisible="{Binding IsAnotherAccount}" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    </Grid>
+    </Border>
+  </Border>
+</UserControl>

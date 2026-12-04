@@ -1,0 +1,55 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  An event with other people changed. A new meeting: send, write a message first, or not. A change: notify the
+  participants (a reply to the original mail opens, the updated event attached) or not. Same dark header as the event editor.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.NotifyPeopleView"
+             x:DataType="vm:NotifyPeopleViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.save">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Name="NotifyPeopleCard" Classes="card dialogCard" Width="500" Padding="0" BoxShadow="{DynamicResource Shadow.Dialog.Raised}"
+          AutomationProperties.Name="{Binding Title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
+    <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
+    <StackPanel>
+      <Border Background="{DynamicResource Brush.Nav.Background}" Padding="26,20">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Border Width="30" Height="30" CornerRadius="9" Background="{DynamicResource Brush.Accent.Gradient}" VerticalAlignment="Center">
+            <ContentControl Content="{ui:Icon People, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Name="NotifyTitle" Text="{Binding Title}" Foreground="{DynamicResource Brush.Nav.Foreground}" FontSize="{DynamicResource FontSize.Subtitle}"
+                     FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <StackPanel Margin="26,20,26,22" Spacing="18">
+        <TextBlock Name="NotifyMessage" Text="{Binding Message}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+          <Button Name="NotifyDontSendButton" Classes="outline" Content="{Binding DontSendLabel}" Command="{Binding DontSendCommand}" IsCancel="True" />
+          <Button Grid.Column="2" Name="NotifyWriteButton" Classes.primary="{Binding !CanSendDirectly}" Classes.save="{Binding !CanSendDirectly}"
+                  Classes.outline="{Binding CanSendDirectly}" Command="{Binding WriteCommand}" Margin="0,0,10,0" IsDefault="{Binding !CanSendDirectly}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Compose, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding WriteLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Name="NotifySendButton" Classes="primary save" Command="{Binding SendCommand}" IsDefault="{Binding CanSendDirectly}" IsVisible="{Binding CanSendDirectly}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Sent, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SendLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

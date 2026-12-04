@@ -1,0 +1,159 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Triage: one message at a time, large, a key per decision, a progress bar, a summary at the end.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.TriageView"
+             x:DataType="vm:TriageViewModel"
+             Focusable="True">
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="E" Command="{Binding ArchiveCommand}" />
+    <KeyBinding Gesture="Delete" Command="{Binding TrashCommand}" />
+    <KeyBinding Gesture="S" Command="{Binding SpamCommand}" />
+    <KeyBinding Gesture="Z" Command="{Binding SnoozeCommand}" />
+    <KeyBinding Gesture="Space" Command="{Binding KeepCommand}" />
+    <KeyBinding Gesture="Right" Command="{Binding SkipCommand}" />
+    <KeyBinding Gesture="Enter" Command="{Binding OpenCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+  </UserControl.KeyBindings>
+  <UserControl.Styles>
+    <Style Selector="Border.message[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.15" Easing="CubicEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Button.decision">
+      <Setter Property="MinWidth" Value="104" />
+      <Setter Property="MinHeight" Value="56" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.key">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <c:LengthConverter x:Key="ProgressLength" Unit="520" Minimum="4" />
+  </UserControl.Resources>
+
+  <Border Name="TriageCard" Classes="card" Width="760" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr triage.title}">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28,22,28,24">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Name="TriageTitle" Classes="readingTitle" Text="{l:Tr triage.title}" />
+          <TextBlock Name="TriageProgress" Classes="secondary" Text="{Binding ProgressText}" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="TriageClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr triage.close}" />
+      </Grid>
+      <Border Grid.Row="1" Height="6" CornerRadius="3" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,16" HorizontalAlignment="Left" Width="520">
+        <Border Height="6" CornerRadius="3" Background="{DynamicResource Brush.Primary}" HorizontalAlignment="Left" Width="{Binding ProgressRatio, Converter={StaticResource ProgressLength}}" />
+      </Border>
+
+      <!-- The message to decide on -->
+      <Border Grid.Row="2" Name="TriageMessage" Classes="message" IsVisible="{Binding HasCurrent}" Padding="20,18" CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.App}" MinHeight="200">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Name="TriageSender" Text="{Binding Current.Sender, FallbackValue=''}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding DateText}" Margin="12,0,0,0" />
+          </Grid>
+          <TextBlock Name="TriageSubject" Classes="subtitle" Text="{Binding Current.Subject, FallbackValue=''}" TextWrapping="Wrap" />
+          <TextBlock Name="TriagePreview" Classes="secondary" Text="{Binding Current.Preview, FallbackValue=''}" TextWrapping="Wrap" MaxLines="8" />
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Current.HasAttachments, FallbackValue=False}">
+            <ContentControl Content="{ui:Icon Attachment, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+            <TextBlock Classes="caption" Text="{l:Tr triage.attachments}" />
+          </StackPanel>
+          <Button Name="TriageOpen" Classes="outline" HorizontalAlignment="Left" Command="{Binding OpenCommand}" Content="{l:Tr triage.open}" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- All done -->
+      <StackPanel Grid.Row="2" Name="TriageDone" IsVisible="{Binding IsFinished}" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MinHeight="200">
+        <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Brush.Surface.App}" HorizontalAlignment="Center">
+          <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Feature}" Foreground="{DynamicResource Brush.Success}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <TextBlock Classes="subtitle" Text="{l:Tr triage.done}" HorizontalAlignment="Center" />
+        <TextBlock Name="TriageSummary" Classes="secondary" Text="{Binding SummaryText}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="520" />
+        <Button Classes="primary" HorizontalAlignment="Center" Command="{Binding CloseCommand}" Content="{l:Tr triage.finish}" />
+      </StackPanel>
+
+      <!-- Decisions, with their keys -->
+      <StackPanel Grid.Row="3" Spacing="10" Margin="0,18,0,0" IsVisible="{Binding HasCurrent}">
+        <WrapPanel HorizontalAlignment="Center">
+          <StackPanel Spacing="4" Margin="4,0">
+            <Button Name="TriageArchive" Classes="decision outline" Command="{Binding ArchiveCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Archive, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.archive}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.archive}" /></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="4,0">
+            <Button Name="TriageTrash" Classes="decision outline" Command="{Binding TrashCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Trash, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.trash}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.trash}" /></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="4,0">
+            <Button Name="TriageSpam" Classes="decision outline" Command="{Binding SpamCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Spam, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.spam}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.spam}" /></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="4,0" IsVisible="{Binding CanSnooze}">
+            <Button Name="TriageSnooze" Classes="decision outline" Command="{Binding SnoozeCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.snooze}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.snooze}" /></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="4,0">
+            <Button Name="TriageKeep" Classes="decision primary" Command="{Binding KeepCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.keep}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.keep}" /></Border>
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="4,0">
+            <Button Name="TriageSkip" Classes="decision outline" Command="{Binding SkipCommand}">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon}" HorizontalAlignment="Center" />
+                <TextBlock Text="{l:Tr triage.skip}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="key"><TextBlock Classes="caption" Text="{l:Tr triage.key.skip}" /></Border>
+          </StackPanel>
+        </WrapPanel>
+        <TextBlock Name="TriageLast" Classes="caption" Text="{Binding LastText}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

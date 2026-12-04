@@ -1,0 +1,40 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{csproj,props,targets,axaml,xml,json,yml,yaml,slnx}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_prefer_braces = when_multiline:suggestion
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_sort_system_directives_first = true
+# Library code: no ConfigureAwait noise in app code
+dotnet_diagnostic.CA2007.severity = none
+# Use cases and adapters never resume on the UI thread: parsing, sanitizing and threading run on
+# the thread pool between network and database calls (ADR 0014).
+# (SQLite storage is left out: each of its entry points already runs inside Task.Run.)
+[src/{Shirmail.Domain,Shirmail.Application,Shirmail.Infrastructure.Mail,Shirmail.Infrastructure.Platform}/**.cs]
+dotnet_diagnostic.CA2007.severity = warning
+
+[*.cs]
+# Localized strings come from JSON, not resx
+dotnet_diagnostic.CA1303.severity = none
+# Tests use underscores in names
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1515.severity = none
+
+# View models and UI services expose instance members for data binding and DI.
+[src/Shirmail.Desktop/{ViewModels,Services}/*.cs]
+dotnet_diagnostic.CA1822.severity = none
+
+# FirstOrDefault on lists is clearer than index checks for these call sites.
+[*.cs]
+dotnet_diagnostic.CA1826.severity = none

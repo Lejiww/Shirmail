@@ -1,0 +1,260 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Loading screen: covers the whole window while the local data opens, in the colours of the dark frame
+  (Ardoise design). The logo arrives, floats and catches a reflection; two halos leave from it; a bar
+  runs under the name. Nothing moves unless the screen is shown (class "running").
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+             x:Class="Shirmail.Desktop.Views.LoadingView"
+             IsVisible="False">
+  <UserControl.Styles>
+    <!-- Leaving: the screen fades while its content comes slightly forward -->
+    <Style Selector="Border#LoadingRoot">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.28" Easing="CubicEaseIn" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border#LoadingRoot.leaving">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="StackPanel#LoadingContent">
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.28" Easing="CubicEaseIn" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border#LoadingRoot.leaving StackPanel#LoadingContent">
+      <Setter Property="RenderTransform" Value="scale(1.06)" />
+    </Style>
+
+    <!-- The logo arrives once: it grows past its size and settles -->
+    <Style Selector="Border#LoadingRoot.running Panel#LogoArrival">
+      <Style.Animations>
+        <Animation Duration="0:0:0.6" Easing="BackEaseOut" FillMode="Both">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="ScaleTransform.ScaleX" Value="0.6" />
+            <Setter Property="ScaleTransform.ScaleY" Value="0.6" />
+          </KeyFrame>
+          <KeyFrame Cue="45%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="ScaleTransform.ScaleX" Value="1" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- Then it floats, slowly -->
+    <Style Selector="Border#LoadingRoot.running Panel#LogoFloat">
+      <Style.Animations>
+        <Animation Duration="0:0:1.6" Delay="0:0:0.6" Easing="SineEaseInOut" IterationCount="Infinite" PlaybackDirection="Alternate">
+          <KeyFrame Cue="0%">
+            <Setter Property="TranslateTransform.Y" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="TranslateTransform.Y" Value="-7" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- A reflection crosses the logo, then waits for the next pass -->
+    <Style Selector="Border#LoadingRoot.running Panel#LogoShine">
+      <Style.Animations>
+        <Animation Duration="0:0:2.4" Delay="0:0:0.5" IterationCount="Infinite">
+          <KeyFrame Cue="0%" KeySpline="0.4,0,0.2,1">
+            <Setter Property="TranslateTransform.X" Value="-120" />
+          </KeyFrame>
+          <KeyFrame Cue="42%">
+            <Setter Property="TranslateTransform.X" Value="120" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="TranslateTransform.X" Value="120" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- Halos leave from the logo one after the other, widening as they fade -->
+    <Style Selector="Ellipse.halo">
+      <Setter Property="Width" Value="112" />
+      <Setter Property="Height" Value="112" />
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="Stroke" Value="{DynamicResource Brush.Nav.Foreground}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#LoadingRoot.running Ellipse.halo.first">
+      <Style.Animations>
+        <Animation Duration="0:0:2.4" Delay="0:0:0.5" Easing="CubicEaseOut" IterationCount="Infinite">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0.32" />
+            <Setter Property="ScaleTransform.ScaleX" Value="0.8" />
+            <Setter Property="ScaleTransform.ScaleY" Value="0.8" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="ScaleTransform.ScaleX" Value="1.85" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1.85" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Border#LoadingRoot.running Ellipse.halo.second">
+      <Style.Animations>
+        <Animation Duration="0:0:2.4" Delay="0:0:1.7" Easing="CubicEaseOut" IterationCount="Infinite">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0.32" />
+            <Setter Property="ScaleTransform.ScaleX" Value="0.8" />
+            <Setter Property="ScaleTransform.ScaleY" Value="0.8" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="ScaleTransform.ScaleX" Value="1.85" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1.85" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- The name, then the line under it, rise into place -->
+    <Style Selector="Border#LoadingRoot.running TextBlock#LoadingName">
+      <Style.Animations>
+        <Animation Duration="0:0:0.35" Delay="0:0:0.15" Easing="CubicEaseOut" FillMode="Both">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="TranslateTransform.Y" Value="12" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="TranslateTransform.Y" Value="0" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Border#LoadingRoot.running TextBlock#LoadingText">
+      <Style.Animations>
+        <Animation Duration="0:0:0.35" Delay="0:0:0.25" Easing="CubicEaseOut" FillMode="Both">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="TranslateTransform.Y" Value="12" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="TranslateTransform.Y" Value="0" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- The bar: a stroke of the accent that runs along its track -->
+    <Style Selector="Border#LoadingRoot.running Border#LoadingTrack">
+      <Style.Animations>
+        <Animation Duration="0:0:0.35" Delay="0:0:0.3" FillMode="Both">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector="Border#LoadingRoot.running Border#LoadingStroke">
+      <Style.Animations>
+        <Animation Duration="0:0:1.3" Delay="0:0:0.5" Easing="CubicEaseInOut" IterationCount="Infinite">
+          <KeyFrame Cue="0%">
+            <Setter Property="TranslateTransform.X" Value="-72" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="TranslateTransform.X" Value="176" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="LoadingRoot" Background="{DynamicResource Brush.Nav.Background}"
+          AutomationProperties.Name="{l:Tr startup.loading}" AutomationProperties.LiveSetting="Polite">
+    <Panel>
+      <!-- The window can still be moved and closed while it loads -->
+      <Border Name="LoadingBar" Height="{DynamicResource Size.Header}" VerticalAlignment="Top" Background="Transparent"
+              chrome:WindowDecorationProperties.ElementRole="TitleBar">
+        <v:CaptionButtons HorizontalAlignment="Right" />
+      </Border>
+
+      <StackPanel Name="LoadingContent" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+        <Panel Width="220" Height="220">
+          <Ellipse Classes="halo first">
+            <Ellipse.RenderTransform><ScaleTransform /></Ellipse.RenderTransform>
+          </Ellipse>
+          <Ellipse Classes="halo second">
+            <Ellipse.RenderTransform><ScaleTransform /></Ellipse.RenderTransform>
+          </Ellipse>
+          <Panel Name="LogoFloat" Width="112" Height="112">
+            <Panel.RenderTransform><TranslateTransform /></Panel.RenderTransform>
+            <Panel Name="LogoArrival">
+              <Panel.RenderTransform><ScaleTransform /></Panel.RenderTransform>
+              <Image Name="LoadingLogo" Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <!-- The reflection shows on the logo only: its picture is the mask, inside the edges of its body
+                   (the picture also holds a soft shadow, which must not light up) -->
+              <Border Margin="5,7.5,5,8" CornerRadius="22" ClipToBounds="True">
+                <Panel Width="112" Height="112" Margin="-5,-7.5,-5,-8">
+                  <Panel.OpacityMask>
+                    <ImageBrush Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Stretch="Uniform" />
+                  </Panel.OpacityMask>
+                  <Panel Name="LogoShine">
+                    <Panel.RenderTransform><TranslateTransform X="-120" /></Panel.RenderTransform>
+                    <Rectangle Width="34" Height="190" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransform="rotate(24deg)">
+                      <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                          <GradientStop Offset="0" Color="#00FFFFFF" />
+                          <GradientStop Offset="0.5" Color="#99FFFFFF" />
+                          <GradientStop Offset="1" Color="#00FFFFFF" />
+                        </LinearGradientBrush>
+                      </Rectangle.Fill>
+                    </Rectangle>
+                  </Panel>
+                </Panel>
+              </Border>
+            </Panel>
+          </Panel>
+        </Panel>
+
+        <TextBlock Name="LoadingName" Text="{l:Tr app.name}" HorizontalAlignment="Center"
+                   FontSize="{DynamicResource FontSize.ReadingTitle}" FontWeight="SemiBold"
+                   Foreground="{DynamicResource Brush.Nav.Foreground}">
+          <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+        </TextBlock>
+        <TextBlock Name="LoadingText" Text="{l:Tr startup.loading}" HorizontalAlignment="Center" Margin="0,8,0,0"
+                   FontSize="{DynamicResource FontSize.Body}" Foreground="{DynamicResource Brush.Nav.Muted}">
+          <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+        </TextBlock>
+
+        <Border Name="LoadingTrack" Width="176" Height="3" Margin="0,28,0,0" HorizontalAlignment="Center" ClipToBounds="True"
+                CornerRadius="{DynamicResource Radius.Pill}" Background="{DynamicResource Brush.Nav.Divider}">
+          <Border Name="LoadingStroke" Width="72" HorizontalAlignment="Left" CornerRadius="{DynamicResource Radius.Pill}"
+                  Background="{DynamicResource Brush.Selection.Accent}">
+            <Border.RenderTransform><TranslateTransform X="-72" /></Border.RenderTransform>
+          </Border>
+        </Border>
+      </StackPanel>
+    </Panel>
+  </Border>
+</UserControl>

@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Compose;
+using Shirmail.Application.Mail;
+using Shirmail.Application.Preferences;
+using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
+
+namespace Shirmail.Desktop.ViewModels;
+
+/// <summary>What the shell tells the user: notifications and their toasts, the undo bar, the status line, the notification area.</summary>
+public sealed partial class ShellViewModel
+{
+    /// <summary>The notification shown at the bottom left (only one at a time, the newest).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasToast))]
+    public partial ToastViewModel? Toast { get; set; }
+
+    public bool HasToast => Toast is not null;
+
+    public void ShowToast(ToastViewModel toast)
+    {
+        Toast = toast;
+        if (!toast.Stays)
+        {
+            UiTasks.Observe(HideToastLaterAsync(toast));
+        }
+    }
+
+    /// <summary>The notification pressed: its action, then it goes.</summary>
+    [RelayCommand]
+    private void OpenToast()
+    {
+        if (Toast is { Open: { } open })
+        {
+            Toast = null;
+            open();
+        }
+    }
+
+    private async Task HideToastLaterAsync(ToastViewModel toast)
+    {
+        await Task.Delay(ToastDuration, _services.Time);
+        if (ReferenceEquals(Toast, toast))
+        {
+            Toast = null;
+        }
+    }
+
+    public static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(10);
+
+    [RelayCommand]
+    private void CloseToast() => Toast = null;
+
+    /// <summary>The action that can be undone now, shown in a bar at the bottom of the window.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUndo))]
+    public partial UndoOffer? Undo { get; set; }
+
+    public bool HasUndo => Undo is not null;
+
+    public object? OfferUndo(string text, Action undo) => Undo = new UndoOffer(text, undo);
+
+    public void WithdrawUndo(object? offer)
+    {
+        if (ReferenceEquals(Undo, offer))
+        {
+            Undo = null;
+        }
+    }
+
+    /// <summary>
+    /// The message waits in the outbox for <paramref name="delay"/>: "Undo" makes it a draft again and reopens it;
+    /// otherwise it is sent when the delay is over (or at the next start if Shirmail is closed meanwhile).
+    /// </summary>
+    public void SendAfterDelay(OutboxItem item, Draft draft, ComposeKind kind, TimeSpan delay)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        object? offer = null;
+        offer = OfferUndo(_services.Localizer["compose.sendingSoon"], () =>
+        {
+            settled.TrySetResult();
+            WithdrawUndo(offer);
+            UiTasks.Observe(UndoSendAsync(item, draft, kind));
+        });
+        UiTasks.Observe(SendWhenDueAsync(item, draft, delay, settled.Task, offer));
+    }
+
+    private async Task UndoSendAsync(OutboxItem item, Draft draft, ComposeKind kind)
+    {
+        var restored = await _services.Send.UndoAsync(item, draft, CancellationToken.None);
+        if (restored is null)
+        {
+            Notify(_services.Localizer["compose.undo.tooLate"]);
+            return;
+        }
+
+        OpenCompose(restored, kind);
+        if (Mailbox is { } mailbox)
+        {
+            await mailbox.Unsent.RefreshAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task SendWhenDueAsync(OutboxItem item, Draft draft, TimeSpan delay, Task undone, object? offer)
+    {
+        await Task.WhenAny(Task.Delay(delay, _services.Time), undone);
+        if (undone.IsCompleted)
+        {
+            return;
+        }
+
+        WithdrawUndo(offer);
+        var delivery = await Task.Run(() => _services.OutboxProcessor.SendPendingAsync(item.AccountId, CancellationToken.None));
+        ReportSent(ComposeViewModel.SentRecipients(draft), draft.Subject, delivery is { Sent: > 0, Waiting: 0, NeedsAttention: 0 });
+        if (Mailbox is { } mailbox)
+        {
+            await mailbox.Unsent.RefreshAsync(CancellationToken.None);
+            await mailbox.RefreshFromCacheAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// A message sent, or left in the Outbox: a notification at the bottom left of the window, with its
+    /// recipients and subject, where it is seen whatever the main window shows.
+    /// </summary>
+    public void ReportSent(string recipients, string subject, bool delivered)
+    {
+        var localizer = _services.Localizer;
+        ShowToast(new ToastViewModel(
+            localizer[delivered ? "send.toast.sent" : "send.toast.queued"],
+            delivered ? SentToText(localizer, recipients) : localizer["compose.queued"],
+            IsSuccess: delivered)
+        {
+            Caption = string.IsNullOrWhiteSpace(subject) ? localizer["message.subject.empty"] : subject.Trim(),
+        });
+    }
+
+    /// <summary>"To Ada, Bob and 2 others": the first names of the recipients.</summary>
+    internal static string SentToText(Localization.Localizer localizer, string recipients)
+    {
+        const int Shown = 2;
+        var labels = Domain.Mail.ComposeRules.ParseRecipients(recipients).Addresses.Select(a => a.Label).ToList();
+        if (labels.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var names = string.Join(localizer["text.separator.list"], labels.Take(Shown));
+        return labels.Count <= Shown
+            ? localizer.Format("send.toast.to", ("recipients", names))
+            : localizer.Plural("send.toast.toMore", labels.Count - Shown, ("recipients", names));
+    }
+
+    public void Notify(string message)
+    {
+        StatusMessage = message;
+        UiTasks.Observe(ClearLaterAsync(message));
+    }
+
+    private async Task ClearLaterAsync(string message)
+    {
+        try
+        {
+            await Task.Delay(NotificationDuration, _services.Time);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        // Offline and error banners stay until the situation changes.
+        if (StatusMessage == message && IsInformation)
+        {
+            StatusMessage = string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// The local data is being opened: the loading screen covers the window, and nothing in it can be used yet.
+    /// Set by the application at launch.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool IsStarting { get; set; }
+
+    /// <summary>A notification-area icon exists: closing the window can keep Shirmail running (set at startup).</summary>
+    public bool TrayAvailable { get; set; }
+
+    /// <summary>Closing the main window hides it, Shirmail keeps running behind its notification-area icon.</summary>
+    public bool KeepsRunningWhenClosed => TrayAvailable && _services.Preferences.Current.CloseToTray;
+
+    /// <summary>"Quit" was chosen: the main window really closes and the application ends.</summary>
+    public bool IsQuitting { get; private set; }
+
+    /// <summary>Raised by <see cref="QuitCommand"/>: the application closes its windows and ends.</summary>
+    public event EventHandler? QuitRequested;
+
+    [RelayCommand]
+    private void Quit()
+    {
+        IsQuitting = true;
+        QuitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Brings the main window back (notification-area icon, its menu, a notification).</summary>
+    [RelayCommand]
+    private void ShowWindow() => ActivateRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The window was hidden instead of closed: the first time, say that Shirmail is still running.</summary>
+    public void OnHiddenToTray()
+    {
+        var preferences = _services.Preferences.Current;
+        if (preferences.TrayHintShown)
+        {
+            return;
+        }
+
+        preferences = preferences with { TrayHintShown = true };
+        _services.Preferences.Current = preferences;
+        if (_services.PreferencesStore is { } store)
+        {
+            UiTasks.Observe(store.SaveAsync(preferences, CancellationToken.None));
+        }
+
+        _services.Notifier.Show(_services.Localizer["app.name"], _services.Localizer["tray.hint"], () => ActivateRequested?.Invoke(this, EventArgs.Empty));
+    }
+
+    private NotificationPopupsViewModel? _popups;
+
+    /// <summary>Shirmail's own notifications on screen (shown by the window layer when it has attached itself).</summary>
+    public NotificationPopupsViewModel Popups => _popups ??= new NotificationPopupsViewModel(_services.Localizer, _services.Time);
+
+    /// <summary>
+    /// Shows a notification of <paramref name="kind"/>: Shirmail's own, for as long as the settings say for this
+    /// kind, or the system's when the user chose them (or when no window layer can show Shirmail's).
+    /// </summary>
+    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked)
+    {
+        var preferences = _services.Preferences.Current;
+        if (preferences.NotificationStyle == NotificationStyle.Shirmail && Popups.HasHost)
+        {
+            Popups.Show(kind, title, body, () =>
+            {
+                ActivateRequested?.Invoke(this, EventArgs.Empty);
+                clicked();
+            }, preferences.NotificationDuration(kind));
+            return;
+        }
+
+        _services.Notifier.Show(title, body, clicked);
+    }
+
+    /// <summary>An example of a notification of <paramref name="kind"/>, as the settings would show it (the settings' "Try" button).</summary>
+    internal void ShowExampleNotification(NotificationKind kind, string title, string body) => ShowNotification(kind, title, body, () => { });
+
+    /// <summary>An action failed in an unexpected way (reported by the application, never with details).</summary>
+    public void ReportUnexpectedError() => Notify(_services.Localizer["error.unexpected"]);
+
+    /// <summary>Shows a non-sensitive message when the local data could not be opened.</summary>
+    public void ShowStartupError(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        Sync = SyncIndicator.Error;
+        StatusMessage = _services.Localizer.Format("startup.error", ("type", exception.GetType().Name));
+    }
+
+    /// <summary>
+    /// Desktop notification for new mail. Its title is the address of the account that received it; its body says
+    /// as much as the user chose (count, senders, subjects, beginning of the message: <see cref="NotificationDetail"/>).
+    /// Pressing it opens the message, as a click on it in the list would (several messages: the account's inbox).
+    /// </summary>
+    internal async Task NotifyNewMessagesAsync(Account account, SortedSyncReport sorted, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sorted);
+        await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken);
+        await NotifyNewMessagesAsync(account, sorted.NewMessagesToNotify, cancellationToken);
+    }
+
+    /// <summary>
+    /// The notifications rules asked for ("Show a notification"): the user wrote them, so they show even while the
+    /// window is open or when the account's new-mail notifications are off, but not when rule notifications are off.
+    /// </summary>
+    private async Task NotifyRuleNoticesAsync(Account account, IReadOnlyList<RuleNotice> notices, CancellationToken cancellationToken)
+    {
+        if (notices.Count == 0 || !_services.Preferences.Current.Notifies(NotificationKind.Rule))
+        {
+            return;
+        }
+
+        var inbox = (await _services.Mail.GetFoldersAsync(account.Id, cancellationToken)).FirstOrDefault(f => f.Role == Domain.Mail.SpecialFolder.Inbox);
+        foreach (var notice in notices)
+        {
+            var key = notice.Message;
+            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, inbox?.Id, key)));
+        }
+    }
+
+    internal async Task NotifyNewMessagesAsync(Account account, int count, CancellationToken cancellationToken)
+    {
+        var preferences = _services.Preferences.Current;
+        if (count <= 0 || !preferences.NotificationsEnabled || !account.NotifyNewMail || IsWindowActive)
+        {
+            return;
+        }
+
+        var inbox = (await _services.Mail.GetFoldersAsync(account.Id, cancellationToken)).FirstOrDefault(f => f.Role == Domain.Mail.SpecialFolder.Inbox);
+        IReadOnlyList<Domain.Mail.MessageSummary> newest = inbox is null ? []
+            : [.. (await _services.Mail.GetMessagesAsync(inbox.Id, 0, Math.Min(count, NewMailNotification.Named), cancellationToken)).Where(m => m.IsUnread)];
+        var detail = preferences.NewMailDetail;
+        var samples = detail == NotificationDetail.Account ? [] : newest.Select(m => new NewMailSample(m.From?.Label ?? string.Empty, m.Subject, m.Preview)).ToList();
+        var (title, body) = NewMailNotification.Compose(account.EmailAddress, count, samples, detail, _services.Localizer);
+        var opened = count == 1 && newest.Count == 1 ? newest[0].Key : (Domain.Mail.MessageKey?)null;
+        ShowNotification(NotificationKind.NewMail, title, body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, inbox?.Id, opened)));
+    }
+
+    /// <summary>
+    /// What pressing a new-mail notification does: the window comes back on the mail view, on the account's inbox,
+    /// with the message selected and shown as if it had been clicked in the list.
+    /// </summary>
+    internal async Task OpenNotifiedMailAsync(AccountId accountId, Domain.Mail.FolderId? inboxId, Domain.Mail.MessageKey? message)
+    {
+        ActivateRequested?.Invoke(this, EventArgs.Empty);
+        if (Accounts.FirstOrDefault(a => a.Account.Id == accountId) is not { } item)
+        {
+            return;
+        }
+
+        IsCalendarShown = false;
+        if (Overlay is not null)
+        {
+            Overlay = null;
+        }
+
+        item.IsExpanded = true;
+        if (Mailbox is { } current && current.Account.Id == accountId)
+        {
+            if (inboxId is { } id && current.SystemFolders.FirstOrDefault(f => f.Folder.Id == id) is { } inbox && !ReferenceEquals(current.SelectedFolder, inbox))
+            {
+                current.SelectedFolder = inbox;
+                await current.WhenListLoadedAsync();
+            }
+        }
+        else
+        {
+            await ShowAccountAsync(item.Account, CancellationToken.None, inboxId);
+        }
+
+        if (message is { } key && Mailbox is { } mailbox)
+        {
+            if (mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(key)) is not { } row)
+            {
+                await mailbox.RefreshFromCacheAsync(CancellationToken.None);
+                row = mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(key));
+            }
+
+            if (row is not null)
+            {
+                mailbox.SelectedMessage = row;
+            }
+        }
+    }
+}

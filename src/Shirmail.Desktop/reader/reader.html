@@ -1,0 +1,83 @@
+<!doctype html>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Page that shows a received HTML message, loaded from the application folder in the system web
+  view. The message was sanitized on reception. Here nothing is fetched and
+  nothing of the message runs: scripts only from this folder (reader.js), images only as data URIs,
+  no network, no form, no frame. A clicked link is handed to the application, which asks first.
+  HTML mail is designed for a light page: the page stays light in both themes. A conversation shows
+  one card per message; the cards take the colours of the theme, given by the
+  application, and each message keeps its light page inside its card.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root {
+    color-scheme: light;
+    --app: #F4F6F8; --card: #FFFFFF; --hover: #EEF1F4; --border: #DADCE0; --divider: #E5E7EB;
+    --text: #202124; --muted: #5F6368; --link: #0F766E; --primary: #0F766E; --page: #FFFFFF; --warning: #B45309;
+  }
+  html { background: #FFFFFF; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.5; color: #202124; word-wrap: break-word; }
+  #message { display: flow-root; padding: 16px 20px; }
+  a { color: #0F766E; }
+  blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 3px solid #DADCE0; color: #5F6368; }
+  img { max-width: 100%; height: auto; }
+
+  /* Conversation: one card per message, oldest first */
+  html:has(body.thread) { background: var(--app); }
+  body.thread { background: var(--app); color: var(--text); }
+  body.thread #message { display: none; }
+  #thread { display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 20px; max-width: 920px; }
+  body:not(.thread) #thread { display: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible, .head:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+  .link { color: var(--link); font-weight: 500; font-size: 13px; padding: 2px 4px; border-radius: 4px; }
+  .link:hover { background: var(--hover); }
+  .threadBar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 6px; color: var(--muted); font-size: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .card.focused { box-shadow: inset 3px 0 0 var(--primary); }
+  .head { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; cursor: pointer; user-select: none; }
+  .head:hover { background: var(--hover); }
+  .head:focus-visible { outline-offset: -2px; border-radius: 10px; }
+  .avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--hover); color: var(--text); }
+  .who { flex: 1; min-width: 0; }
+  .line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.unread:not(.expanded) .name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--primary); vertical-align: middle; }
+  .address { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .date { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; padding-top: 1px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 14px 8px 54px; margin-top: -4px; }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 14px 8px; padding: 6px 10px; border-radius: 6px; background: var(--app); color: var(--muted); font-size: 12px; }
+  .status { padding: 0 14px 12px 58px; color: var(--muted); font-size: 13px; }
+  .status.error { color: var(--warning); }
+  .body { margin: 0 14px 10px; padding: 12px 16px; border-radius: 8px; background: var(--page); border: 1px solid var(--divider); overflow-x: auto; }
+  .quoteToggle { margin: -2px 14px 10px; }
+  .files { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; }
+  .file { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 8px; background: var(--card); overflow: hidden; max-width: 320px; }
+  .file:hover { border-color: var(--muted); }
+  .fileOpen { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 8px; min-width: 0; text-align: left; }
+  .fileOpen:hover { background: var(--hover); }
+  .kind { flex: none; min-width: 30px; padding: 3px 5px; border-radius: 4px; background: var(--muted); color: #FFFFFF; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; text-align: center; }
+  .fileLabel { display: flex; flex-direction: column; min-width: 0; }
+  .fileName { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+  .file.risky .fileName { color: var(--warning); }
+  .fileSize { font-size: 11px; color: var(--muted); }
+  .fileSave { border-left: 1px solid var(--border); border-radius: 0; padding: 0 10px; font-size: 12px; }
+  .older { display: flex; justify-content: center; }
+  .olderButton { width: 100%; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--link); font-size: 13px; font-weight: 500; background: var(--card); }
+  .olderButton:hover { background: var(--hover); }
+</style>
+</head>
+<body>
+<div id="message"></div>
+<div id="thread"></div>
+<script src="reader.js"></script>
+</body>
+</html>

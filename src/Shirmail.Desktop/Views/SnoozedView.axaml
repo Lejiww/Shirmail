@@ -1,0 +1,50 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The snoozed messages: when each one comes back, and a way to bring it back now.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.SnoozedView"
+             x:DataType="vm:SnoozedViewModel">
+  <Border Name="SnoozedCard" Classes="card" Width="600" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr snooze.list.title}">
+    <Grid RowDefinitions="Auto,*" Margin="0,0,0,22">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="28,22,18,12">
+        <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top" Margin="0,0,12,0">
+          <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2">
+          <TextBlock Name="SnoozedTitle" Classes="readingTitle" Text="{l:Tr snooze.list.title}" />
+          <TextBlock Classes="secondary" Text="{l:Tr snooze.list.intro}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="2" Name="SnoozedClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+      <Panel Grid.Row="1" Margin="28,0" MinHeight="120">
+        <ScrollViewer MaxHeight="440">
+          <ItemsControl Name="SnoozedRows" ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SnoozedRowViewModel">
+                <Border Padding="14,10,10,10" CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.App}" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Sender}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="caption" Text="{Binding BackText}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="outline" VerticalAlignment="Center" Content="{l:Tr snooze.bringBack}"
+                            Command="{Binding $parent[UserControl].((vm:SnoozedViewModel)DataContext).BringBackCommand}" CommandParameter="{Binding}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Classes="secondary" Text="{l:Tr snooze.list.empty}" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Panel>
+    </Grid>
+  </Border>
+</UserControl>

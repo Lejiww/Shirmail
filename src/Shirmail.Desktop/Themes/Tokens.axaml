@@ -1,0 +1,358 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Design tokens of the Ardoise design, Graphite palette with a turquoise accent.
+  Views must use these keys through DynamicResource; no colour is hard-coded elsewhere.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <!-- Which variant of the wordmark logo is shown (Assets/Brand). -->
+      <sys:Boolean x:Key="Theme.UsesLightLogo">True</sys:Boolean>
+      <sys:Boolean x:Key="Theme.UsesDarkLogo">False</sys:Boolean>
+      <Color x:Key="SystemAccentColor">#0F766E</Color>
+      <SolidColorBrush x:Key="Brush.Header" Color="#E1E1E4" />
+      <SolidColorBrush x:Key="Brush.Header.Foreground" Color="#18181B" />
+      <SolidColorBrush x:Key="Brush.Header.Search" Color="#F7F7F8" />
+      <SolidColorBrush x:Key="Brush.Header.Search.Hover" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Header.Search.Foreground" Color="#52525B" />
+      <SolidColorBrush x:Key="Brush.Header.Hover" Color="#000000" Opacity="0.08" />
+      <SolidColorBrush x:Key="Brush.Primary" Color="#0F766E" />
+      <SolidColorBrush x:Key="Brush.Primary.Hover" Color="#0D6961" />
+      <SolidColorBrush x:Key="Brush.Primary.Pressed" Color="#0B5A53" />
+      <SolidColorBrush x:Key="Brush.Primary.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Surface.App" Color="#F4F4F6" />
+      <SolidColorBrush x:Key="Brush.Surface.Sidebar" Color="#EBEBED" />
+      <!-- Menus: floating panel (Themes/Menus.axaml) -->
+      <SolidColorBrush x:Key="Brush.Menu.Background" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Menu.Border" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Brush.Surface.Card" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Surface.Hover" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Brush.Surface.Pressed" Color="#D4D4D8" />
+      <SolidColorBrush x:Key="Brush.Html.Background" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Html.Foreground" Color="#202124" />
+      <Thickness x:Key="Padding.Html">0</Thickness>
+      <SolidColorBrush x:Key="Brush.Surface.Overlay" Color="#202124" Opacity="0.32" />
+      <SolidColorBrush x:Key="Brush.Selection" Color="#E7F1F0" />
+      <SolidColorBrush x:Key="Brush.Selection.Accent" Color="#0F766E" />
+      <SolidColorBrush x:Key="Brush.Badge" Color="#E3F2EF" />
+      <SolidColorBrush x:Key="Brush.Badge.Neutral" Color="#EEEEF0" />
+      <SolidColorBrush x:Key="Brush.Text.Primary" Color="#18181B" />
+      <SolidColorBrush x:Key="Brush.Text.Secondary" Color="#52525B" />
+      <SolidColorBrush x:Key="Brush.Text.Link" Color="#0F766E" />
+      <SolidColorBrush x:Key="Brush.Icon" Color="#52525B" />
+      <SolidColorBrush x:Key="Brush.Divider" Color="#EDEDEF" />
+      <SolidColorBrush x:Key="Brush.Border" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Brush.Star" Color="#FBAD03" />
+      <SolidColorBrush x:Key="Brush.Success" Color="#188038" />
+      <SolidColorBrush x:Key="Brush.Warning" Color="#A15700" />
+      <SolidColorBrush x:Key="Brush.Error" Color="#C5221F" />
+      <!-- Fill and text of a destructive button ("Delete the folder"). -->
+      <SolidColorBrush x:Key="Brush.Danger" Color="#C5221F" />
+      <SolidColorBrush x:Key="Brush.Danger.Foreground" Color="#FFFFFF" />
+      <!-- Large quiet icon of an empty state ("Select a message to read it"): calm, but seen. -->
+      <SolidColorBrush x:Key="Brush.Icon.Empty" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Brush.Category.Blue" Color="#4891F7" />
+      <SolidColorBrush x:Key="Brush.Category.Green" Color="#56B871" />
+      <SolidColorBrush x:Key="Brush.Category.Orange" Color="#FDA503" />
+      <SolidColorBrush x:Key="Brush.Category.Purple" Color="#984DD3" />
+      <SolidColorBrush x:Key="Brush.Category.Grey" Color="#81868D" />
+      <SolidColorBrush x:Key="Brush.Category.Red" Color="#EC3E34" />
+      <SolidColorBrush x:Key="Brush.Category.Yellow" Color="#FDC707" />
+      <SolidColorBrush x:Key="Brush.Avatar.User" Color="#0F766E" />
+      <SolidColorBrush x:Key="Brush.Avatar.User.Foreground" Color="#FFFFFF" />
+      <!-- Disc behind the icon of a domain: logos are drawn for a light background -->
+      <SolidColorBrush x:Key="Brush.Avatar.Logo" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.0" Color="#4F7A63" />
+      <SolidColorBrush x:Key="Brush.Avatar.1" Color="#6E5A8C" />
+      <SolidColorBrush x:Key="Brush.Avatar.2" Color="#85622A" />
+      <SolidColorBrush x:Key="Brush.Avatar.3" Color="#4D6A8C" />
+      <SolidColorBrush x:Key="Brush.Avatar.4" Color="#9C5A60" />
+      <SolidColorBrush x:Key="Brush.Avatar.5" Color="#5F6670" />
+      <!-- Calendar events: the colour of their calendar, as a bar and a light tint behind the text -->
+      <SolidColorBrush x:Key="Brush.Event.0.Fill" Color="#D8E2DD" />
+      <SolidColorBrush x:Key="Brush.Event.1.Fill" Color="#DFDBE6" />
+      <SolidColorBrush x:Key="Brush.Event.2.Fill" Color="#E4DCD0" />
+      <SolidColorBrush x:Key="Brush.Event.3.Fill" Color="#D8DEE6" />
+      <SolidColorBrush x:Key="Brush.Event.4.Fill" Color="#E9DBDC" />
+      <SolidColorBrush x:Key="Brush.Event.5.Fill" Color="#DCDDE0" />
+      <!-- Light frame in steps of grey: window bar #E1E1E4, navigation #EBEBED, app #F4F4F6, cards and menus white.
+           Navigation hover, press and selection, and the selected mail row, are those greys tinted with the accent. -->
+      <!-- Mail rows on hover: a shade of the navigation colour (light theme). The idle colour is the hover colour made transparent: the hover fade never passes through white. -->
+      <SolidColorBrush x:Key="Brush.Row.Hover" Color="#E3E3E4" />
+      <SolidColorBrush x:Key="Brush.Row.Idle" Color="#00E3E3E4" />
+      <SolidColorBrush x:Key="Brush.Row.Pressed" Color="#DADADB" />
+      <SolidColorBrush x:Key="Brush.Nav.Foreground" Color="#27272A" />
+      <SolidColorBrush x:Key="Brush.Nav.Muted" Color="#52525B" />
+      <SolidColorBrush x:Key="Brush.Nav.Hover" Color="#CCDBDB" />
+      <!-- Idle: the hover colour, fully transparent, so the hover fade never passes through white. -->
+      <SolidColorBrush x:Key="Brush.Nav.Idle" Color="#00CCDBDB" />
+      <SolidColorBrush x:Key="Brush.Nav.Pressed" Color="#BBD1D1" />
+      <SolidColorBrush x:Key="Brush.Nav.Selected" Color="#B2CDCC" />
+      <SolidColorBrush x:Key="Brush.Nav.Selected.Foreground" Color="#18181B" />
+      <SolidColorBrush x:Key="Brush.Nav.Badge" Color="#DADADD" />
+      <SolidColorBrush x:Key="Brush.Nav.Badge.Foreground" Color="#27272A" />
+      <SolidColorBrush x:Key="Brush.Nav.Divider" Color="#D9D9DC" />
+      <SolidColorBrush x:Key="Brush.Caption.Hover" Color="#000000" Opacity="0.07" />
+      <SolidColorBrush x:Key="Brush.Caption.Pressed" Color="#000000" Opacity="0.05" />
+      <SolidColorBrush x:Key="Brush.Caption.Close" Color="#C42B1C" />
+      <SolidColorBrush x:Key="Brush.Caption.Close.Pressed" Color="#C9403A" />
+      <SolidColorBrush x:Key="Brush.Caption.Close.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Toast" Color="#18181B" />
+      <SolidColorBrush x:Key="Brush.Toast.Foreground" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="Brush.Toast.Action" Color="#5EEAD4" />
+      <SolidColorBrush x:Key="Brush.Avatar.0.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.1.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.2.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.3.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.4.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.5.Foreground" Color="#FFFFFF" />
+      <LinearGradientBrush x:Key="Brush.Accent.Gradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0" Color="#0F766E" />
+        <GradientStop Offset="0.55" Color="#10807A" />
+        <GradientStop Offset="1" Color="#118A82" />
+      </LinearGradientBrush>
+      <!-- Same gradient across a wide button (the main action) -->
+      <LinearGradientBrush x:Key="Brush.Accent.Gradient.Horizontal" StartPoint="0%,50%" EndPoint="100%,50%">
+        <GradientStop Offset="0" Color="#0F766E" />
+        <GradientStop Offset="0.6" Color="#10807A" />
+        <GradientStop Offset="1" Color="#118A82" />
+      </LinearGradientBrush>
+      <!-- The frame: light greys in steps, the window bar a shade deeper than the navigation. -->
+      <SolidColorBrush x:Key="Brush.Nav.Background" Color="#EBEBED" />
+      <!-- Elevation: dialogs, menus, notifications, and the halo of the main action. A dialog also gets a thin ring in the
+           accent, drawn outside the card so that nothing inside it covers the rounded corners. -->
+      <BoxShadows x:Key="Shadow.Dialog">0 8 32 0 #33000000, 0 0 0 1 #0F766E</BoxShadows>
+      <BoxShadows x:Key="Shadow.Dialog.Raised">0 12 40 0 #40000000, 0 0 0 1 #0F766E</BoxShadows>
+      <BoxShadows x:Key="Shadow.Menu">0 14 32 -6 #47000000, 0 3 8 -1 #24000000, inset 0 1 0 0 #14FFFFFF</BoxShadows>
+      <BoxShadows x:Key="Shadow.Toast">0 12 30 0 #4D0F172A</BoxShadows>
+      <BoxShadows x:Key="Shadow.Accent">0 4 12 -4 #4D0F766E</BoxShadows>
+      <!-- Calendar: the current view of the segmented switch; events hovered, selected, dragged, and their ghost. -->
+      <BoxShadows x:Key="Shadow.Segment">0 1 2 0 #1A000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Hover">0 2 6 0 #26000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Selected">0 3 10 0 #33000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Dragged">0 8 20 0 #40000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Ghost">0 6 16 0 #33000000</BoxShadows>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="SystemAccentColor">#2DD4BF</Color>
+      <sys:Boolean x:Key="Theme.UsesLightLogo">False</sys:Boolean>
+      <sys:Boolean x:Key="Theme.UsesDarkLogo">True</sys:Boolean>
+      <SolidColorBrush x:Key="Brush.Header" Color="#1E1F22" />
+      <SolidColorBrush x:Key="Brush.Header.Foreground" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="Brush.Header.Search" Color="#2D2E33" />
+      <SolidColorBrush x:Key="Brush.Header.Search.Hover" Color="#35363C" />
+      <SolidColorBrush x:Key="Brush.Header.Search.Foreground" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Brush.Header.Hover" Color="#FFFFFF" Opacity="0.16" />
+      <SolidColorBrush x:Key="Brush.Primary" Color="#0D7D74" />
+      <SolidColorBrush x:Key="Brush.Primary.Hover" Color="#11897F" />
+      <SolidColorBrush x:Key="Brush.Primary.Pressed" Color="#0B6E66" />
+      <SolidColorBrush x:Key="Brush.Primary.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Surface.App" Color="#1C1D20" />
+      <SolidColorBrush x:Key="Brush.Surface.Sidebar" Color="#26272B" />
+      <!-- Menus: floating panel, a step above the card (elevation) -->
+      <SolidColorBrush x:Key="Brush.Menu.Background" Color="#323338" />
+      <SolidColorBrush x:Key="Brush.Menu.Border" Color="#43444B" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#323338" />
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#43444B" />
+      <SolidColorBrush x:Key="Brush.Surface.Card" Color="#2B2C31" />
+      <SolidColorBrush x:Key="Brush.Surface.Hover" Color="#37383E" />
+      <SolidColorBrush x:Key="Brush.Surface.Pressed" Color="#404148" />
+      <!-- HTML mail keeps its light page in the dark theme, framed so it does not glare. -->
+      <SolidColorBrush x:Key="Brush.Html.Background" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Html.Foreground" Color="#202124" />
+      <Thickness x:Key="Padding.Html">16</Thickness>
+      <SolidColorBrush x:Key="Brush.Surface.Overlay" Color="#000000" Opacity="0.55" />
+      <SolidColorBrush x:Key="Brush.Selection" Color="#35363C" />
+      <SolidColorBrush x:Key="Brush.Selection.Accent" Color="#2DD4BF" />
+      <SolidColorBrush x:Key="Brush.Badge" Color="#17403B" />
+      <SolidColorBrush x:Key="Brush.Badge.Neutral" Color="#383940" />
+      <SolidColorBrush x:Key="Brush.Text.Primary" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="Brush.Text.Secondary" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Brush.Text.Link" Color="#2DD4BF" />
+      <SolidColorBrush x:Key="Brush.Icon" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Brush.Divider" Color="#35363B" />
+      <SolidColorBrush x:Key="Brush.Border" Color="#3E3F45" />
+      <SolidColorBrush x:Key="Brush.Star" Color="#FBC02D" />
+      <SolidColorBrush x:Key="Brush.Success" Color="#81C995" />
+      <SolidColorBrush x:Key="Brush.Warning" Color="#FDD663" />
+      <SolidColorBrush x:Key="Brush.Error" Color="#F28B82" />
+      <SolidColorBrush x:Key="Brush.Danger" Color="#B3261E" />
+      <SolidColorBrush x:Key="Brush.Danger.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Icon.Empty" Color="#6B6C75" />
+      <SolidColorBrush x:Key="Brush.Category.Blue" Color="#6AA6FA" />
+      <SolidColorBrush x:Key="Brush.Category.Green" Color="#6CCB86" />
+      <SolidColorBrush x:Key="Brush.Category.Orange" Color="#FDB534" />
+      <SolidColorBrush x:Key="Brush.Category.Purple" Color="#B57EE5" />
+      <SolidColorBrush x:Key="Brush.Category.Grey" Color="#9AA0A6" />
+      <SolidColorBrush x:Key="Brush.Category.Red" Color="#F2675F" />
+      <SolidColorBrush x:Key="Brush.Category.Yellow" Color="#FDD54A" />
+      <SolidColorBrush x:Key="Brush.Avatar.User" Color="#0D7D74" />
+      <SolidColorBrush x:Key="Brush.Avatar.User.Foreground" Color="#FFFFFF" />
+      <!-- Disc behind the icon of a domain: logos are drawn for a light background -->
+      <SolidColorBrush x:Key="Brush.Avatar.Logo" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.0" Color="#4F7A63" />
+      <SolidColorBrush x:Key="Brush.Avatar.1" Color="#6E5A8C" />
+      <SolidColorBrush x:Key="Brush.Avatar.2" Color="#85622A" />
+      <SolidColorBrush x:Key="Brush.Avatar.3" Color="#4D6A8C" />
+      <SolidColorBrush x:Key="Brush.Avatar.4" Color="#9C5A60" />
+      <SolidColorBrush x:Key="Brush.Avatar.5" Color="#5F6670" />
+      <!-- Calendar events: the colour of their calendar, as a bar and a dark tint behind the text -->
+      <SolidColorBrush x:Key="Brush.Event.0.Fill" Color="#33453E" />
+      <SolidColorBrush x:Key="Brush.Event.1.Fill" Color="#40384F" />
+      <SolidColorBrush x:Key="Brush.Event.2.Fill" Color="#4A3B26" />
+      <SolidColorBrush x:Key="Brush.Event.3.Fill" Color="#323E4F" />
+      <SolidColorBrush x:Key="Brush.Event.4.Fill" Color="#54383D" />
+      <SolidColorBrush x:Key="Brush.Event.5.Fill" Color="#3A3D43" />
+      <!-- Mail rows on hover. The idle colour is the hover colour made transparent: the hover fade never passes through white. -->
+      <SolidColorBrush x:Key="Brush.Row.Hover" Color="#35363B" />
+      <SolidColorBrush x:Key="Brush.Row.Idle" Color="#0035363B" />
+      <SolidColorBrush x:Key="Brush.Row.Pressed" Color="#3E3F45" />
+      <SolidColorBrush x:Key="Brush.Nav.Foreground" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Brush.Nav.Muted" Color="#A1A1AA" />
+      <SolidColorBrush x:Key="Brush.Nav.Hover" Color="#2A3F3D" />
+      <!-- Idle: the hover colour, fully transparent, so the hover fade never passes through white. -->
+      <SolidColorBrush x:Key="Brush.Nav.Idle" Color="#002A3F3D" />
+      <SolidColorBrush x:Key="Brush.Nav.Pressed" Color="#2D4845" />
+      <SolidColorBrush x:Key="Brush.Nav.Selected" Color="#393A41" />
+      <SolidColorBrush x:Key="Brush.Nav.Selected.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Nav.Badge" Color="#40414A" />
+      <SolidColorBrush x:Key="Brush.Nav.Badge.Foreground" Color="#F4F4F5" />
+      <SolidColorBrush x:Key="Brush.Nav.Divider" Color="#33343A" />
+      <SolidColorBrush x:Key="Brush.Caption.Hover" Color="#FFFFFF" Opacity="0.08" />
+      <SolidColorBrush x:Key="Brush.Caption.Pressed" Color="#FFFFFF" Opacity="0.05" />
+      <SolidColorBrush x:Key="Brush.Caption.Close" Color="#C42B1C" />
+      <SolidColorBrush x:Key="Brush.Caption.Close.Pressed" Color="#C9403A" />
+      <SolidColorBrush x:Key="Brush.Caption.Close.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Toast" Color="#E4E4E7" />
+      <SolidColorBrush x:Key="Brush.Toast.Foreground" Color="#18181B" />
+      <SolidColorBrush x:Key="Brush.Toast.Action" Color="#0B5E57" />
+      <SolidColorBrush x:Key="Brush.Avatar.0.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.1.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.2.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.3.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.4.Foreground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Brush.Avatar.5.Foreground" Color="#FFFFFF" />
+      <LinearGradientBrush x:Key="Brush.Accent.Gradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0" Color="#0D7D74" />
+        <GradientStop Offset="0.55" Color="#0E867D" />
+        <GradientStop Offset="1" Color="#0F8F86" />
+      </LinearGradientBrush>
+      <!-- Same gradient across a wide button (the main action) -->
+      <LinearGradientBrush x:Key="Brush.Accent.Gradient.Horizontal" StartPoint="0%,50%" EndPoint="100%,50%">
+        <GradientStop Offset="0" Color="#0D7D74" />
+        <GradientStop Offset="0.6" Color="#0E867D" />
+        <GradientStop Offset="1" Color="#0F8F86" />
+      </LinearGradientBrush>
+      <!-- The frame: anthracite greys in steps, the window bar a shade deeper than the navigation, cards a shade lighter. -->
+      <SolidColorBrush x:Key="Brush.Nav.Background" Color="#26272B" />
+      <!-- Elevation: the same depths as the light theme, the halo in this theme's accent. -->
+      <BoxShadows x:Key="Shadow.Dialog">0 8 32 0 #33000000, 0 0 0 1 #2DD4BF</BoxShadows>
+      <BoxShadows x:Key="Shadow.Dialog.Raised">0 12 40 0 #40000000, 0 0 0 1 #2DD4BF</BoxShadows>
+      <BoxShadows x:Key="Shadow.Menu">0 14 32 -6 #47000000, 0 3 8 -1 #24000000, inset 0 1 0 0 #14FFFFFF</BoxShadows>
+      <BoxShadows x:Key="Shadow.Toast">0 12 30 0 #4D0F172A</BoxShadows>
+      <BoxShadows x:Key="Shadow.Accent">0 4 12 -4 #4D0D7D74</BoxShadows>
+      <BoxShadows x:Key="Shadow.Segment">0 1 2 0 #1A000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Hover">0 2 6 0 #26000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Selected">0 3 10 0 #33000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Dragged">0 8 20 0 #40000000</BoxShadows>
+      <BoxShadows x:Key="Shadow.Event.Ghost">0 6 16 0 #33000000</BoxShadows>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!--
+    Sizes at 100 % text scale. AppearanceService
+    rescales them at runtime and must list the same base values (checked by a test).
+  -->
+  <sys:Double x:Key="FontSize.Badge">11</sys:Double>
+  <!-- Letter of the account on calendar events -->
+  <sys:Double x:Key="FontSize.Micro">9</sys:Double>
+  <sys:Double x:Key="FontSize.Caption">12</sys:Double>
+  <sys:Double x:Key="FontSize.Secondary">13</sys:Double>
+  <sys:Double x:Key="FontSize.Body">14</sys:Double>
+  <sys:Double x:Key="FontSize.Subtitle">15</sys:Double>
+  <sys:Double x:Key="FontSize.ListTitle">19</sys:Double>
+  <sys:Double x:Key="FontSize.AppTitle">14</sys:Double>
+  <sys:Double x:Key="FontSize.ReadingTitle">24</sys:Double>
+  <sys:Double x:Key="FontSize.Avatar">15</sys:Double>
+  <sys:Double x:Key="LineHeight.Body">24</sys:Double>
+  <!-- Icon sizes ({ui:Icon …, SizeKey=…}, IconView FontSize): they follow the text size, as the text next to them. -->
+  <sys:Double x:Key="Size.Icon">16</sys:Double>
+  <!-- Disclosure chevrons and the smallest markers. -->
+  <sys:Double x:Key="Size.Icon.Tiny">9</sys:Double>
+  <!-- Markers inside a line of small text (contact kind, repeat, server). -->
+  <sys:Double x:Key="Size.Icon.Mini">10</sys:Double>
+  <!-- Next to caption text, inside small buttons and chips. -->
+  <sys:Double x:Key="Size.Icon.Caption">11</sys:Double>
+  <!-- Inline with secondary text and in compact buttons. -->
+  <sys:Double x:Key="Size.Icon.Inline">12</sys:Double>
+  <sys:Double x:Key="Size.Icon.Small">13</sys:Double>
+  <!-- Inline with body text and in standard buttons. -->
+  <sys:Double x:Key="Size.Icon.Body">14</sys:Double>
+  <sys:Double x:Key="Size.Icon.Subtitle">15</sys:Double>
+  <!-- The larger end of a pair (zoom slider). -->
+  <sys:Double x:Key="Size.Icon.Prominent">17</sys:Double>
+  <sys:Double x:Key="Size.Icon.Header">18</sys:Double>
+  <!-- Status of a panel: loading, offline, verdict, confirmation. -->
+  <sys:Double x:Key="Size.Icon.Status">20</sys:Double>
+  <!-- Empty, finished and failed states, in their round badge. -->
+  <sys:Double x:Key="Size.Icon.Feature">22</sys:Double>
+  <!-- Drop zones and empty panes. -->
+  <sys:Double x:Key="Size.Icon.Placeholder">28</sys:Double>
+  <!-- A full-pane loading state. -->
+  <sys:Double x:Key="Size.Icon.Hero">30</sys:Double>
+  <sys:Double x:Key="Size.Icon.Large">40</sys:Double>
+  <!-- Controls: never smaller than at 100 % (click targets), larger with the text. -->
+  <sys:Double x:Key="Size.Header">40</sys:Double>
+  <sys:Double x:Key="Size.HeaderButton">32</sys:Double>
+  <sys:Double x:Key="Size.IconButton">32</sys:Double>
+  <sys:Double x:Key="Size.IconButton.Small">26</sys:Double>
+  <sys:Double x:Key="Size.Control">34</sys:Double>
+  <sys:Double x:Key="Size.Search">30</sys:Double>
+  <sys:Double x:Key="Size.UserAvatar">26</sys:Double>
+  <sys:Double x:Key="Size.ReadingAvatar">40</sys:Double>
+  <sys:Double x:Key="Width.Navigation">232</sys:Double>
+  <sys:Double x:Key="Width.Navigation.Collapsed">60</sys:Double>
+  <GridLength x:Key="Width.MessageList">380</GridLength>
+  <x:Double x:Key="Width.MessageList.Min">340</x:Double>
+  <x:Double x:Key="Width.ReadingPane.Min">360</x:Double>
+  <!-- macOS keeps its own window buttons on the left: a window's title starts after them. -->
+  <x:Double x:Key="Width.MacWindowButtons">78</x:Double>
+  <!-- Calendar: height of one hour in the day and week views, width of the hour ruler -->
+  <x:Double x:Key="Size.Calendar.Hour">52</x:Double>
+  <x:Double x:Key="Size.Calendar.Badge">16</x:Double>
+  <GridLength x:Key="Width.Calendar.Ruler">56</GridLength>
+  <!-- Density (comfortable values; compact ones are in AppearanceService). -->
+  <sys:Double x:Key="Size.NavItem">34</sys:Double>
+  <sys:Double x:Key="Size.MessageRow">62</sys:Double>
+  <sys:Double x:Key="Size.Avatar">30</sys:Double>
+  <!-- Default look of HTML mail before its own styles apply (the page is light in both themes). -->
+  <x:String x:Key="Html.BaseStylesheet">body { font-family: Inter, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5; color: #202124; } a { color: #0F766E; } blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 3px solid #DADCE0; color: #5F6368; } img { max-width: 100%; }</x:String>
+  <!-- Colours offered to the writer of a message (content colours, independent of the theme). -->
+  <Color x:Key="Editor.Color.1">#202124</Color>
+  <Color x:Key="Editor.Color.2">#5F6368</Color>
+  <Color x:Key="Editor.Color.3">#C5221F</Color>
+  <Color x:Key="Editor.Color.4">#E8710A</Color>
+  <Color x:Key="Editor.Color.5">#188038</Color>
+  <Color x:Key="Editor.Color.6">#1A73E8</Color>
+  <Color x:Key="Editor.Color.7">#9334E6</Color>
+  <Color x:Key="Editor.Color.8">#B80672</Color>
+  <Color x:Key="Editor.Highlight.1">#FEF7C3</Color>
+  <Color x:Key="Editor.Highlight.2">#D7F5DD</Color>
+  <Color x:Key="Editor.Highlight.3">#D2E3FC</Color>
+  <Color x:Key="Editor.Highlight.4">#FAD2CF</Color>
+  <CornerRadius x:Key="Radius.Control">6</CornerRadius>
+  <CornerRadius x:Key="Radius.Menu">12</CornerRadius>
+  <CornerRadius x:Key="Radius.MenuItem">8</CornerRadius>
+  <!-- Fluent popups (submenus, drop-down lists, flyouts) read these: the same rounded floating panel as our menus. -->
+  <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
+  <Thickness x:Key="MenuFlyoutPresenterThemePadding">6</Thickness>
+  <CornerRadius x:Key="Radius.Card">10</CornerRadius>
+  <CornerRadius x:Key="Radius.Pill">999</CornerRadius>
+</ResourceDictionary>

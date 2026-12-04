@@ -1,0 +1,139 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  "Blocked and allowed senders": two lists, an address or a whole domain in each, kept on this computer.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.SendersView"
+             x:DataType="vm:SendersViewModel">
+  <UserControl.Styles>
+    <!-- The two lists as tabs: the one shown is underlined in turquoise -->
+    <Style Selector="Button.tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="4,8" />
+      <Setter Property="Margin" Value="0,0,20,0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.tab.current">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBox.field">
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.field /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+    <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.senderRow">
+      <Setter Property="Padding" Value="14,8,8,8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="SendersCard" Classes="card dialogCard" Width="640" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr senders.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="0,0,0,22">
+      <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,6">
+        <StackPanel Spacing="2">
+          <TextBlock Name="SendersTitle" Classes="readingTitle" Text="{l:Tr senders.title}" />
+          <TextBlock Classes="secondary" Text="{l:Tr senders.intro}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Name="SendersClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+
+      <!-- Blocked | Allowed -->
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="28,10,28,0">
+        <Button Name="BlockedTab" Classes="tab" Classes.current="{Binding IsBlockedShown}" Command="{Binding ShowBlockedCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Spam, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BlockedTabText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Name="AllowedTab" Classes="tab" Classes.current="{Binding IsAllowedShown}" Command="{Binding ShowAllowedCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding AllowedTabText}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+      <Border Grid.Row="1" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
+
+      <!-- What this list does, and adding to it -->
+      <StackPanel Grid.Row="2" Margin="28,14,28,10" Spacing="10">
+        <TextBlock Name="SendersHint" Classes="caption" Text="{Binding ListHint}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Name="NewSenderBox" Classes="field" Text="{Binding NewPattern}" PlaceholderText="{l:Tr senders.add.placeholder}"
+                   AutomationProperties.Name="{l:Tr senders.add.placeholder}">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding AddCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Button Grid.Column="1" Name="AddSenderButton" Classes="primary" Margin="10,0,0,0" Command="{Binding AddCommand}" MinHeight="40">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr senders.add}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <TextBlock Name="SendersError" Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+        <TextBox Name="SendersSearch" Classes="field" Text="{Binding SearchText}" PlaceholderText="{l:Tr senders.search}" AutomationProperties.Name="{l:Tr senders.search}">
+          <TextBox.InnerLeftContent>
+            <ContentControl Content="{ui:Icon Search, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="12,0,0,0" VerticalAlignment="Center" />
+          </TextBox.InnerLeftContent>
+        </TextBox>
+      </StackPanel>
+
+      <!-- The senders of the list shown -->
+      <Panel Grid.Row="3" Margin="28,0" MinHeight="160">
+        <ScrollViewer MaxHeight="360">
+          <ItemsControl Name="SenderList" ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SenderRuleItemViewModel">
+                <Border Classes="senderRow">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding Pattern}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="caption" Text="{Binding Detail}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="outline" Content="{Binding MoveLabel}" Margin="10,0,0,0"
+                            Command="{Binding $parent[UserControl].((vm:SendersViewModel)DataContext).MoveCommand}" CommandParameter="{Binding}" />
+                    <Button Grid.Column="2" Classes="icon" Content="{ui:Icon Trash}" Margin="4,0,0,0"
+                            Command="{Binding $parent[UserControl].((vm:SendersViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{l:Tr senders.remove}" ToolTip.Tip="{l:Tr senders.remove}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <StackPanel Name="SendersEmpty" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
+          <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource Brush.Surface.App}" HorizontalAlignment="Center">
+            <ContentControl Content="{ui:Icon User, SizeKey=Size.Icon.Header}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Classes="secondary" Text="{Binding EmptyText}" TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+        <TextBlock Classes="secondary" Text="{l:Tr senders.noMatch}" IsVisible="{Binding HasNoMatch}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Panel>
+    </Grid>
+  </Border>
+</UserControl>

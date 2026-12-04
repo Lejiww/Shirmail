@@ -1,0 +1,138 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Formatted message editor: native toolbar (localized, IconFactory) over the editor page hosted in
+  the system web view. The web view is created in code, only when it is available.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.HtmlEditorView"
+             x:DataType="vm:IRichTextHost">
+  <UserControl.Styles>
+    <!-- Styles that are on or off (bold, lists, link...) are toggle buttons: their state is exposed. -->
+    <Style Selector="Button.tool, ToggleButton.tool">
+      <Setter Property="Width" Value="{DynamicResource Size.IconButton}" />
+      <Setter Property="Height" Value="{DynamicResource Size.IconButton}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Icon}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.tool:checked TextBlock.icon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <Style Selector="Button.tool TextBlock.icon, ToggleButton.tool TextBlock.icon">
+      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Small}" />
+    </Style>
+    <Style Selector="Border.toolSeparator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Margin" Value="6,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Divider}" />
+    </Style>
+    <Style Selector="Button.swatch">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Margin" Value="3" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*">
+    <Border Name="Toolbar" Padding="12,4" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1"
+            AutomationProperties.Name="{l:Tr editor.toolbar}">
+      <WrapPanel>
+        <Button Name="UndoTool" Classes="icon tool" Tag="undo" Click="OnTool" Content="{ui:Icon Undo}" ToolTip.Tip="{l:Tr editor.undo}" AutomationProperties.Name="{l:Tr editor.undo}" />
+        <Button Name="RedoTool" Classes="icon tool" Tag="redo" Click="OnTool" Content="{ui:Icon Redo}" ToolTip.Tip="{l:Tr editor.redo}" AutomationProperties.Name="{l:Tr editor.redo}" />
+        <Border Classes="toolSeparator" />
+        <Button Name="HeadingTool" Classes="icon tool" Content="{ui:Icon Heading}" ToolTip.Tip="{l:Tr editor.heading}" AutomationProperties.Name="{l:Tr editor.heading}">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="{l:Tr editor.heading.0}" Tag="heading" CommandParameter="0" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.heading.1}" Tag="heading" CommandParameter="1" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.heading.2}" Tag="heading" CommandParameter="2" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.heading.3}" Tag="heading" CommandParameter="3" Click="OnTool" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <ToggleButton Name="BoldTool" Classes="icon tool" Tag="bold" Click="OnTool" Content="{ui:Icon Bold}" ToolTip.Tip="{l:Tr editor.bold}" AutomationProperties.Name="{l:Tr editor.bold}" />
+        <ToggleButton Name="ItalicTool" Classes="icon tool" Tag="italic" Click="OnTool" Content="{ui:Icon Italic}" ToolTip.Tip="{l:Tr editor.italic}" AutomationProperties.Name="{l:Tr editor.italic}" />
+        <ToggleButton Name="UnderlineTool" Classes="icon tool" Tag="underline" Click="OnTool" Content="{ui:Icon Underline}" ToolTip.Tip="{l:Tr editor.underline}" AutomationProperties.Name="{l:Tr editor.underline}" />
+        <ToggleButton Name="StrikeTool" Classes="icon tool" Tag="strike" Click="OnTool" Content="{ui:Icon Strikethrough}" ToolTip.Tip="{l:Tr editor.strike}" AutomationProperties.Name="{l:Tr editor.strike}" />
+        <Button Name="ColorTool" Classes="icon tool" Content="{ui:Icon TextColor}" ToolTip.Tip="{l:Tr editor.color}" AutomationProperties.Name="{l:Tr editor.color}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel Spacing="6" MaxWidth="180">
+                <WrapPanel Name="ColorSwatches" />
+                <Button Classes="outline" Tag="color" CommandParameter="" Click="OnTool" Content="{l:Tr editor.color.default}" HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Name="HighlightTool" Classes="icon tool" Content="{ui:Icon Highlight}" ToolTip.Tip="{l:Tr editor.highlight}" AutomationProperties.Name="{l:Tr editor.highlight}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel Spacing="6" MaxWidth="180">
+                <WrapPanel Name="HighlightSwatches" />
+                <Button Classes="outline" Tag="highlight" CommandParameter="" Click="OnTool" Content="{l:Tr editor.color.default}" HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Border Classes="toolSeparator" />
+        <Button Name="AlignTool" Classes="icon tool" Content="{ui:Icon AlignLeft}" ToolTip.Tip="{l:Tr editor.align}" AutomationProperties.Name="{l:Tr editor.align}">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="{l:Tr editor.align.left}" Icon="{ui:Icon AlignLeft, SizeKey=Size.Icon.Small}" Tag="align" CommandParameter="left" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.align.center}" Icon="{ui:Icon AlignCenter, SizeKey=Size.Icon.Small}" Tag="align" CommandParameter="center" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.align.right}" Icon="{ui:Icon AlignRight, SizeKey=Size.Icon.Small}" Tag="align" CommandParameter="right" Click="OnTool" />
+              <MenuItem Header="{l:Tr editor.align.justify}" Icon="{ui:Icon AlignJustify, SizeKey=Size.Icon.Small}" Tag="align" CommandParameter="justify" Click="OnTool" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <ToggleButton Name="BulletListTool" Classes="icon tool" Tag="bulletList" Click="OnTool" Content="{ui:Icon BulletList}" ToolTip.Tip="{l:Tr editor.bulletList}" AutomationProperties.Name="{l:Tr editor.bulletList}" />
+        <ToggleButton Name="OrderedListTool" Classes="icon tool" Tag="orderedList" Click="OnTool" Content="{ui:Icon NumberedList}" ToolTip.Tip="{l:Tr editor.orderedList}" AutomationProperties.Name="{l:Tr editor.orderedList}" />
+        <ToggleButton Name="QuoteTool" Classes="icon tool" Tag="blockquote" Click="OnTool" Content="{ui:Icon Quote}" ToolTip.Tip="{l:Tr editor.quote}" AutomationProperties.Name="{l:Tr editor.quote}" />
+        <Border Classes="toolSeparator" />
+        <ToggleButton Name="LinkTool" Classes="icon tool" Click="OnTool" Content="{ui:Icon Link}" ToolTip.Tip="{l:Tr editor.link}" AutomationProperties.Name="{l:Tr editor.link}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel Spacing="8" Width="300">
+                <TextBlock Classes="fieldLabel" Text="{l:Tr editor.link.address}" />
+                <TextBox Name="LinkAddressBox" PlaceholderText="{l:Tr editor.link.placeholder}" AutomationProperties.Name="{l:Tr editor.link.address}" />
+                <TextBlock Name="LinkError" Classes="caption error" Text="{l:Tr editor.link.invalid}" TextWrapping="Wrap" IsVisible="False" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                  <Button Classes="outline" Click="OnRemoveLink" Content="{l:Tr editor.link.remove}" />
+                  <Button Classes="primary" Click="OnApplyLink" Content="{l:Tr editor.link.apply}" IsDefault="True" />
+                </StackPanel>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </ToggleButton>
+        <Button Name="ImageTool" Classes="icon tool" Command="{Binding InsertImageCommand}" Content="{ui:Icon Image}" ToolTip.Tip="{l:Tr editor.image}" AutomationProperties.Name="{l:Tr editor.image}" />
+        <Button Name="TableTool" Classes="icon tool" Content="{ui:Icon Table}" ToolTip.Tip="{l:Tr editor.table}" AutomationProperties.Name="{l:Tr editor.table}">
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="{l:Tr editor.table.insert}" Tag="table" Click="OnTool" />
+              <Separator />
+              <MenuItem Name="TableAddRow" Header="{l:Tr editor.table.addRow}" Tag="addRow" Click="OnTool" />
+              <MenuItem Name="TableAddColumn" Header="{l:Tr editor.table.addColumn}" Tag="addColumn" Click="OnTool" />
+              <MenuItem Name="TableDeleteRow" Header="{l:Tr editor.table.deleteRow}" Tag="deleteRow" Click="OnTool" />
+              <MenuItem Name="TableDeleteColumn" Header="{l:Tr editor.table.deleteColumn}" Tag="deleteColumn" Click="OnTool" />
+              <MenuItem Name="TableDelete" Header="{l:Tr editor.table.delete}" Tag="deleteTable" Click="OnTool" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <Button Name="RuleTool" Classes="icon tool" Tag="horizontalRule" Click="OnTool" Content="{ui:Icon HorizontalRule}" ToolTip.Tip="{l:Tr editor.horizontalRule}" AutomationProperties.Name="{l:Tr editor.horizontalRule}" />
+        <Button Name="ClearTool" Classes="icon tool" Tag="clearFormatting" Click="OnTool" Content="{ui:Icon ClearFormat}" ToolTip.Tip="{l:Tr editor.clear}" AutomationProperties.Name="{l:Tr editor.clear}" />
+      </WrapPanel>
+    </Border>
+    <Border Grid.Row="1" Name="WebHost" Background="{DynamicResource Brush.Surface.Card}" />
+  </Grid>
+</UserControl>

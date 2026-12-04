@@ -1,0 +1,32 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+*.pem
+*.sqlite
+*.db
+*.db-shm
+*.db-wal
+secrets.json
+.DS_Store
+
+# Test outputs (UI screenshots, coverage)
+artifacts/
+TestResults/
+
+# Editor sources (src/Shirmail.Desktop/EditorSource): npm packages are not committed, only the built bundle
+node_modules/
+
+# Generated public pages
+tools/site/out/
+tools/pages/out/
+
+# OAuth client registrations kept out of the repository
+config/oauth/google-client.json

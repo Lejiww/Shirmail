@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Shirmail.App</RootNamespace>
+    <!-- Source-generated Win32 calls (CaptionCursor). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Shirmail</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Shirmail.Desktop\Assets\Icons\shirmail.ico</ApplicationIcon>
+    <!-- Release packaging: self-contained, single file, no telemetry, invariant-free (dates follow the UI language). -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Launch time: the assemblies are mapped as they are (no decompression at every start) and precompiled
+         (ReadyToRun: little is compiled on the fly while the window opens). The installer compresses them. -->
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shirmail.Desktop\Shirmail.Desktop.csproj" />
+    <ProjectReference Include="..\Shirmail.Infrastructure.Calendar\Shirmail.Infrastructure.Calendar.csproj" />
+    <ProjectReference Include="..\Shirmail.Infrastructure.Mail\Shirmail.Infrastructure.Mail.csproj" />
+    <ProjectReference Include="..\Shirmail.Infrastructure.Platform\Shirmail.Infrastructure.Platform.csproj" />
+    <ProjectReference Include="..\Shirmail.Infrastructure.Scripting\Shirmail.Infrastructure.Scripting.csproj" />
+    <ProjectReference Include="..\Shirmail.Infrastructure.Storage\Shirmail.Infrastructure.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="NativeWebView.Platform.Windows" />
+    <PackageReference Include="NativeWebView.Platform.Linux" />
+    <PackageReference Include="NativeWebView.Platform.macOS" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
+  </ItemGroup>
+  <!-- OAuth client registrations of this build (public client identifiers), read from an "oauth" folder next to the executable. -->
+  <ItemGroup>
+    <None Include="..\..\config\oauth\*.json" Link="oauth\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Symbols are embedded in our assemblies; native debug symbols of dependencies are not shipped. -->
+  <Target Name="RemoveSymbolsFromPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <PublishedSymbols Include="$(PublishDir)*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(PublishedSymbols)" />
+  </Target>
+</Project>

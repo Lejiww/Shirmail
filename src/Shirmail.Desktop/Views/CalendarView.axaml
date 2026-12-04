@@ -1,0 +1,515 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Calendar page: a quiet toolbar (Today, previous, next, period, view), then the time grid
+  (day, work week, week) or the month. Events are blocks in the colour of their calendar: drag to move,
+  drag the bottom edge to change the length, drag on free time to create, double-click to open.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.CalendarView"
+             x:DataType="vm:CalendarViewModel"
+             Focusable="True">
+  <UserControl.Resources>
+    <!-- Right click (or the menu key) on an event: what can be done with it -->
+    <MenuFlyout x:Key="EventMenu" Placement="Pointer">
+      <MenuItem Name="EventMenuOpen" Header="{l:Tr calendar.event.open}" Icon="{ui:Icon OpenWindow, SizeKey=Size.Icon.Small}" />
+      <MenuItem Name="EventMenuNotify" Header="{l:Tr calendar.event.notify}" Icon="{ui:Icon Mail, SizeKey=Size.Icon.Small}" />
+      <Separator />
+      <MenuItem Name="EventMenuDelete" Header="{l:Tr calendar.event.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" />
+    </MenuFlyout>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- View switch: a quiet segmented control -->
+    <Style Selector="Border.segments">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="Button.segment">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.segment.current">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.segment.current /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Segment}" />
+    </Style>
+    <Style Selector="TextBlock.calendarTitle">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.ListTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Day headers: weekday and date; today in a turquoise pill -->
+    <Style Selector="Border.dayHeader">
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.dayHeader.today">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Border.dayHeader TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.dayHeader.today TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Hour ruler and grid lines -->
+    <Style Selector="TextBlock.hour">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Badge}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,-7,8,0" />
+    </Style>
+    <Style Selector="Border.hourLine">
+      <Setter Property="Height" Value="{DynamicResource Size.Calendar.Hour}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="Border.dayColumn">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Event blocks -->
+    <Style Selector="Border.event">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Margin" Value="1,1,2,1" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Surface.Card}" />
+    </Style>
+    <Style Selector="Border.event:pointerover">
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Event.Hover}" />
+    </Style>
+    <Style Selector="Border.event.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Event.Selected}" />
+    </Style>
+    <Style Selector="Border.event:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.event.dragging">
+      <Setter Property="Opacity" Value="0.85" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Event.Dragged}" />
+    </Style>
+    <Style Selector="Border.event TextBlock.eventTitle">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.event TextBlock.eventMeta">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <!-- Whose event it is: the first letter of the account, in the colour of its calendar -->
+    <Style Selector="Border.ownerBadge">
+      <Setter Property="Width" Value="{DynamicResource Size.Calendar.Badge}" />
+      <Setter Property="Height" Value="{DynamicResource Size.Calendar.Badge}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+    </Style>
+    <Style Selector="Border.ownerBadge TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Micro}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- The bottom edge of a block: drag to change the length -->
+    <Style Selector="Border.resizeHandle">
+      <Setter Property="Height" Value="7" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+    </Style>
+
+    <Style Selector="Border.ghost">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Event.Ghost}" />
+      <Setter Property="Opacity" Value="0.92" />
+    </Style>
+    <Style Selector="Border.ghost TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+    </Style>
+    <Style Selector="Border.monthCell.dropTarget">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+
+    <!-- Month cells -->
+    <Style Selector="Border.monthCell">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="1,1,0,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="Border.monthCell.otherMonth">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    </Style>
+    <Style Selector="TextBlock.monthDay">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="Border.monthCell.otherMonth TextBlock.monthDay">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.monthDayPill">
+      <Setter Property="MinWidth" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="2,0,0,2" />
+    </Style>
+    <Style Selector="Border.monthDayPill.today">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Border.monthDayPill.today TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.more">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource Brush.Surface.Card}">
+    <Grid Name="CalendarToolbar" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,14,16,12">
+      <Button Name="CalendarTodayButton" Classes="outline" Content="{l:Tr calendar.today}" Command="{Binding GoTodayCommand}"
+              ToolTip.Tip="{l:Tr calendar.today.tip}" Margin="0,0,12,0" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,14,0">
+        <Button Name="CalendarPreviousButton" Classes="icon" Command="{Binding PreviousCommand}" Content="{ui:Icon Previous}"
+                AutomationProperties.Name="{l:Tr calendar.previous}" ToolTip.Tip="{l:Tr calendar.previous}" />
+        <Button Name="CalendarNextButton" Classes="icon" Command="{Binding NextCommand}" Content="{ui:Icon Next}"
+                AutomationProperties.Name="{l:Tr calendar.next}" ToolTip.Tip="{l:Tr calendar.next}" />
+      </StackPanel>
+      <TextBlock Grid.Column="2" Name="CalendarTitle" Classes="calendarTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+      <Border Grid.Column="4" Classes="segments">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Name="CalendarDayButton" Classes="segment" Classes.current="{Binding IsDay}" Content="{l:Tr calendar.mode.Day}"
+                  Command="{Binding ShowModeCommand}" CommandParameter="{x:Static vm:CalendarPeriod.Day}" />
+          <Button Name="CalendarWorkWeekButton" Classes="segment" Classes.current="{Binding IsWorkWeek}" Content="{l:Tr calendar.mode.WorkWeek}"
+                  Command="{Binding ShowModeCommand}" CommandParameter="{x:Static vm:CalendarPeriod.WorkWeek}" />
+          <Button Name="CalendarWeekButton" Classes="segment" Classes.current="{Binding IsWeek}" Content="{l:Tr calendar.mode.Week}"
+                  Command="{Binding ShowModeCommand}" CommandParameter="{x:Static vm:CalendarPeriod.Week}" />
+          <Button Name="CalendarMonthButton" Classes="segment" Classes.current="{Binding IsMonth}" Content="{l:Tr calendar.mode.Month}"
+                  Command="{Binding ShowModeCommand}" CommandParameter="{x:Static vm:CalendarPeriod.Month}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Search: the events found, one line each, over the grid -->
+    <Border Grid.Row="1" Name="CalendarSearchResults" IsVisible="{Binding IsSearching}" ZIndex="10" Background="{DynamicResource Brush.Surface.Card}">
+      <Grid RowDefinitions="Auto,*" Margin="20,0,16,16">
+        <TextBlock Name="CalendarSearchEmpty" Classes="caption" Text="{l:Tr calendar.search.empty}" IsVisible="{Binding HasNoSearchResults}" Margin="4,8,0,0" />
+        <ListBox Grid.Row="1" Name="CalendarSearchList" ItemsSource="{Binding SearchResults}" Background="Transparent"
+                 AutomationProperties.Name="{l:Tr calendar.search.results}">
+          <ListBox.Styles>
+            <Style Selector="ListBox#CalendarSearchList ListBoxItem" x:DataType="vm:CalendarSearchResultViewModel">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="0,0,0,2" />
+              <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            </Style>
+            <Style Selector="ListBox#CalendarSearchList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+            </Style>
+            <Style Selector="ListBox#CalendarSearchList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+            </Style>
+            <Style Selector="Button.searchResult.past">
+              <Setter Property="Opacity" Value="0.65" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CalendarSearchResultViewModel">
+              <Button Classes="searchResult" Command="{Binding Page.OpenSearchResultCommand}" CommandParameter="{Binding}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="12,8"
+                      AutomationProperties.Name="{Binding AccessibleName}" Classes.past="{Binding IsPast}">
+                <Grid ColumnDefinitions="Auto,220,*">
+                  <Border Width="4" CornerRadius="2" Margin="0,0,12,0" c:ThemeBrush.Background="{Binding ColorKey}" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="{Binding DateText}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding TimeText}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1" Margin="12,0,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <ContentControl Content="{ui:Icon Repeat, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsRecurring}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="caption" Text="{Binding Location}" IsVisible="{Binding HasLocation}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="caption" Text="{Binding CalendarText}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <!-- Day, work week and week: the time grid -->
+    <Grid Grid.Row="1" Name="TimeGridView" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsTimeGrid}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{DynamicResource Width.Calendar.Ruler}" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <!-- Day headers -->
+      <ItemsControl Grid.Column="1" Name="DayHeaders" ItemsSource="{Binding Days}" Margin="0,0,14,6">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:CalendarDayViewModel">
+            <Border Classes="dayHeader" Classes.today="{Binding IsToday}">
+              <TextBlock Text="{Binding Header}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- Whole-day events -->
+      <TextBlock Grid.Row="1" Classes="hour" Text="{l:Tr calendar.allDay}" Margin="0,6,8,0" VerticalAlignment="Top" IsVisible="{Binding HasAllDayEvents}" />
+      <Border Grid.Row="1" Grid.Column="1" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Margin="0,0,14,0" IsVisible="{Binding HasAllDayEvents}">
+        <ItemsControl Name="AllDayRow" ItemsSource="{Binding Days}" MaxHeight="96">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Rows="1" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CalendarDayViewModel">
+              <Border Classes="dayColumn allDayColumn" Padding="0,2,0,4" MinHeight="28">
+                <ItemsControl ItemsSource="{Binding AllDay}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CalendarEventBlockViewModel">
+                      <Border Classes="event allDayEvent" Classes.selected="{Binding IsSelected}" Height="24" c:ThemeBrush.Background="{Binding FillKey}"
+                              AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Details}">
+                        <Grid ColumnDefinitions="3,*,Auto">
+                          <Border c:ThemeBrush.Background="{Binding ColorKey}" />
+                          <TextBlock Grid.Column="1" Classes="eventTitle" Text="{Binding Title}" VerticalAlignment="Center" Margin="7,0,6,0" />
+                          <Border Grid.Column="2" Classes="ownerBadge" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding HasOwnerInitial}" c:ThemeBrush.Background="{Binding ColorKey}">
+                            <TextBlock Text="{Binding OwnerInitial}" c:ThemeBrush.Foreground="{Binding BadgeForegroundKey}" />
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <!-- Hours -->
+      <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Name="TimeScroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid Margin="0,8,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{DynamicResource Width.Calendar.Ruler}" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ItemsControl Name="HourRuler" ItemsSource="{Binding Hours}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Border Height="{DynamicResource Size.Calendar.Hour}">
+                  <TextBlock Classes="hour" Text="{Binding}" VerticalAlignment="Top" />
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Panel Grid.Column="1" Margin="0,0,14,0">
+            <ItemsControl Name="HourLines" ItemsSource="{Binding Hours}" IsHitTestVisible="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="hourLine" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl Name="DayColumns" ItemsSource="{Binding Days}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarDayViewModel">
+                  <Border Classes="dayColumn" AutomationProperties.Name="{Binding Header}">
+                    <Panel>
+                      <ItemsControl Classes="dayEvents" ItemsSource="{Binding Events}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <c:DayColumnPanel HourHeight="{DynamicResource Size.Calendar.Hour}" Background="Transparent" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.Styles>
+                          <Style Selector="ItemsControl.dayEvents > ContentPresenter" x:DataType="vm:CalendarEventBlockViewModel">
+                            <Setter Property="c:DayColumnPanel.StartMinute" Value="{Binding StartMinute}" />
+                            <Setter Property="c:DayColumnPanel.EndMinute" Value="{Binding EndMinute}" />
+                            <Setter Property="c:DayColumnPanel.Column" Value="{Binding Column}" />
+                            <Setter Property="c:DayColumnPanel.Columns" Value="{Binding Columns}" />
+                          </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:CalendarEventBlockViewModel">
+                            <Border Classes="event timedEvent" Classes.selected="{Binding IsSelected}" c:ThemeBrush.Background="{Binding FillKey}"
+                                    AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Details}">
+                              <Panel>
+                                <Grid ColumnDefinitions="3,*">
+                                  <Border c:ThemeBrush.Background="{Binding ColorKey}" />
+                                  <StackPanel Grid.Column="1" Margin="7,3,24,3" Spacing="1" IsVisible="{Binding !IsShort}">
+                                    <TextBlock Classes="eventTitle" Text="{Binding Title}" TextWrapping="Wrap" MaxLines="2" />
+                                    <TextBlock Classes="eventMeta" Text="{Binding TimeText}" />
+                                    <TextBlock Classes="eventMeta" Text="{Binding Location}" IsVisible="{Binding HasLocation}" />
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0" IsVisible="{Binding ShowCalendar}">
+                                      <Border Width="6" Height="6" CornerRadius="3" Margin="0,0,5,0" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding ColorKey}" />
+                                      <TextBlock Grid.Column="1" Classes="eventMeta eventCalendar" Text="{Binding CalendarText}" />
+                                    </Grid>
+                                  </StackPanel>
+                                  <TextBlock Grid.Column="1" Classes="eventTitle" Margin="7,1,40,0" VerticalAlignment="Top" IsVisible="{Binding IsShort}">
+                                    <Run Text="{Binding Title}" />
+                                    <Run Text="{Binding ShortTime}" FontWeight="Normal" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                  </TextBlock>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,4,0">
+                                  <ContentControl Content="{ui:Icon Repeat, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsRecurring}" VerticalAlignment="Center" />
+                                  <Border Classes="ownerBadge" IsVisible="{Binding HasOwnerInitial}" c:ThemeBrush.Background="{Binding ColorKey}">
+                                  <TextBlock Text="{Binding OwnerInitial}" c:ThemeBrush.Foreground="{Binding BadgeForegroundKey}" />
+                                </Border>
+                                </StackPanel>
+                                <Border Classes="resizeHandle" IsVisible="{Binding !IsReadOnly}" />
+                              </Panel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <!-- Current time -->
+                      <c:DayColumnPanel HourHeight="{DynamicResource Size.Calendar.Hour}" IsHitTestVisible="False" IsVisible="{Binding IsToday}">
+                        <Grid Name="NowLine" c:DayColumnPanel.StartMinute="{Binding NowMinutes}" c:DayColumnPanel.EndMinute="{Binding NowMinutes}"
+                              VerticalAlignment="Top" Height="10" Margin="-5,-5,-10,0" ColumnDefinitions="10,*" ZIndex="5">
+                          <Ellipse Width="10" Height="10" Fill="{DynamicResource Brush.Primary}" />
+                          <Border Grid.Column="1" Height="2" Background="{DynamicResource Brush.Primary}" VerticalAlignment="Center" />
+                        </Grid>
+                      </c:DayColumnPanel>
+                    </Panel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- Where a dragged event goes -->
+            <Border Name="CalendarGhost" Classes="ghost" IsVisible="False" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top">
+              <TextBlock Name="CalendarGhostText" Classes="eventMeta" Margin="8,3" FontWeight="SemiBold" />
+            </Border>
+          </Panel>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Month -->
+    <Grid Grid.Row="1" Name="MonthView" RowDefinitions="Auto,*" IsVisible="{Binding IsMonth}" Margin="16,0,16,16">
+      <ItemsControl ItemsSource="{Binding WeekdayNames}" Margin="0,0,0,6">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <TextBlock Text="{Binding}" Classes="caption" Margin="8,0" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Grid.Row="1" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,1" CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
+        <ItemsControl Name="MonthWeeks" ItemsSource="{Binding Weeks}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="1" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CalendarWeekViewModel">
+              <ItemsControl ItemsSource="{Binding Days}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CalendarDayViewModel">
+                    <Border Classes="monthCell" Classes.otherMonth="{Binding IsOtherMonth}" AutomationProperties.Name="{Binding Header}">
+                      <StackPanel Spacing="1">
+                        <Border Classes="monthDayPill" Classes.today="{Binding IsToday}">
+                          <TextBlock Classes="monthDay" Text="{Binding Header}" FontSize="{DynamicResource FontSize.Secondary}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="6,0" />
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Events}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CalendarEventBlockViewModel">
+                              <Border Classes="event monthEvent" Classes.selected="{Binding IsSelected}" Height="21" c:ThemeBrush.Background="{Binding FillKey}"
+                                      AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Details}">
+                                <Grid ColumnDefinitions="3,*,Auto">
+                                  <Border c:ThemeBrush.Background="{Binding ColorKey}" />
+                                  <Border Grid.Column="2" Classes="ownerBadge" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding HasOwnerInitial}" c:ThemeBrush.Background="{Binding ColorKey}">
+                                    <TextBlock Text="{Binding OwnerInitial}" c:ThemeBrush.Foreground="{Binding BadgeForegroundKey}" />
+                                  </Border>
+                                  <TextBlock Grid.Column="1" Classes="eventTitle" VerticalAlignment="Center" Margin="6,0,4,0" FontWeight="Medium">
+                                    <Run Text="{Binding ShortTime}" FontWeight="Normal" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                    <Run Text="{Binding Title}" />
+                                  </TextBlock>
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Classes="more" Content="{Binding MoreText}" IsVisible="{Binding HasMore}"
+                                Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).OpenDayCommand, FallbackValue={x:Null}}"
+                                CommandParameter="{Binding Date}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+    </Grid>
+    <!-- The calendars are being read on their servers: a thin bar under the toolbar, each account's events shown as soon as it is done -->
+    <ProgressBar Grid.Row="1" Name="CalendarSyncProgress" IsVisible="{Binding IsSyncing}" IsIndeterminate="True" ZIndex="20"
+                 VerticalAlignment="Top" Height="3" MinHeight="3" CornerRadius="0"
+                 Foreground="{DynamicResource Brush.Primary}" Background="Transparent"
+                 AutomationProperties.Name="{l:Tr calendar.syncing}" ToolTip.Tip="{l:Tr calendar.syncing}" />
+  </Grid>
+</UserControl>

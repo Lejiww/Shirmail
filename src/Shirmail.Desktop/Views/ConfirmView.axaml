@@ -1,0 +1,39 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.ConfirmView"
+             x:DataType="vm:ConfirmViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Danger.Foreground}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Danger.Foreground}" />
+      <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Danger.Foreground}" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="card" Width="480" BoxShadow="{DynamicResource Shadow.Dialog}" Padding="28,24">
+    <StackPanel Spacing="18">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Status}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsDestructive}" />
+        <TextBlock Name="ConfirmTitle" Classes="subtitle" Text="{Binding Title}" TextWrapping="Wrap" />
+      </StackPanel>
+      <TextBlock Name="ConfirmMessage" Classes="secondary" Text="{Binding Message}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+        <Button Name="ConfirmCancelButton" Classes="outline" Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsCancel="True" />
+        <Button Name="ConfirmButton" Classes="primary" Classes.danger="{Binding IsDestructive}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

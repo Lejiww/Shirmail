@@ -1,0 +1,70 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The "Accounts" page: the accounts in their order, to reorder them, add one or open the
+  settings of one.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.AccountsView"
+             x:DataType="vm:AccountsSettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox#AccountsPageList ListBoxItem">
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="card" Width="560" BoxShadow="{DynamicResource Shadow.Dialog}">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,8">
+        <TextBlock Name="AccountsPageTitle" Classes="readingTitle" Text="{l:Tr accounts.title}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Name="AccountsPageClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+
+      <!-- The accounts, in their order; the gear opens the settings of one -->
+      <ListBox Grid.Row="1" Name="AccountsPageList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="Transparent"
+               Margin="18,4,18,0" MaxHeight="520" AutomationProperties.Name="{l:Tr accounts.title}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <c:AccountAvatar Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Label}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="caption" Text="{Binding Address}" TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowsAddress}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="outline" VerticalAlignment="Center" Margin="12,0,0,0"
+                      Command="{Binding $parent[ListBox].((vm:AccountsSettingsViewModel)DataContext).ManageCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                      AutomationProperties.Name="{l:Tr accountSettings.menu}" ToolTip.Tip="{l:Tr accountSettings.menu}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ContentControl Content="{ui:Icon Settings, SizeKey=Size.Icon.Small}" />
+                  <TextBlock Text="{l:Tr settings.accounts.manage}" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="20,14,20,22">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Name="MoveUpButton" Classes="outline" Command="{Binding MoveUpCommand}" Content="{ui:Icon ArrowUp}"
+                  AutomationProperties.Name="{l:Tr accounts.moveUp}" ToolTip.Tip="{l:Tr accounts.moveUp}" />
+          <Button Name="MoveDownButton" Classes="outline" Command="{Binding MoveDownCommand}" Content="{ui:Icon ArrowDown}"
+                  AutomationProperties.Name="{l:Tr accounts.moveDown}" ToolTip.Tip="{l:Tr accounts.moveDown}" />
+        </StackPanel>
+        <Button Grid.Column="2" Name="AccountsPageAdd" Classes="outline" Command="{Binding AddAccountCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Body}" />
+            <TextBlock Text="{l:Tr nav.addAccount}" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Calendar\Shirmail.Infrastructure.Calendar.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Scripting\Shirmail.Infrastructure.Scripting.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Mail\Shirmail.Infrastructure.Mail.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Platform\Shirmail.Infrastructure.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Storage\Shirmail.Infrastructure.Storage.csproj" />
+  </ItemGroup>
+</Project>

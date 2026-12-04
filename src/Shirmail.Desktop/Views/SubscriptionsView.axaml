@@ -1,0 +1,261 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  "Manage subscriptions" of an account: its mailing lists on the left (checked for several at once), the messages
+  of the one selected on the right (each one readable as plain text), then what to do, asked first.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.SubscriptionsView"
+             x:DataType="vm:SubscriptionsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.column">
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="ListBox.subscriptions">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.subscriptions ListBoxItem">
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+    <Style Selector="ListBox.subscriptions ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Idle}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+    <Style Selector="ListBox.subscriptions ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Hover}" />
+    </Style>
+    <Style Selector="ListBox.subscriptions ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.subscriptions ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.subscriptions ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Pressed}" />
+    </Style>
+    <Style Selector="Border.unsubscribed">
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="Padding" Value="8,1" />
+    </Style>
+    <Style Selector="Border.unsubscribed > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.unread">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.queued">
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="7,0" />
+    </Style>
+    <Style Selector="Border.queued TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="StackPanel.done">
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+    <Style Selector="Border.sheet">
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="24,20" />
+      <Setter Property="MaxWidth" Value="520" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="SubscriptionsCard" Classes="card dialogCard" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr subscriptions.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Panel>
+      <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Title, account, close -->
+        <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,10">
+          <StackPanel Spacing="2">
+            <TextBlock Name="SubscriptionsTitle" Classes="readingTitle" Text="{l:Tr subscriptions.title}" />
+            <TextBlock Classes="secondary" Text="{Binding Subtitle}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Name="SubscriptionsClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                  AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+        </Grid>
+
+        <Panel Grid.Row="1" Margin="28,4,28,0">
+          <!-- Looking on the server -->
+          <StackPanel Name="SubscriptionsLoading" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" Width="380" IsVisible="{Binding IsLoading}">
+            <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Hero}" IsVisible="{Binding IsLoading}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" />
+            <TextBlock Name="SubscriptionsLoadingText" Text="{Binding LoadingText}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+            <ProgressBar Minimum="0" Maximum="1" Value="{Binding LoadingRatio}" Height="4" />
+            <Button Classes="outline" HorizontalAlignment="Center" Command="{Binding CloseCommand}" Content="{l:Tr action.cancel}" />
+          </StackPanel>
+
+          <!-- Failed -->
+          <StackPanel Name="SubscriptionsError" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" IsVisible="{Binding HasError}">
+            <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Feature}" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding ErrorText}" TextAlignment="Center" TextWrapping="Wrap" />
+            <Button Classes="primary" HorizontalAlignment="Center" Command="{Binding RetryCommand}" Content="{l:Tr subscriptions.retry}" />
+          </StackPanel>
+
+          <!-- Nothing found -->
+          <StackPanel Name="SubscriptionsEmpty" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}">
+            <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Feature}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" />
+            <TextBlock Classes="secondary" Text="{l:Tr subscriptions.empty}" TextAlignment="Center" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- The lists, and the messages of the one selected -->
+          <Grid Name="SubscriptionsContent" ColumnDefinitions="340,14,*" IsVisible="{Binding HasSenders}">
+            <Border Classes="column">
+              <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="10,4,10,6">
+                  <CheckBox Name="SubscriptionsSelectAll" IsChecked="{Binding AllChecked}" Content="{l:Tr subscriptions.selectAll}" />
+                </Grid>
+                <ListBox Name="SubscriptionSenders" Classes="subscriptions" ItemsSource="{Binding Senders}" SelectedItem="{Binding SelectedSender}"
+                         AutomationProperties.Name="{l:Tr subscriptions.senders.list}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SubscriptionRowViewModel">
+                      <Grid ColumnDefinitions="Auto,*" Background="Transparent" Cursor="Hand" AutomationProperties.Name="{Binding AccessibleName}">
+                        <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Top" Margin="0,0,6,0" MinWidth="0"
+                                  AutomationProperties.Name="{Binding Title}" />
+                        <StackPanel Grid.Column="1" Spacing="2" Classes.done="{Binding IsDeleted}">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="6,0,0,0">
+                              <Border Name="QueuedBadge" Classes="queued" IsVisible="{Binding IsQueued}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                  <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Tiny}" IsVisible="{Binding IsQueued}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{l:Tr subscriptions.inQueue}" />
+                                </StackPanel>
+                              </Border>
+                              <Border Classes="unsubscribed" IsVisible="{Binding IsUnsubscribed}">
+                                <TextBlock Text="{l:Tr subscriptions.unsubscribed}" />
+                              </Border>
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock Classes="caption" Text="{Binding Address}" IsVisible="{Binding ShowsAddress}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption" Text="{Binding WayText}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="success" Text="{Binding StatusText}" TextWrapping="Wrap" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" Classes="column">
+              <Panel>
+                <TextBlock Classes="secondary" Text="{l:Tr subscriptions.messages.none}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelectedSender}" />
+
+                <!-- Its messages -->
+                <DockPanel Name="SubscriptionMessagesPanel">
+                  <DockPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="HasSelectedSender" />
+                      <Binding Path="!IsPreviewOpen" />
+                    </MultiBinding>
+                  </DockPanel.IsVisible>
+                  <TextBlock DockPanel.Dock="Top" Name="SubscriptionMessagesTitle" Classes="subtitle" Text="{Binding MessagesTitle}" TextTrimming="CharacterEllipsis" Margin="10,6,10,8" />
+                  <TextBlock DockPanel.Dock="Top" Name="SubscriptionMessagesDeleted" Classes="secondary" Text="{l:Tr subscriptions.messages.deleted}" Margin="10,4" TextWrapping="Wrap" IsVisible="{Binding HasNoMessages}" />
+                  <ListBox Name="SubscriptionMessages" Classes="subscriptions" ItemsSource="{Binding Messages}" SelectedItem="{Binding SelectedMessage}"
+                           AutomationProperties.Name="{l:Tr subscriptions.messages.list}">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SubscriptionMessageViewModel">
+                        <Grid ColumnDefinitions="*,Auto" AutomationProperties.Name="{Binding AccessibleName}">
+                          <TextBlock Text="{Binding Subject}" Classes.unread="{Binding IsUnread}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding DateText}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </DockPanel>
+
+                <!-- One message, as plain text -->
+                <DockPanel Name="SubscriptionPreview" IsVisible="{Binding IsPreviewOpen}" Margin="10,6">
+                  <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,10">
+                    <Button Name="SubscriptionPreviewBack" Classes="icon" Width="NaN" Padding="6,0" HorizontalAlignment="Left" Command="{Binding ClosePreviewCommand}"
+                            AutomationProperties.Name="{l:Tr subscriptions.preview.back}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ContentControl Content="{ui:Icon Back, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+                        <TextBlock Text="{l:Tr subscriptions.preview.back}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <TextBlock Name="SubscriptionPreviewSubject" Classes="subtitle" Text="{Binding SelectedMessage.Subject, FallbackValue=''}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{Binding SelectedMessage.DateText, FallbackValue=''}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ContentControl Content="{ui:Icon Lock, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                      <TextBlock Classes="caption" Text="{l:Tr subscriptions.preview.note}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Classes="divider" Margin="0,6,0,0" />
+                  </StackPanel>
+                  <Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsPreviewLoading}">
+                      <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsPreviewLoading}" Foreground="{DynamicResource Brush.Primary}" />
+                      <TextBlock Classes="secondary" Text="{l:Tr subscriptions.preview.loading}" />
+                    </StackPanel>
+                    <ScrollViewer IsVisible="{Binding !IsPreviewLoading}">
+                      <SelectableTextBlock Name="SubscriptionPreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap" />
+                    </ScrollViewer>
+                  </Panel>
+                </DockPanel>
+              </Panel>
+            </Border>
+          </Grid>
+        </Panel>
+
+        <!-- What it acts on, the last result, actions (never blocked: the work goes to the background queue) -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="28,14,28,20" MinHeight="36" IsVisible="{Binding HasSenders}">
+          <StackPanel VerticalAlignment="Center" Spacing="2">
+            <TextBlock Name="SubscriptionsTarget" Classes="caption" Text="{Binding TargetText}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Name="SubscriptionsResult" Text="{Binding ResultText}" FontWeight="Medium" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Name="SubscriptionsDelete" Classes="outline" Command="{Binding DeleteMessagesCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{ui:Icon Trash, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr subscriptions.delete}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Name="SubscriptionsUnsubscribe" Classes="primary" Command="{Binding UnsubscribeCommand}" Content="{l:Tr subscriptions.unsubscribe}" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+
+      <!-- What to do: asked before anything is sent, opened or deleted -->
+      <Border Name="SubscriptionsAsk" Background="{DynamicResource Brush.Surface.Overlay}" CornerRadius="{DynamicResource Radius.Card}" IsVisible="{Binding IsAsking}">
+        <Border Classes="sheet" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+          <StackPanel Spacing="12">
+            <TextBlock Name="SubscriptionsAskTitle" Classes="subtitle" Text="{Binding AskTitle}" TextWrapping="Wrap" />
+            <TextBlock Classes="secondary" Text="{l:Tr subscriptions.ask.intro}" TextWrapping="Wrap" />
+            <ItemsControl Name="SubscriptionsAskLines" ItemsSource="{Binding AskLines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+                    <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Top" Margin="0,3,8,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox Name="SubscriptionsAlsoDelete" IsChecked="{Binding AlsoDelete}">
+              <TextBlock Text="{Binding AlsoDeleteText}" TextWrapping="Wrap" />
+            </CheckBox>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,6,0,0">
+              <Button Name="SubscriptionsAskCancel" Classes="outline" Command="{Binding CancelAskCommand}" Content="{l:Tr action.cancel}" />
+              <Button Name="SubscriptionsAskConfirm" Classes="primary" Command="{Binding ConfirmUnsubscribeCommand}" Content="{l:Tr subscriptions.ask.confirm}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Border>
+    </Panel>
+  </Border>
+</UserControl>

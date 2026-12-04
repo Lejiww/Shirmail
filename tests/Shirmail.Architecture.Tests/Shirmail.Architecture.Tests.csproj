@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Shirmail.App\Shirmail.App.csproj" />
+  </ItemGroup>
+</Project>

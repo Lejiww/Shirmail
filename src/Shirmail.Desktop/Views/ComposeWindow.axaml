@@ -1,0 +1,44 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  A message editor in its own, non-modal window: several can be open next to the mailbox.
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+        xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+        x:Class="Shirmail.Desktop.Views.ComposeWindow"
+        x:DataType="vm:ComposeWindowViewModel"
+        Title="{Binding Compose.Title}"
+        Icon="avares://Shirmail.Desktop/Assets/Icons/shirmail.ico"
+        Width="820" Height="680" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource Size.Header}"
+        Background="{DynamicResource Brush.Surface.Card}"
+        Foreground="{DynamicResource Brush.Text.Primary}">
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:ConfirmViewModel">
+      <v:ConfirmView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ScheduleSendViewModel">
+      <v:ScheduleSendView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TemplatesViewModel">
+      <v:TemplatesView />
+    </DataTemplate>
+  </Window.DataTemplates>
+  <DockPanel>
+    <v:WindowBar DockPanel.Dock="Top" />
+  <Panel>
+    <v:ComposeView Name="Editor" DataContext="{Binding Compose}" />
+    <Border Name="ComposeDialog" IsVisible="{Binding HasDialog}" Background="{DynamicResource Brush.Surface.Overlay}">
+      <ContentControl Classes="dialogHost" Content="{Binding Dialog}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
+    </Border>
+    <Border Name="ComposeOverlay" IsVisible="{Binding HasOverlay}" Background="{DynamicResource Brush.Surface.Overlay}">
+      <ContentControl Classes="dialogHost" Content="{Binding Overlay}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
+    </Border>
+  </Panel>
+  </DockPanel>
+</Window>

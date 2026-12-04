@@ -1,0 +1,225 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  A recipient field as chips (To, Cc, Bcc). Each recipient is one chip, whatever its name holds; pressing it, or its
+  arrow, opens its panel: who it is, copy, edit, remove, and its contact card. The text being typed fills the rest
+  of the line (Controls/RecipientWrapPanel).
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             x:Class="Shirmail.Desktop.Views.RecipientBox"
+             x:DataType="vm:RecipientFieldViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ChipTemplate" x:DataType="vm:RecipientChipViewModel">
+      <Button Classes="recipientChip" Classes.invalid="{Binding !IsValid}" Classes.selected="{Binding IsSelected}"
+              AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding ToolTip}">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft">
+            <StackPanel Width="324" Classes="recipientPanel">
+              <!-- Who it is -->
+              <Grid ColumnDefinitions="Auto,*" Margin="16,16,16,12">
+                <Border Classes="panelAvatar" Classes.invalid="{Binding !IsValid}" Width="44" Height="44" CornerRadius="22" VerticalAlignment="Top">
+                  <TextBlock Text="{Binding Initial}" FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="3">
+                  <TextBlock Name="RecipientPanelName" Text="{Binding Label}" FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Body}"
+                             TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                  <SelectableTextBlock Name="RecipientPanelEmail" Text="{Binding Email}" IsVisible="{Binding HasName}"
+                                       Foreground="{DynamicResource Brush.Text.Secondary}" FontSize="{DynamicResource FontSize.Secondary}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding HasCompany}" Margin="0,2,0,0">
+                    <ContentControl Content="{ui:Icon Company, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Company}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding HasPhone}">
+                    <ContentControl Content="{ui:Icon Phone, SizeKey=Size.Icon.Mini}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                    <SelectableTextBlock Text="{Binding Phone}" Classes="caption" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Border Classes="contactBadge" IsVisible="{Binding HasContact}" HorizontalAlignment="Left" Margin="0,4,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ContentControl Content="{ui:Icon Contact, SizeKey=Size.Icon.Mini}" VerticalAlignment="Center" />
+                      <TextBlock Text="{l:Tr recipient.contact.known}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Grid>
+
+              <!-- Not an address: say so plainly -->
+              <Border Classes="invalidNote" IsVisible="{Binding !IsValid}" Margin="16,0,16,12">
+                <Grid ColumnDefinitions="Auto,*">
+                  <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Error}" VerticalAlignment="Top" Margin="0,2,10,0" />
+                  <TextBlock Grid.Column="1" Name="RecipientInvalidText" Text="{l:Tr recipient.invalid}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Secondary}" />
+                </Grid>
+              </Border>
+              <Border Classes="divider" />
+
+              <!-- Actions -->
+              <StackPanel IsVisible="{Binding IsShowingActions}" Margin="6" Spacing="1">
+                <Button Name="RecipientCopy" Classes="panelAction" Command="{Binding CopyCommand}" IsVisible="{Binding IsValid}">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ContentControl Content="{ui:Icon Copy, SizeKey=Size.Icon.Small}" Width="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr recipient.copy}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Name="RecipientEdit" Classes="panelAction" Command="{Binding EditCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ContentControl Content="{ui:Icon Edit, SizeKey=Size.Icon.Inline}" Width="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr recipient.edit}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Name="RecipientContact" Classes="panelAction" Command="{Binding StartContactCommand}" IsVisible="{Binding CanHaveContact}">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ContentControl Content="{ui:Icon Contact, SizeKey=Size.Icon.Small}" Width="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ContactActionLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Border Classes="divider" Margin="8,4" />
+                <Button Name="RecipientRemove" Classes="panelAction danger" Command="{Binding RemoveCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ContentControl Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" Width="16" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr recipient.remove}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <!-- The contact card, written in place -->
+              <StackPanel IsVisible="{Binding IsEditingContact}" Margin="16,12,16,16" Spacing="10">
+                <TextBlock Classes="subtitle" Text="{Binding ContactActionLabel}" />
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{l:Tr recipient.contact.name}" />
+                  <TextBox Name="ContactNameBox" Text="{Binding CardName}" AutomationProperties.Name="{l:Tr recipient.contact.name}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{l:Tr recipient.contact.company}" />
+                  <TextBox Name="ContactCompanyBox" Text="{Binding CardCompany}" AutomationProperties.Name="{l:Tr recipient.contact.company}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{l:Tr recipient.contact.phone}" />
+                  <TextBox Name="ContactPhoneBox" Text="{Binding CardPhone}" AutomationProperties.Name="{l:Tr recipient.contact.phone}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{l:Tr recipient.contact.notes}" />
+                  <TextBox Name="ContactNotesBox" Text="{Binding CardNotes}" AcceptsReturn="True" TextWrapping="Wrap" Height="68"
+                           VerticalContentAlignment="Top" AutomationProperties.Name="{l:Tr recipient.contact.notes}" />
+                </StackPanel>
+                <TextBlock Classes="error" Text="{Binding CardError}" IsVisible="{Binding HasCardError}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,4,0,0">
+                  <Button Name="ContactDelete" Classes="panelAction danger" Padding="6,6" HorizontalAlignment="Left" Command="{Binding DeleteContactCommand}" IsVisible="{Binding HasContact}"
+                          Content="{l:Tr recipient.contact.delete}" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Name="ContactCancel" Classes="outline" Command="{Binding CancelContactCommand}" Content="{l:Tr recipient.contact.cancel}" Margin="0,0,8,0" />
+                  <Button Grid.Column="3" Name="ContactSave" Classes="primary" Command="{Binding SaveContactCommand}" Content="{l:Tr recipient.contact.save}" IsDefault="True" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Border Classes="chipAvatar" Classes.invalid="{Binding !IsValid}" Width="20" Height="20" CornerRadius="10" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Initial}" FontSize="{DynamicResource FontSize.Micro}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock Classes="chipLabel" Text="{Binding Label}" MaxWidth="360" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <Border Classes="chipArrow" VerticalAlignment="Stretch">
+            <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- The chip: a pill like the attachment cards, its arrow after a thin line -->
+    <Style Selector="Button.recipientChip">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Padding" Value="3,2,4,2" />
+      <Setter Property="Margin" Value="0,3,6,3" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.recipientChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.recipientChip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Pressed}" />
+    </Style>
+    <Style Selector="Button.recipientChip.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.recipientChip.invalid /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Button.recipientChip.invalid TextBlock.chipLabel">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Border.chipAvatar, Border.panelAvatar">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient}" />
+    </Style>
+    <Style Selector="Border.chipAvatar.invalid, Border.panelAvatar.invalid">
+      <Setter Property="Background" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Border.chipArrow">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+      <Setter Property="Padding" Value="7,0,4,0" />
+      <Setter Property="Margin" Value="2,-1,0,-1" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <!-- The panel -->
+    <Style Selector="Border.contactBadge">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Padding" Value="8,2" />
+    </Style>
+    <Style Selector="Border.invalidNote">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Error}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Button.panelAction">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.MenuItem}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.panelAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="Button.panelAction.danger">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="TextBox.recipientInput">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="MinWidth" Value="140" />
+      <Setter Property="Padding" Value="4,6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.recipientInput:focus /template/ Border#PART_BorderElement, TextBox.recipientInput:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </UserControl.Styles>
+  <Border Name="Frame" Background="Transparent" Cursor="IBeam" Padding="0,2">
+    <c:RecipientWrapPanel Name="Chips" VerticalAlignment="Center">
+      <TextBox Name="Input" Classes="recipientInput" AcceptsReturn="False" TextWrapping="NoWrap"
+               AutomationProperties.Name="{Binding $parent[UserControl].(AutomationProperties.Name)}" />
+    </c:RecipientWrapPanel>
+  </Border>
+</UserControl>

@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Shirmail.Desktop.Services;
+using Shirmail.Desktop.ViewModels;
+
+namespace Shirmail.Desktop.Views;
+
+public sealed partial class EventEditorView : UserControl
+{
+    private static readonly TimeSpan SuggestDelay = TimeSpan.FromMilliseconds(120);
+
+    private int _suggestion;
+    private bool _accepting;
+
+    public EventEditorView()
+    {
+        InitializeComponent();
+        EventNewAttendee.TextChanged += (_, _) => OnAttendeeTyped();
+        EventNewAttendee.LostFocus += (_, _) => CloseSuggestions();
+        EventNewAttendee.AddHandler(KeyDownEvent, OnAttendeeKeyDown, RoutingStrategies.Tunnel);
+        AttendeeList.AddHandler(PointerPressedEvent, OnSuggestionPressed, RoutingStrategies.Tunnel);
+        AttendeeList.AddHandler(PointerMovedEvent, OnSuggestionHovered, RoutingStrategies.Tunnel);
+    }
+
+    private EventEditorViewModel? Editor => DataContext as EventEditorViewModel;
+
+    /// <summary>People offered under the participants field (tests).</summary>
+    internal IReadOnlyList<RecipientSuggestionItem> Suggestions =>
+        AttendeePopup.IsOpen ? AttendeeList.ItemsSource as IReadOnlyList<RecipientSuggestionItem> ?? [] : [];
+
+    private void OnAttendeeTyped()
+    {
+        if (_accepting || Editor is not { } editor)
+        {
+            return;
+        }
+
+        var text = EventNewAttendee.Text ?? string.Empty;
+        UiTasks.Observe(SuggestAsync(editor, text[..Math.Clamp(EventNewAttendee.CaretIndex, 0, text.Length)]));
+    }
+
+    private async Task SuggestAsync(EventEditorViewModel editor, string typedSoFar)
+    {
+        var number = ++_suggestion;
+        await Task.Delay(SuggestDelay);
+        if (number != _suggestion)
+        {
+            return;
+        }
+
+        var items = await editor.SuggestAttendeesAsync(typedSoFar, CancellationToken.None);
+        if (number != _suggestion || !EventNewAttendee.IsFocused)
+        {
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            CloseSuggestions();
+            return;
+        }
+
+        AttendeeList.ItemsSource = items;
+        AttendeeList.SelectedIndex = 0;
+        AttendeePopup.MinWidth = EventNewAttendee.Bounds.Width;
+        AttendeePopup.IsOpen = true;
+        editor.IsSuggesting = true;
+    }
+
+    private void OnAttendeeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled)
+        {
+            return;
+        }
+
+        // Enter adds what was typed, or the person offered when the list is open.
+        if (!AttendeePopup.IsOpen || AttendeeList.ItemCount == 0)
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && Editor is { } editor && editor.AddAttendeeCommand.CanExecute(null))
+            {
+                editor.AddAttendeeCommand.Execute(null);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                AttendeeList.SelectedIndex = (AttendeeList.SelectedIndex + 1) % AttendeeList.ItemCount;
+                e.Handled = true;
+                break;
+            case Key.Up:
+                AttendeeList.SelectedIndex = (AttendeeList.SelectedIndex - 1 + AttendeeList.ItemCount) % AttendeeList.ItemCount;
+                e.Handled = true;
+                break;
+            case Key.Enter:
+            case Key.Tab:
+                Accept(AttendeeList.SelectedItem as RecipientSuggestionItem);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                CloseSuggestions();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void OnSuggestionHovered(object? sender, PointerEventArgs e)
+    {
+        if ((e.Source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is RecipientSuggestionItem item
+            && !ReferenceEquals(AttendeeList.SelectedItem, item))
+        {
+            AttendeeList.SelectedItem = item;
+        }
+    }
+
+    private void OnSuggestionPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((e.Source as Avalonia.Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is RecipientSuggestionItem item)
+        {
+            Accept(item);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The person offered becomes a participant in place of what was typed, ready for the next one.</summary>
+    internal void Accept(RecipientSuggestionItem? item)
+    {
+        if (item is null || Editor is not { } editor)
+        {
+            return;
+        }
+
+        _accepting = true;
+        try
+        {
+            editor.AcceptSuggestion(item);
+        }
+        finally
+        {
+            _accepting = false;
+        }
+
+        CloseSuggestions();
+        EventNewAttendee.Focus();
+    }
+
+    private void CloseSuggestions()
+    {
+        _suggestion++;
+        AttendeePopup.IsOpen = false;
+        if (Editor is { IsSuggesting: true } editor)
+        {
+            editor.IsSuggesting = false;
+        }
+    }
+
+    private EventEditorViewModel? _followed;
+
+    // Escape reaches the window first: the editor then asks the list to close.
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_followed is not null)
+        {
+            _followed.PropertyChanged -= OnEditorChanged;
+        }
+
+        _followed = Editor;
+        if (_followed is not null)
+        {
+            _followed.PropertyChanged += OnEditorChanged;
+        }
+    }
+
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EventEditorViewModel.IsSuggesting) && _followed is { IsSuggesting: false } && AttendeePopup.IsOpen)
+        {
+            CloseSuggestions();
+        }
+    }
+}

@@ -1,0 +1,89 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a problem.
+        **Security problem?** Do not open an issue: report it privately, see SECURITY.md.
+        **Never paste a real e-mail address, password, token or message content** in this form.
+
+  - type: input
+    id: version
+    attributes:
+      label: Shirmail version
+      description: Shown in Settings → About.
+      placeholder: "e.g. 0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: os-details
+    attributes:
+      label: OS details
+      description: Version, and for Linux the distribution and desktop environment.
+      placeholder: "e.g. Ubuntu 24.04, GNOME"
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Account type
+      description: The kind of provider only. Do not write your address.
+      multiple: true
+      options:
+        - Gmail (Google sign-in)
+        - Gmail (app password)
+        - Outlook / Microsoft 365
+        - Other IMAP provider
+        - Own mail server
+        - Not related to an account
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Screenshots are welcome if they show no personal data.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Logs are in the `logs` folder of Shirmail's data folder
+        (Windows: `%APPDATA%\Shirmail\logs`, Linux: `~/.config/Shirmail/logs`, macOS: `~/Library/Application Support/Shirmail/logs`).
+        They contain no addresses or content, but check them before attaching.
+      render: text

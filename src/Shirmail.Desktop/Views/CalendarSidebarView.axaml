@@ -1,0 +1,125 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Calendar side bar, in the dark navigation: a small month to jump to a date, the period
+  shown highlighted, then the calendars with their colour, each shown or hidden.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.CalendarSidebarView"
+             x:DataType="vm:CalendarViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+    <Style Selector="Button.miniDay">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Idle}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+    </Style>
+    <Style Selector="Button.miniDay:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Hover}" />
+    </Style>
+    <Style Selector="Button.miniDay.shown /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
+    </Style>
+    <Style Selector="Button.miniDay.today /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.miniDay.today TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+    <Style Selector="Button.miniDay.otherMonth TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+    </Style>
+    <Style Selector="TextBlock.miniWeekday">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Badge}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="CheckBox.calendarToggle">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Spacing="18">
+    <!-- Mini month -->
+    <StackPanel Name="MiniMonth" Spacing="6">
+      <Grid ColumnDefinitions="*,Auto,Auto" Margin="6,0,0,0">
+        <TextBlock Name="MiniMonthTitle" Text="{Binding MiniMonth.Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="icon navButton" Command="{Binding MiniMonth.PreviousMonthCommand}" Content="{ui:Icon Previous, SizeKey=Size.Icon.Caption}"
+                Foreground="{DynamicResource Brush.Nav.Foreground}" AutomationProperties.Name="{l:Tr calendar.previousMonth}" ToolTip.Tip="{l:Tr calendar.previousMonth}" />
+        <Button Grid.Column="2" Classes="icon navButton" Command="{Binding MiniMonth.NextMonthCommand}" Content="{ui:Icon Next, SizeKey=Size.Icon.Caption}"
+                Foreground="{DynamicResource Brush.Nav.Foreground}" AutomationProperties.Name="{l:Tr calendar.nextMonth}" ToolTip.Tip="{l:Tr calendar.nextMonth}" />
+      </Grid>
+      <ItemsControl ItemsSource="{Binding MiniMonth.WeekdayNames}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="7" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <TextBlock Classes="miniWeekday" Text="{Binding}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl Name="MiniMonthDays" ItemsSource="{Binding MiniMonth.Days}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="7" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:MiniDayViewModel">
+            <Button Classes="miniDay" Classes.today="{Binding IsToday}" Classes.shown="{Binding IsShown}" Classes.otherMonth="{Binding IsOtherMonth}"
+                    Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).GoToDateCommand, FallbackValue={x:Null}}"
+                    CommandParameter="{Binding Date}" AutomationProperties.Name="{Binding AccessibleName}">
+              <TextBlock Text="{Binding Text}" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- Calendars -->
+    <StackPanel Name="CalendarList" Spacing="2">
+      <TextBlock Classes="section" Text="{l:Tr calendar.calendars}" Margin="6,0,0,6" />
+      <ItemsControl ItemsSource="{Binding Calendars}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:CalendarItemViewModel">
+            <CheckBox Classes="calendarToggle" IsChecked="{Binding IsVisible}" Margin="6,0,0,4" AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
+              <CheckBox.ContextMenu>
+                <ContextMenu IsVisible="{Binding CanExport}">
+                  <MenuItem Name="CalendarMenuImport" Header="{l:Tr calendar.import.menu}" Icon="{ui:Icon Upload, SizeKey=Size.Icon.Small}" IsVisible="{Binding CanImport}"
+                            Command="{Binding Page.ImportCommand}" CommandParameter="{Binding}" />
+                  <MenuItem Name="CalendarMenuExport" Header="{l:Tr calendar.export.menu}" Icon="{ui:Icon Download, SizeKey=Size.Icon.Small}"
+                            Command="{Binding Page.ExportCommand}" CommandParameter="{Binding}" />
+                </ContextMenu>
+              </CheckBox.ContextMenu>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Width="10" Height="10" CornerRadius="3" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding ColorKey}" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Name="CalendarOwner" Text="{Binding Owner}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                  <TextBlock Name="CalendarSubtitle" Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" FontSize="{DynamicResource FontSize.Badge}"
+                             Foreground="{DynamicResource Brush.Nav.Muted}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                </StackPanel>
+              </StackPanel>
+            </CheckBox>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

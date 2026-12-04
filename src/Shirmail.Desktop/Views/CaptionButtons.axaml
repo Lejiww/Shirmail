@@ -1,0 +1,46 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Minimize, maximize / restore and close, as Windows 11 draws them. The system roles keep
+  the snap layouts menu of the maximize button and the native behaviour of a click.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+             xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+             x:Class="Shirmail.Desktop.Views.CaptionButtons">
+  <StackPanel Orientation="Horizontal" IsVisible="{Binding $parent[v:CaptionButtons].IsShown}">
+    <Button Name="MinimizeButton" Classes="caption" chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+            AutomationProperties.Name="{l:Tr window.minimize}" ToolTip.Tip="{l:Tr window.minimize}">
+      <Panel>
+        <TextBlock Classes="captionGlyph" Text="{x:Static c:WindowGlyphs.Minimize}" IsVisible="{Binding $parent[v:CaptionButtons].UsesSystemGlyphs}" />
+        <Canvas Classes="captionGlyph" IsVisible="{Binding !$parent[v:CaptionButtons].UsesSystemGlyphs}">
+          <Line StartPoint="0,5" EndPoint="10,5" />
+        </Canvas>
+      </Panel>
+    </Button>
+    <Button Name="MaximizeButton" Classes="caption" chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+            AutomationProperties.Name="{Binding $parent[v:CaptionButtons].MaximizeLabel}" ToolTip.Tip="{Binding $parent[v:CaptionButtons].MaximizeLabel}">
+      <Panel>
+        <Panel IsVisible="{Binding $parent[v:CaptionButtons].UsesSystemGlyphs}">
+          <TextBlock Name="MaximizeGlyph" Classes="captionGlyph" Text="{x:Static c:WindowGlyphs.Maximize}" IsVisible="{Binding !$parent[v:CaptionButtons].IsMaximized}" />
+          <TextBlock Name="RestoreGlyph" Classes="captionGlyph" Text="{x:Static c:WindowGlyphs.Restore}" IsVisible="{Binding $parent[v:CaptionButtons].IsMaximized}" />
+        </Panel>
+        <Canvas Classes="captionGlyph" IsVisible="{Binding !$parent[v:CaptionButtons].UsesSystemGlyphs}">
+          <Rectangle Canvas.Left="0" Canvas.Top="0" Width="10" Height="10" />
+        </Canvas>
+      </Panel>
+    </Button>
+    <Button Name="CloseButton" Classes="caption close" chrome:WindowDecorationProperties.ElementRole="CloseButton"
+            AutomationProperties.Name="{l:Tr window.close}" ToolTip.Tip="{l:Tr window.close}">
+      <Panel>
+        <TextBlock Classes="captionGlyph" Text="{x:Static c:WindowGlyphs.Close}" IsVisible="{Binding $parent[v:CaptionButtons].UsesSystemGlyphs}" />
+        <Canvas Classes="captionGlyph" IsVisible="{Binding !$parent[v:CaptionButtons].UsesSystemGlyphs}">
+          <Line StartPoint="0,0" EndPoint="10,10" />
+          <Line StartPoint="10,0" EndPoint="0,10" />
+        </Canvas>
+      </Panel>
+    </Button>
+  </StackPanel></UserControl>

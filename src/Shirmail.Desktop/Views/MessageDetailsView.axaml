@@ -1,0 +1,265 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  "Message details": where a message really comes from (SPF, DKIM, DMARC, route through the servers)
+  and its full headers, read from the server when the page opens.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.MessageDetailsView"
+             x:DataType="vm:MessageDetailsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="4,8" />
+      <Setter Property="Margin" Value="0,0,22,0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.tab.current">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.panel">
+      <Setter Property="Padding" Value="16,14" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,18,0,8" />
+    </Style>
+    <Style Selector="SelectableTextBlock.mono">
+      <Setter Property="FontFamily" Value="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+    </Style>
+    <Style Selector="TextBox.mono">
+      <Setter Property="FontFamily" Value="Consolas,Menlo,DejaVu Sans Mono,monospace" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="MessageDetailsCard" Classes="card dialogCard" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr details.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="Auto,Auto,*">
+      <!-- Title, subject, close -->
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="28,22,18,6">
+        <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top" Margin="0,0,12,0">
+          <ContentControl Content="{ui:Icon Shield, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2">
+          <TextBlock Name="MessageDetailsTitle" Classes="readingTitle" Text="{l:Tr details.title}" />
+          <TextBlock Classes="secondary" Text="{Binding Subject}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <!-- Save the complete report: JSON or text, the user's choice -->
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top" Margin="12,2,8,0">
+          <StackPanel.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="IsLoaded" />
+              <Binding Path="CanSave" />
+            </MultiBinding>
+          </StackPanel.IsVisible>
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasSaveStatus}">
+            <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Success}" IsVisible="{Binding !SaveFailed}" VerticalAlignment="Center" />
+            <ContentControl Content="{ui:Icon Error, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Error}" IsVisible="{Binding SaveFailed}" VerticalAlignment="Center" />
+            <TextBlock Name="DetailsSaveStatus" Classes="caption" Text="{Binding SaveStatusText}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Name="DetailsSaveButton" Classes="outline" ToolTip.Tip="{l:Tr details.save.tip}" AutomationProperties.Name="{l:Tr details.save}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <ContentControl Content="{ui:Icon Download, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr details.save}" VerticalAlignment="Center" />
+              <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Name="DetailsSaveJson" Header="{l:Tr details.save.json}" Icon="{ui:Icon File, SizeKey=Size.Icon.Small}" Command="{Binding SaveJsonCommand}" />
+                <MenuItem Name="DetailsSaveText" Header="{l:Tr details.save.text}" Icon="{ui:Icon File, SizeKey=Size.Icon.Small}" Command="{Binding SaveTextCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <Button Grid.Column="3" Name="MessageDetailsClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
+                AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+      </Grid>
+
+      <!-- Tabs -->
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="28,8,28,0">
+        <Button Name="DetailsSummaryTab" Classes="tab" Classes.current="{Binding IsSummaryTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Summary}" Content="{l:Tr details.tab.summary}" />
+        <Button Name="DetailsRouteTab" Classes="tab" Classes.current="{Binding IsRouteTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Route}" Content="{l:Tr details.tab.route}" />
+        <Button Name="DetailsHeadersTab" Classes="tab" Classes.current="{Binding IsHeadersTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Headers}" Content="{l:Tr details.tab.headers}" />
+      </StackPanel>
+      <Border Grid.Row="1" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
+
+      <Panel Grid.Row="2" Margin="28,14,28,22">
+        <StackPanel Name="DetailsLoading" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoading}">
+          <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Status}" IsVisible="{Binding IsLoading}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" />
+          <TextBlock Classes="secondary" Text="{l:Tr details.loading}" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Name="DetailsError" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" IsVisible="{Binding HasError}">
+          <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Status}" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center" />
+          <TextBlock Classes="secondary" Text="{l:Tr details.error}" TextAlignment="Center" TextWrapping="Wrap" />
+          <Button Name="DetailsRetry" Classes="outline" HorizontalAlignment="Center" Command="{Binding RetryCommand}" Content="{l:Tr details.retry}" />
+        </StackPanel>
+
+        <ScrollViewer Name="DetailsSummary" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="IsLoaded" />
+              <Binding Path="IsSummaryTab" />
+            </MultiBinding>
+          </ScrollViewer.IsVisible>
+          <StackPanel Margin="0,0,12,0">
+            <!-- Verdict -->
+            <Border Name="DetailsVerdict" Classes="panel" BorderThickness="1" c:ThemeBrush.BorderBrush="{Binding VerdictBrushKey}">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="{Binding VerdictIcon}" FontSize="{DynamicResource Size.Icon.Status}" c:ThemeBrush.Foreground="{Binding VerdictBrushKey}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Name="DetailsVerdictTitle" Classes="subtitle" Text="{Binding VerdictTitle}" TextWrapping="Wrap" />
+                  <TextBlock Classes="secondary" Text="{Binding VerdictText}" TextWrapping="Wrap" />
+                  <TextBlock Classes="caption" Text="{Binding CheckedByText}" IsVisible="{Binding HasCheckedBy}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Points of attention -->
+            <StackPanel IsVisible="{Binding HasWarnings}">
+              <TextBlock Classes="section" Text="{l:Tr details.warnings}" />
+              <ItemsControl Name="DetailsWarnings" ItemsSource="{Binding Warnings}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,6">
+                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="2,3,10,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- SPF, DKIM, DMARC -->
+            <TextBlock Classes="section" Text="{l:Tr details.checks}" />
+            <ItemsControl Name="DetailsChecks" ItemsSource="{Binding Checks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AuthCheckRowViewModel">
+                  <Border Classes="panel" Margin="0,0,0,6" Padding="14,10">
+                    <Grid ColumnDefinitions="72,Auto,*">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Top" ToolTip.Tip="{Binding Hint}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" MinWidth="130" Margin="0,0,12,0">
+                        <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Small}" c:ThemeBrush.Foreground="{Binding BrushKey}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ResultText}" FontWeight="SemiBold" c:ThemeBrush.Foreground="{Binding BrushKey}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Classes="secondary" Text="{Binding Hint}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Classes="caption" Text="{Binding Comment}" IsVisible="{Binding HasComment}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Identity -->
+            <TextBlock Classes="section" Text="{l:Tr details.identity}" />
+            <Border Classes="panel">
+              <ItemsControl Name="DetailsIdentity" ItemsSource="{Binding Identity}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:IdentityRowViewModel">
+                    <Grid ColumnDefinitions="170,*" Margin="0,3">
+                      <TextBlock Classes="secondary" Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,12,0" />
+                      <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <TextBlock Classes="caption" Text="{l:Tr details.trust}" TextWrapping="Wrap" Margin="0,12,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Route -->
+        <DockPanel Name="DetailsRoute">
+          <DockPanel.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="IsLoaded" />
+              <Binding Path="IsRouteTab" />
+            </MultiBinding>
+          </DockPanel.IsVisible>
+          <TextBlock DockPanel.Dock="Top" Classes="secondary" Text="{l:Tr details.route.intro}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <TextBlock DockPanel.Dock="Top" Classes="caption" Text="{Binding RouteSummaryText}" Margin="0,0,0,10" />
+          <Panel>
+            <TextBlock Classes="secondary" Text="{l:Tr details.route.empty}" IsVisible="{Binding !HasRoute}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasRoute}">
+              <ItemsControl Name="DetailsHops" ItemsSource="{Binding Route}" Margin="0,0,12,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RouteHopViewModel">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,6">
+                      <!-- Step marker and the line down to the next one -->
+                      <Grid RowDefinitions="Auto,*" Width="28" Margin="0,0,10,0">
+                        <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" Margin="0,10,0,0">
+                          <ContentControl Content="{ui:Icon Server, SizeKey=Size.Icon.Mini}" Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border Grid.Row="1" Width="2" Background="{DynamicResource Brush.Divider}" HorizontalAlignment="Center" Margin="0,4,0,-6" />
+                      </Grid>
+                      <Expander Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Step}">
+                        <Expander.Header>
+                          <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding FromText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock Classes="secondary" Text="{Binding ByText}" TextWrapping="Wrap" />
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:IconView Kind="{Binding EncryptionIcon}" FontSize="{DynamicResource Size.Icon.Caption}" c:ThemeBrush.Foreground="{Binding EncryptionBrushKey}" VerticalAlignment="Center" />
+                                <TextBlock Classes="caption" Text="{Binding EncryptionText}" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="2" Margin="12,0,0,0" HorizontalAlignment="Right">
+                              <TextBlock Classes="caption" Text="{Binding Step}" HorizontalAlignment="Right" />
+                              <TextBlock Classes="caption" Text="{Binding DateText}" HorizontalAlignment="Right" />
+                              <TextBlock Classes="caption" Text="{Binding DelayText}" IsVisible="{Binding HasDelay}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </StackPanel>
+                          </Grid>
+                        </Expander.Header>
+                        <SelectableTextBlock Classes="mono" Text="{Binding Raw}" TextWrapping="Wrap" />
+                      </Expander>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Panel>
+        </DockPanel>
+
+        <!-- Full headers -->
+        <DockPanel Name="DetailsHeaders">
+          <DockPanel.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="IsLoaded" />
+              <Binding Path="IsHeadersTab" />
+            </MultiBinding>
+          </DockPanel.IsVisible>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBlock Classes="caption" Text="{Binding HeadersCountText}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Name="DetailsCopyHeaders" Classes="outline" Command="{Binding CopyHeadersCommand}" ToolTip.Tip="{l:Tr details.headers.copy.tip}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{ui:Icon Copy, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr details.headers.copy}" VerticalAlignment="Center" IsVisible="{Binding !HasCopied}" />
+                <TextBlock Text="{l:Tr details.headers.copied}" VerticalAlignment="Center" IsVisible="{Binding HasCopied}" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <TextBox Name="DetailsHeadersText" Classes="mono" Text="{Binding HeadersText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                   VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="{l:Tr details.tab.headers}" />
+        </DockPanel>
+      </Panel>
+    </Grid>
+  </Border>
+</UserControl>

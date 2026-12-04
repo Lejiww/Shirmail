@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using Shirmail.Application.Accounts;
+using Shirmail.Domain.Accounts;
+using Shirmail.Domain.Mail;
+
+namespace Shirmail.Application.Mail;
+
+public enum SyncStatus
+{
+    Success,
+    AccountNotFound,
+    MissingPassword,
+    SecretVaultUnavailable,
+    ServerError,
+
+    /// <summary>The OAuth sign-in was revoked or expired: the user must sign in again.</summary>
+    ReauthorizationRequired,
+}
+
+public sealed record SyncReport(SyncStatus Status, ProbeOutcome? ServerOutcome = null, int NewMessages = 0)
+{
+    public bool Succeeded => Status == SyncStatus.Success;
+}
+
+public enum SyncStep
+{
+    /// <summary>The folder list is saved in the cache.</summary>
+    FoldersSaved,
+
+    /// <summary>A page of a folder's first download is saved (<see cref="SyncProgress.Saved"/> of <see cref="SyncProgress.Total"/>).</summary>
+    MessagesSaved,
+}
+
+/// <summary>Reported while a pass runs, so that what is already cached can be shown before the pass ends.</summary>
+public sealed record SyncProgress(SyncStep Step, FolderId? FolderId = null, int Saved = 0, int Total = 0);
+
+/// <summary>
+/// Use case: refresh the folder list of an account and synchronize a folder (INBOX by default).
+/// One pass at a time per account; passes are idempotent and safe to retry after any failure.
+/// </summary>
+public sealed partial class SynchronizeAccount
+{
+    /// <summary>Default of <see cref="InitialWindowSize"/>.</summary>
+    public const int InitialWindow = 500;
+
+    private int _initialWindowSize = InitialWindow;
+
+    /// <summary>
+    /// Messages listed on the first synchronization of a folder (newest first; user setting). Older ones
+    /// are listed on demand (<see cref="LoadOlderAsync"/>), so a large mailbox is never listed whole.
+    /// </summary>
+    public int InitialWindowSize
+    {
+        get => Volatile.Read(ref _initialWindowSize);
+        set => Volatile.Write(ref _initialWindowSize, Math.Clamp(value, Preferences.UserPreferences.MinSyncWindow, Preferences.UserPreferences.MaxSyncWindow));
+    }
+
+    /// <summary>Envelopes requested per IMAP FETCH.</summary>
+    public const int FetchPageSize = 200;
+
+    /// <summary>First page of a folder's first download: about one screen of the list.</summary>
+    public const int FirstPageSize = 25;
+
+    /// <summary>One pass at a time per folder of this cache (folder ids are local to one database).</summary>
+    private readonly ConcurrentDictionary<FolderId, SemaphoreSlim> _folderGates = new();
+
+    private readonly MailAccess _access;
+    private readonly IMailStore _store;
+    private readonly OperationProcessor _operations;
+    private readonly ILogger<SynchronizeAccount> _logger;
+    private readonly AccountLocks _locks;
+
+    /// <param name="locks">The account locks shared with the clean-up and the folder changes (<see cref="AccountLocks.Shared"/> by default).</param>
+    public SynchronizeAccount(MailAccess access, IMailStore store, OperationProcessor operations, ILogger<SynchronizeAccount> logger, AccountLocks? locks = null)
+    {
+        _access = access;
+        _store = store;
+        _operations = operations;
+        _logger = logger;
+        _locks = locks ?? AccountLocks.Shared;
+    }
+
+    public Task<SyncReport> ExecuteAsync(AccountId accountId, FolderId? folderId, CancellationToken cancellationToken) =>
+        ExecuteAsync(accountId, folderId, null, cancellationToken);
+
+    /// <summary>
+    /// One pass: the folder list first, then, in parallel and each on its own connection, the folder
+    /// shown (INBOX by default), the counters of the other folders and Sent. <paramref name="progress"/>
+    /// hears of each step, so the folders and the first messages appear long before the pass ends.
+    /// </summary>
+    public async Task<SyncReport> ExecuteAsync(AccountId accountId, FolderId? folderId, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    {
+        var gate = _locks.For(accountId, AccountWork.Mailbox);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IReadOnlyList<MailFolder> folders = [];
+            var listed = await _access.RunAsync(accountId, async (account, session, ct) =>
+            {
+                // Local intentions first, so the server state we read back already includes them.
+                await _operations.ApplyPendingAsync(account.Id, session, ct).ConfigureAwait(false);
+                folders = await _store.SaveFoldersAsync(account.Id, await session.ListFoldersAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                return new SyncReport(SyncStatus.Success);
+            }, cancellationToken).ConfigureAwait(false);
+            if (!listed.Succeeded)
+            {
+                return listed;
+            }
+
+            progress?.Report(new SyncProgress(SyncStep.FoldersSaved));
+            var target = folderId is { } id
+                ? folders.FirstOrDefault(f => f.Id == id)
+                : folders.FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
+            var others = folders.Where(f => f.IsSelectable && f.Id != target?.Id).Select(f => f.Path).ToList();
+
+            var added = 0;
+            var passes = new List<Task<SyncReport>>();
+            if (target is { IsSelectable: true })
+            {
+                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                {
+                    added = await SyncFolderAsync(session, target, progress, ct).ConfigureAwait(false);
+                    await ThreadCachedMessagesAsync(session, target, ct).ConfigureAwait(false);
+                    return new SyncReport(SyncStatus.Success);
+                }, cancellationToken));
+            }
+
+            if (others.Count > 0)
+            {
+                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                {
+                    await _store.UpdateCountsAsync(accountId, await session.GetCountsAsync(others, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                    return new SyncReport(SyncStatus.Success);
+                }, cancellationToken));
+            }
+
+            // Conversations include the user's replies: Sent follows INBOX.
+            if (target?.Role == SpecialFolder.Inbox && folders.FirstOrDefault(f => f.Role == SpecialFolder.Sent && f.IsSelectable) is { } sent)
+            {
+                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                {
+                    await SyncFolderAsync(session, sent, null, ct).ConfigureAwait(false);
+                    await ThreadCachedMessagesAsync(session, sent, ct).ConfigureAwait(false);
+                    return new SyncReport(SyncStatus.Success);
+                }, cancellationToken));
+            }
+
+            var reports = await Task.WhenAll(passes).ConfigureAwait(false);
+            if (reports.FirstOrDefault(r => !r.Succeeded) is { } failed)
+            {
+                return failed;
+            }
+
+            LogSynced(accountId, folders.Count, added);
+            return new SyncReport(SyncStatus.Success, NewMessages: added);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Downloads up to <paramref name="count"/> messages older than the cached window of a folder.
+    /// Returns how many were added and whether older messages remain on the server.
+    /// </summary>
+    public async Task<(SyncReport Report, int Added, bool HasMore)> LoadOlderAsync(AccountId accountId, FolderId folderId, int count, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        var gate = _locks.For(accountId, AccountWork.Mailbox);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var added = 0;
+        var hasMore = false;
+        try
+        {
+            var report = await _access.RunAsync(accountId, async (_, session, ct) =>
+            {
+                var folder = await _store.GetFolderAsync(folderId, ct).ConfigureAwait(false);
+                if (folder is null || !folder.IsSelectable)
+                {
+                    return new SyncReport(SyncStatus.Success);
+                }
+
+                var state = await _store.GetSyncStateAsync(folderId, ct).ConfigureAwait(false);
+                if (state.CachedCount == 0 || state.MinUid <= 1)
+                {
+                    return new SyncReport(SyncStatus.Success);
+                }
+
+                var status = await session.OpenFolderAsync(folder.Path, ct).ConfigureAwait(false);
+                if (status.UidValidity != state.UidValidity)
+                {
+                    // The mailbox was rebuilt on the server: a regular pass resets the cache.
+                    added = await SyncFolderAsync(session, folder, null, ct).ConfigureAwait(false);
+                    return new SyncReport(SyncStatus.Success);
+                }
+
+                var older = await session.SearchUidsAsync(1, state.MinUid - 1, ct).ConfigureAwait(false);
+                var page = older.OrderDescending().Take(count).ToList();
+                hasMore = older.Count > page.Count;
+                var messages = await FetchInPagesAsync(session, page, ct).ConfigureAwait(false);
+                await _store.ApplySyncAsync(new FolderSyncBatch(folderId, status, messages, null), ct).ConfigureAwait(false);
+                added = messages.Count;
+                return new SyncReport(SyncStatus.Success);
+            }, cancellationToken).ConfigureAwait(false);
+            return (report, added, hasMore);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Most messages a search on the server downloads at once (newest first).</summary>
+    public const int MaxServerResults = 200;
+
+    /// <summary>
+    /// Searches the server for messages not downloaded yet: in <paramref name="folderId"/>, or in every folder of
+    /// the account. The messages found are saved outside the folder's window (found by the local search, readable,
+    /// kept offline), never filling the folder list with a gap. Returns how many were found on the server and how
+    /// many of them were new here.
+    /// </summary>
+    public async Task<(SyncReport Report, int Found, int Added)> SearchServerAsync(AccountId accountId, SearchQuery query, FolderId? folderId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var terms = query.Terms;
+        if (terms.Count == 0 && !query.UnreadOnly && !query.FlaggedOnly)
+        {
+            return (new SyncReport(SyncStatus.Success), 0, 0);
+        }
+
+        var folders = folderId is { } only
+            ? [.. new[] { await _store.GetFolderAsync(only, cancellationToken).ConfigureAwait(false) }.OfType<MailFolder>()]
+            : await _store.GetFoldersAsync(accountId, cancellationToken).ConfigureAwait(false);
+        var gate = _locks.For(accountId, AccountWork.Mailbox);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var found = 0;
+        var added = 0;
+        try
+        {
+            var report = await _access.RunAsync(accountId, async (_, session, ct) =>
+            {
+                foreach (var folder in folders.Where(f => f.IsSelectable))
+                {
+                    if (added >= MaxServerResults)
+                    {
+                        break;
+                    }
+
+                    var status = await session.OpenFolderAsync(folder.Path, ct).ConfigureAwait(false);
+                    var uids = await session.SearchTextAsync(terms, query.UnreadOnly, query.FlaggedOnly, ct).ConfigureAwait(false);
+                    found += uids.Count;
+                    var cached = await _store.GetCachedUidsAsync(folder.Id, status.UidValidity, ct).ConfigureAwait(false);
+                    var missing = uids.Where(u => !cached.Contains(u)).OrderDescending().Take(MaxServerResults - added).ToList();
+                    if (missing.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var messages = await FetchInPagesAsync(session, missing, ct).ConfigureAwait(false);
+                    await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, null) { OutsideWindow = true }, ct).ConfigureAwait(false);
+                    added += messages.Count;
+                }
+
+                return new SyncReport(SyncStatus.Success);
+            }, cancellationToken).ConfigureAwait(false);
+            LogServerSearch(accountId, found, added);
+            return (report, found, added);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Server search for account {AccountId}: {Found} found, {Added} downloaded")]
+    private partial void LogServerSearch(AccountId accountId, int found, int added);
+
+    /// <summary>
+    /// Downloads one folder now (a folder opened before it was ever downloaded), without waiting for
+    /// the pass that may be running: its newest messages, page by page, reported through
+    /// <paramref name="progress"/>. Only this folder is locked, never the account.
+    /// </summary>
+    public async Task<SyncReport> SyncFolderNowAsync(AccountId accountId, FolderId folderId, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    {
+        var folder = await _store.GetFolderAsync(folderId, cancellationToken).ConfigureAwait(false);
+        if (folder is not { IsSelectable: true })
+        {
+            return new SyncReport(SyncStatus.Success);
+        }
+
+        return await _access.RunAsync(accountId, async (_, session, ct) =>
+        {
+            var added = await SyncFolderAsync(session, folder, progress, ct).ConfigureAwait(false);
+            await ThreadCachedMessagesAsync(session, folder, ct).ConfigureAwait(false);
+            return new SyncReport(SyncStatus.Success, NewMessages: added);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<int> SyncFolderAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    {
+        // A folder downloaded at once (opened) and by a pass at the same time: one after the other,
+        // the second continues from what the first saved.
+        var gate = _folderGates.GetOrAdd(folder.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await SyncFolderLockedAsync(session, folder, progress, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<int> SyncFolderLockedAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    {
+        var state = await _store.GetSyncStateAsync(folder.Id, cancellationToken).ConfigureAwait(false);
+        var status = await session.OpenFolderAsync(folder.Path, cancellationToken).ConfigureAwait(false);
+        var continuing = state.CachedCount > 0 && state.UidValidity == status.UidValidity;
+
+        IReadOnlyList<uint> newUids;
+        KnownWindow? window = null;
+        ulong? flagsModSeq = null;
+        var incremental = false;
+        if (continuing)
+        {
+            // The queue before the server: a change sent in between is skipped once, never reverted.
+            var waiting = await _operations.PendingAsync(folder.AccountId, cancellationToken).ConfigureAwait(false);
+            incremental = ReadsChangesOnly(folder.Id, state, status);
+            IReadOnlyDictionary<uint, MessageMarks> flags;
+            IReadOnlySet<uint>? present = null;
+            if (incremental)
+            {
+                // CONDSTORE: the UIDs tell expunged and new messages, the flags come for the changed messages only.
+                present = new HashSet<uint>(await session.SearchUidsAsync(state.MinUid, uint.MaxValue, cancellationToken).ConfigureAwait(false));
+                flags = status.HighestModSeq == state.FlagsModSeq
+                    ? new Dictionary<uint, MessageMarks>()
+                    : await session.FetchFlagsChangedSinceAsync(state.MinUid, state.FlagsModSeq, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                flags = await session.FetchFlagsAsync(state.MinUid, cancellationToken).ConfigureAwait(false);
+            }
+
+            IEnumerable<uint> serverUids = present ?? (IEnumerable<uint>)flags.Keys;
+            var pending = OperationProcessor.LocallyChangedUids(waiting, folder, status.UidValidity, serverUids);
+            window = new KnownWindow(state.MinUid, flags) { Pending = pending, Present = present };
+            newUids = [.. serverUids.Where(uid => uid > state.MaxUid && !pending.Contains(uid)).OrderDescending()];
+
+            // The flags read are those of the moment the folder was opened, or newer. A message left as changed locally
+            // was not read: the saved sequence stays where it was, so that the next pass reads it again.
+            if (status.HighestModSeq > 0 && pending.Count == 0)
+            {
+                flagsModSeq = status.HighestModSeq;
+            }
+        }
+        else
+        {
+            // First pass or UIDVALIDITY changed: the cache is rebuilt from the newest messages.
+            var all = status.Count == 0 ? [] : await session.SearchUidsAsync(1, uint.MaxValue, cancellationToken).ConfigureAwait(false);
+            newUids = [.. all.OrderDescending().Take(InitialWindowSize)];
+
+            // Saved page by page, newest first, a small page first so the list fills at once. The
+            // cache stays the newest messages without a gap: an interrupted pass continues next time.
+            var saved = 0;
+            var pages = ProgressivePages(newUids).ToList();
+            foreach (var page in pages.DefaultIfEmpty([]))
+            {
+                var fetched = page.Length == 0 ? [] : await session.FetchMessagesAsync(page, cancellationToken).ConfigureAwait(false);
+                await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, fetched, null), cancellationToken).ConfigureAwait(false);
+                saved += page.Length;
+                progress?.Report(new SyncProgress(SyncStep.MessagesSaved, folder.Id, saved, newUids.Count));
+            }
+
+            return 0;
+        }
+
+        var messages = await FetchInPagesAsync(session, newUids, cancellationToken).ConfigureAwait(false);
+        await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq }, cancellationToken).ConfigureAwait(false);
+        CountPass(folder.Id, incremental, flagsModSeq is not null);
+        return continuing ? messages.Count : 0;
+    }
+
+    /// <summary>Passes reading only the changed flags (CONDSTORE) between two passes reading the whole window.</summary>
+    public const int IncrementalPassesBetweenFullReads = 20;
+
+    /// <summary>
+    /// Per folder, how many passes read only the changed flags since the last one that read the whole window and saved
+    /// its modification sequence while this process runs. Absent: the whole window is read first, so a sequence
+    /// saved by an earlier version or an interrupted pass is never trusted without being checked once.
+    /// </summary>
+    private readonly ConcurrentDictionary<FolderId, int> _changesOnlyPasses = new();
+
+    /// <summary>
+    /// Whether this pass may read the flags changed since the saved modification sequence only: the server keeps
+    /// them, the sequence was saved in this process by a whole read, it did not go back, and a whole read is not due.
+    /// </summary>
+    private bool ReadsChangesOnly(FolderId folderId, FolderSyncState state, FolderStatus status) =>
+        status.HighestModSeq > 0
+        && state.FlagsModSeq > 0
+        && state.FlagsModSeq <= status.HighestModSeq
+        && _changesOnlyPasses.TryGetValue(folderId, out var passes)
+        && passes < IncrementalPassesBetweenFullReads;
+
+    private void CountPass(FolderId folderId, bool incremental, bool saved)
+    {
+        if (incremental)
+        {
+            _changesOnlyPasses.AddOrUpdate(folderId, 1, (_, passes) => passes + 1);
+        }
+        else if (saved)
+        {
+            _changesOnlyPasses[folderId] = 0;
+        }
+        else
+        {
+            _changesOnlyPasses.TryRemove(folderId, out _);
+        }
+    }
+
+    /// <summary>
+    /// Cached messages without threading headers (In-Reply-To, References) are read again, a bounded number
+    /// per pass, from the open folder.
+    /// </summary>
+    private async Task ThreadCachedMessagesAsync(IImapSession session, MailFolder folder, CancellationToken cancellationToken)
+    {
+        var uids = await _store.GetUnthreadedUidsAsync(folder.Id, InitialWindow, cancellationToken).ConfigureAwait(false);
+        if (uids.Count > 0)
+        {
+            await _store.ApplyThreadingAsync(folder.Id, await FetchInPagesAsync(session, uids, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Pages of 25, 50, 100, then <see cref="FetchPageSize"/>: the first screen comes back after one short request.</summary>
+    internal static IEnumerable<uint[]> ProgressivePages(IReadOnlyList<uint> uids)
+    {
+        var size = FirstPageSize;
+        for (var start = 0; start < uids.Count; start += size, size = Math.Min(size * 2, FetchPageSize))
+        {
+            yield return [.. uids.Skip(start).Take(size)];
+        }
+    }
+
+    internal static async Task<IReadOnlyList<RemoteMessage>> FetchInPagesAsync(IImapSession session, IReadOnlyList<uint> uids, CancellationToken cancellationToken)
+    {
+        var result = new List<RemoteMessage>(uids.Count);
+        foreach (var page in uids.Chunk(FetchPageSize))
+        {
+            result.AddRange(await session.FetchMessagesAsync(page, cancellationToken).ConfigureAwait(false));
+        }
+
+        return result;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {AccountId} synchronized: {FolderCount} folders, {NewMessages} new messages")]
+    private partial void LogSynced(AccountId accountId, int folderCount, int newMessages);
+}

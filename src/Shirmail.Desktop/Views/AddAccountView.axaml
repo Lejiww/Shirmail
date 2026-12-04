@@ -1,0 +1,314 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.AddAccountView"
+             x:DataType="vm:AddAccountViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Shirmail.Desktop/Themes/Forms.axaml" />
+
+    <!-- The green tick pops when the configuration is found -->
+    <Style Selector="Border.panel.success[IsVisible=True] ContentControl.pop">
+      <Style.Animations>
+        <Animation Duration="0:0:0.18" Easing="BackEaseOut" FillMode="Forward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="ScaleTransform.ScaleX" Value="0.4" />
+            <Setter Property="ScaleTransform.ScaleY" Value="0.4" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="ScaleTransform.ScaleX" Value="1" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <!-- The logo makes room when the technical settings open -->
+    <Style Selector="Image.logo">
+      <Setter Property="Width" Value="170" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Width" Duration="0:0:0.18" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Panel.compact Image.logo">
+      <Setter Property="Width" Value="96" />
+    </Style>
+
+  </UserControl.Styles>
+
+  <Border Name="DialogCard" Classes="card dialogCard" Width="540" BoxShadow="{DynamicResource Shadow.Dialog}"
+          AutomationProperties.Name="{l:Tr account.add.title}">
+    <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+    <Grid RowDefinitions="*,Auto,Auto">
+      <ScrollViewer Name="AccountPage" MaxHeight="660">
+        <StackPanel Margin="32,28,32,24" Spacing="16">
+          <Panel Name="LogoPanel" HorizontalAlignment="Center" Classes.compact="{Binding IsSettingsVisible}">
+            <Image Name="LogoLight" Classes="logo" Source="avares://Shirmail.Desktop/Assets/Brand/shirmail-logo-light.png"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{DynamicResource Theme.UsesLightLogo}"
+                   AutomationProperties.Name="{l:Tr app.name}" />
+            <Image Name="LogoDark" Classes="logo" Source="avares://Shirmail.Desktop/Assets/Brand/shirmail-logo-dark.png"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" IsVisible="{DynamicResource Theme.UsesDarkLogo}"
+                   AutomationProperties.Name="{l:Tr app.name}" />
+          </Panel>
+          <TextBlock Name="Intro" Classes="secondary" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="380" HorizontalAlignment="Center"
+                     Text="{l:Tr account.add.intro}" Margin="0,0,0,8" />
+
+          <!-- Address, password, name: locked while Shirmail searches or tests -->
+          <StackPanel Name="Fields" Spacing="16" IsEnabled="{Binding !IsBusy}">
+            <StackPanel>
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.email}" />
+              <TextBox Name="EmailBox" Classes="field" Text="{Binding EmailAddress}" AutomationProperties.Name="{l:Tr account.field.email}">
+                <TextBox.InnerLeftContent>
+                  <ContentControl Classes="fieldIcon" Content="{ui:Icon Account, SizeKey=Size.Icon.Small}" />
+                </TextBox.InnerLeftContent>
+              </TextBox>
+            </StackPanel>
+            <!-- Google: an app password instead of the browser sign-in -->
+            <StackPanel Name="AppPasswordOption" Classes="reveal" Spacing="8" IsVisible="{Binding OffersAppPassword}">
+              <CheckBox Name="AppPasswordBox" IsChecked="{Binding UsesAppPassword}" AutomationProperties.Name="{l:Tr account.appPassword.use}">
+                <TextBlock Text="{l:Tr account.appPassword.use}" TextWrapping="Wrap" />
+              </CheckBox>
+              <StackPanel Classes="reveal" Spacing="8" IsVisible="{Binding UsesAppPassword}">
+                <TextBlock Name="AppPasswordHelp" Classes="caption" TextWrapping="Wrap" Text="{l:Tr account.appPassword.help}" />
+                <Button Name="AppPasswordPageButton" Classes="outline" HorizontalAlignment="Left" Command="{Binding OpenAppPasswordPageCommand}"
+                        AutomationProperties.Name="{l:Tr account.appPassword.open}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Link, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr account.appPassword.open}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Classes="reveal" IsVisible="{Binding IsPasswordNeeded}">
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
+              <TextBox Name="PasswordBox" Classes="field" Classes.error="{Binding IsPasswordRejected}" Text="{Binding Password}" PasswordChar="•"
+                       RevealPassword="{Binding IsPasswordVisible}"
+                       AutomationProperties.Name="{l:Tr account.field.password}">
+                <TextBox.InnerLeftContent>
+                  <ContentControl Classes="fieldIcon" Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" />
+                </TextBox.InnerLeftContent>
+                <TextBox.InnerRightContent>
+                  <ToggleButton Name="RevealPasswordButton" Classes="icon" Width="{DynamicResource Size.IconButton.Small}" Height="{DynamicResource Size.IconButton.Small}" Margin="0,0,4,0" Padding="0"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Background="Transparent"
+                                IsChecked="{Binding IsPasswordVisible}"
+                                AutomationProperties.Name="{l:Tr account.field.password.show}"
+                                ToolTip.Tip="{l:Tr account.field.password.show}"
+                                Content="{ui:Icon Show, SizeKey=Size.Icon.Small}" />
+                </TextBox.InnerRightContent>
+              </TextBox>
+              <TextBlock Name="PasswordRejected" Classes="caption error reveal" TextWrapping="Wrap" Margin="2,6,0,0"
+                         IsVisible="{Binding IsPasswordRejected}" Text="{Binding PasswordRejectedText}" />
+            </StackPanel>
+            <StackPanel Classes="reveal" IsVisible="{Binding IsPasswordNeeded}">
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.displayName.optional}" />
+              <TextBox Name="DisplayNameBox" Classes="field" Text="{Binding DisplayName}" AutomationProperties.Name="{l:Tr account.field.displayName}">
+                <TextBox.InnerLeftContent>
+                  <ContentControl Classes="fieldIcon" Content="{ui:Icon User, SizeKey=Size.Icon.Small}" />
+                </TextBox.InnerLeftContent>
+              </TextBox>
+            </StackPanel>
+          </StackPanel>
+          <Grid Name="OAuthNotice" Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding IsOAuthAddress}">
+            <ContentControl Content="{ui:Icon Lock, SizeKey=Size.Icon.Inline}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="{l:Tr oauth.privacy}" />
+          </Grid>
+
+          <!-- Search in progress: each step glides in, a thin line runs underneath -->
+          <Border Name="DiscoveryPanel" Classes="panel"
+                  IsVisible="{Binding DiscoveryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsDiscovering}"
+                              Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="1" Name="DiscoveryStatus" Classes="live" Text="{Binding DiscoveryText}" TextWrapping="Wrap" VerticalAlignment="Center">
+                <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+              </TextBlock>
+              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Name="DiscoveryProgress" Classes="strip"
+                           IsIndeterminate="{Binding IsDiscovering}" IsVisible="{Binding IsDiscovering}" />
+            </Grid>
+          </Border>
+
+          <!-- Configuration found and verified -->
+          <Border Name="FoundPanel" Classes="panel success" IsVisible="{Binding IsVerified}">
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+              <ContentControl Name="FoundIcon" Classes="pop" Content="{ui:Icon Success, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Success}"
+                              VerticalAlignment="Center" Margin="0,0,10,0">
+                <ContentControl.RenderTransform><ScaleTransform /></ContentControl.RenderTransform>
+              </ContentControl>
+              <TextBlock Grid.Column="1" Name="FoundTitle" Classes="success" Text="{l:Tr account.discover.found}"
+                         FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Body}" VerticalAlignment="Center" />
+              <ToggleButton Grid.Column="2" Name="FoundSettingsButton" Classes="icon" Margin="0,-6,-8,-6"
+                            IsChecked="{Binding IsSettingsVisible}" Content="{ui:Icon Settings}"
+                            AutomationProperties.Name="{l:Tr account.settings.toggle}" ToolTip.Tip="{l:Tr account.settings.toggle}" />
+
+              <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
+                <TextBlock Classes="caption" Text="{l:Tr account.discover.incoming}" Margin="0,0,16,4" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Name="FoundIncoming" Text="{Binding FoundIncomingText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Grid.Row="1" Classes="caption" Text="{l:Tr account.discover.outgoing}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Name="FoundOutgoing" Text="{Binding FoundOutgoingText}" TextWrapping="Wrap" />
+              </Grid>
+              <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Name="FoundSource" Classes="caption"
+                         Text="{Binding FoundSourceText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </Grid>
+          </Border>
+
+          <!-- OAuth sign-in in the browser -->
+          <Border Name="SignInPanel" Classes="panel"
+                  IsVisible="{Binding SignInText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsSigningIn}"
+                              Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="1" Name="SignInStatus" Classes="live" Text="{Binding SignInText}" TextWrapping="Wrap" VerticalAlignment="Center">
+                <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+              </TextBlock>
+              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="strip"
+                           IsIndeterminate="{Binding IsSigningIn}" IsVisible="{Binding IsSigningIn}" />
+            </Grid>
+          </Border>
+
+          <!-- Test result, not found, errors -->
+          <Border Name="StatusPanel" Classes="panel" IsVisible="{Binding HasStatus}">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <Panel VerticalAlignment="Top" Margin="0,2,12,0">
+                <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding IsTesting}" />
+                <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsTesting}" />
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Name="StatusText" Classes="live" Text="{Binding StatusText}" TextWrapping="Wrap" FontWeight="Medium"
+                           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+                </TextBlock>
+                <ItemsControl Name="ValidationList" ItemsSource="{Binding ValidationMessages}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Classes="error" Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Name="IncomingResult" Classes="secondary" Text="{Binding IncomingResultText}" TextWrapping="Wrap"
+                           IsVisible="{Binding IncomingResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Name="OutgoingResult" Classes="secondary" Text="{Binding OutgoingResultText}" TextWrapping="Wrap"
+                           IsVisible="{Binding OutgoingResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="strip"
+                           IsIndeterminate="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
+            </Grid>
+          </Border>
+
+          <!-- Untrusted certificates: explicit, per-certificate decision -->
+          <ItemsControl Name="CertificatePrompts" ItemsSource="{Binding CertificatePrompts}" IsVisible="{Binding HasCertificatePrompts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CertificatePromptViewModel">
+                <Border BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
+                        Padding="16,12" Margin="0,0,0,12">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Warning}" />
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <SelectableTextBlock Classes="secondary" Text="{Binding Details}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{l:Tr account.cert.fingerprint}" />
+                    <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="{l:Tr account.cert.warning}" TextWrapping="Wrap" />
+                    <CheckBox IsChecked="{Binding IsTrusted}">
+                      <TextBlock Text="{l:Tr account.cert.trust}" TextWrapping="Wrap" />
+                    </CheckBox>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Technical settings, behind the gear -->
+          <StackPanel Name="SettingsSection" Classes="reveal" Spacing="16" IsVisible="{Binding IsSettingsVisible}">
+            <Border Classes="divider" Margin="0,4,0,4" />
+            <TextBlock Classes="subtitle" Text="{l:Tr account.settings.toggle}" />
+
+            <StackPanel>
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.userName}" />
+              <TextBox Name="UserNameBox" Classes="field" Text="{Binding UserName}" PlaceholderText="{Binding EmailAddress}" AutomationProperties.Name="{l:Tr account.field.userName}" />
+            </StackPanel>
+
+            <!-- Incoming server -->
+            <StackPanel>
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.incoming}" />
+              <Grid ColumnDefinitions="*,10,84,10,130">
+                <TextBox Name="IncomingHostBox" Classes="field" Text="{Binding IncomingHost}" PlaceholderText="{l:Tr account.field.host}"
+                         AutomationProperties.Name="{l:Tr account.section.incoming}" />
+                <NumericUpDown Grid.Column="2" Name="IncomingPortBox" Classes="field" Value="{Binding IncomingPort}" Minimum="1" Maximum="65535" Increment="1"
+                               FormatString="0" ShowButtonSpinner="False"
+                               AutomationProperties.Name="{l:Tr account.field.port}" ToolTip.Tip="{l:Tr account.field.port}" />
+                <ComboBox Grid.Column="4" Name="IncomingSecurityBox" Classes="field" ItemsSource="{Binding SecurityOptions}" SelectedItem="{Binding IncomingSecurity}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr account.field.security}" ToolTip.Tip="{l:Tr account.field.security}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalizedOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </StackPanel>
+
+            <!-- Outgoing server -->
+            <StackPanel>
+              <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.outgoing}" />
+              <Grid ColumnDefinitions="*,10,84,10,130">
+                <TextBox Name="OutgoingHostBox" Classes="field" Text="{Binding OutgoingHost}" PlaceholderText="{l:Tr account.field.host}"
+                         AutomationProperties.Name="{l:Tr account.section.outgoing}" />
+                <NumericUpDown Grid.Column="2" Name="OutgoingPortBox" Classes="field" Value="{Binding OutgoingPort}" Minimum="1" Maximum="65535" Increment="1"
+                               FormatString="0" ShowButtonSpinner="False"
+                               AutomationProperties.Name="{l:Tr account.field.port}" ToolTip.Tip="{l:Tr account.field.port}" />
+                <ComboBox Grid.Column="4" Name="OutgoingSecurityBox" Classes="field" ItemsSource="{Binding SecurityOptions}" SelectedItem="{Binding OutgoingSecurity}"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr account.field.security}" ToolTip.Tip="{l:Tr account.field.security}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalizedOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- No title: the logo heads the dialog, closing stays in its corner -->
+      <Button Name="CloseButton" Classes="icon close" Command="{Binding CloseCommand}"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0"
+              Content="{ui:Icon Close}"
+              AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
+
+      <!-- Footer, separated from the form -->
+      <Border Grid.Row="1" Classes="divider" />
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="26,14,32,20">
+        <ToggleButton Name="SettingsButton" Classes="icon" IsChecked="{Binding IsSettingsVisible}" IsVisible="{Binding ShowsSettingsButton}"
+                      Width="NaN" Padding="10,0" VerticalAlignment="Center"
+                      AutomationProperties.Name="{l:Tr account.settings.toggle}" ToolTip.Tip="{l:Tr account.settings.toggle}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Settings, SizeKey=Size.Icon.Body}" VerticalAlignment="Center" />
+            <TextBlock Classes="secondary" Text="{l:Tr account.settings.toggle}" VerticalAlignment="Center" />
+          </StackPanel>
+        </ToggleButton>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+          <Button Name="CancelTestButton" Classes="outline" Command="{Binding CancelRunningCommand}"
+                  IsVisible="{Binding IsBusy}" Content="{l:Tr account.test.cancel}" />
+          <Button Name="TestButton" Classes="outline" Command="{Binding TestConnectionCommand}" IsVisible="{Binding IsSettingsVisible}" IsEnabled="{Binding !IsBusy}"
+                  Content="{l:Tr account.test}" />
+          <Button Name="SaveButton" Classes="primary" Command="{Binding ContinueCommand}" IsDefault="True" IsEnabled="{Binding !IsBusy}" MinWidth="130" MinHeight="38">
+            <TextBlock Name="PrimaryLabel" Classes="live" Text="{Binding PrimaryText}" HorizontalAlignment="Center">
+              <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+            </TextBlock>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

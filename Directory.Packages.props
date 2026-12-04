@@ -1,0 +1,47 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <AvaloniaVersion>12.1.4</AvaloniaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- UI (MIT) -->
+    <PackageVersion Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Skia" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Headless.XUnit" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- Mail protocols (MIT) -->
+    <PackageVersion Include="MailKit" Version="4.18.2" />
+    <!-- Account discovery: DNS SRV and MX lookups (Apache-2.0, no dependency on .NET 8+) -->
+    <PackageVersion Include="DnsClient" Version="1.8.0" />
+    <!-- HTML mail: sanitizing (MIT; AngleSharp MIT) and rendering without scripts (MIT, AvaloniaUI) -->
+    <PackageVersion Include="HtmlSanitizer" Version="9.2.1039" />
+    <PackageVersion Include="Avalonia.HtmlRenderer" Version="12.0.0" />
+    <!-- HTML editor host: system web view (MIT; WebView2 SDK, Microsoft license) -->
+    <PackageVersion Include="NativeWebView" Version="12.0.4.9" />
+    <PackageVersion Include="NativeWebView.Platform.Windows" Version="12.0.4.9" />
+    <PackageVersion Include="NativeWebView.Platform.Linux" Version="12.0.4.9" />
+    <PackageVersion Include="NativeWebView.Platform.macOS" Version="12.0.4.9" />
+    <!-- Calendar: iCalendar (RFC 5545) and recurrence rules (MIT; NodaTime Apache-2.0), ADR 0031 -->
+    <PackageVersion Include="Ical.Net" Version="5.2.4" />
+    <!-- Rule scripts: JavaScript interpreter in a sandbox (BSD-2-Clause; Acornima BSD-3-Clause), ADR 0039.
+         4.18.2 or later: earlier versions let a script reach .NET types (GHSA-w2w8-h26g-7qx3, GHSA-7m9w-cr38-h9m8). -->
+    <PackageVersion Include="Jint" Version="4.18.2" />
+    <!-- Local cache (MIT), without its own SQLite build: the encrypted one below is used (ADR 0035) -->
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
+    <!-- SQLite3 Multiple Ciphers 2.7.1, SQLite 3.54.1 with encryption (MIT, Ulrich Telle; SQLitePCLRaw Apache-2.0), ADR 0035 -->
+    <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="2.7.1" />
+    <!-- Hosting primitives (MIT) -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.14" />
+    <!-- Tests (Apache-2.0 / MIT) -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="xunit.v3" Version="3.2.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>
