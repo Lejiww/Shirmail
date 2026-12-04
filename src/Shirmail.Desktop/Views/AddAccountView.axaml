@@ -163,7 +163,7 @@
           <!-- OAuth sign-in in the browser -->
           <Border Name="SignInPanel" Classes="panel"
                   IsVisible="{Binding SignInText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
               <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsSigningIn}"
                               Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,12,0" />
               <TextBlock Grid.Column="1" Name="SignInStatus" Classes="live" Text="{Binding SignInText}" TextWrapping="Wrap" VerticalAlignment="Center">
@@ -171,6 +171,16 @@
               </TextBlock>
               <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="strip"
                            IsIndeterminate="{Binding IsSigningIn}" IsVisible="{Binding IsSigningIn}" />
+              <!-- Microsoft: a work or school account may need its administrator's approval -->
+              <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Name="MicrosoftApprovalHint" Classes="caption" TextWrapping="Wrap" Margin="0,12,0,0"
+                         Text="{l:Tr oauth.microsoft.approvalHint}" IsVisible="{Binding ShowsMicrosoftApprovalHint}" />
+              <!-- Google refused or does not come back (user cap of an unverified app): an app password instead -->
+              <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Name="AppPasswordFallback" Classes="reveal" Spacing="8" Margin="0,12,0,0"
+                          IsVisible="{Binding ShowsAppPasswordFallback}">
+                <TextBlock Name="AppPasswordFallbackText" Classes="caption" TextWrapping="Wrap" Text="{Binding AppPasswordFallbackText}" />
+                <Button Name="AppPasswordFallbackButton" Classes="outline" HorizontalAlignment="Left" Command="{Binding UseAppPasswordInsteadCommand}"
+                        Content="{l:Tr account.appPassword.fallback.use}" />
+              </StackPanel>
             </Grid>
           </Border>
 

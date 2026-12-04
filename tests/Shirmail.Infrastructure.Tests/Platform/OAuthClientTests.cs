@@ -126,6 +126,16 @@ public sealed class OAuthClientTests
         Assert.Contains("Sign-in failed.", browser.FinalPage, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("consent_required", null, OAuthError.AdminApprovalRequired)]
+    [InlineData("access_denied", "AADSTS90094: The grant requires admin permission.", OAuthError.AdminApprovalRequired)]
+    [InlineData("invalid_client", "AADSTS65001: The user or administrator has not consented to use the application.", OAuthError.AdminApprovalRequired)]
+    [InlineData("access_denied", "AADSTS65004: User declined to consent to access the app.", OAuthError.Denied)]
+    [InlineData("access_denied", null, OAuthError.Denied)]
+    [InlineData("server_error", "AADSTS900941", OAuthError.ProtocolError)]
+    public void A_refusal_that_needs_the_organization_s_approval_is_told_apart(string error, string? description, OAuthError expected) =>
+        Assert.Equal(expected, OAuthHttpClient.Classify(error, description));
+
     [Fact]
     public async Task Missing_browser_unconfigured_provider_and_cancellation_are_reported()
     {

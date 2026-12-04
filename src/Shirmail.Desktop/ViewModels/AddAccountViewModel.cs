@@ -106,6 +106,9 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
     /// <summary>Google's app password page, to open in the browser.</summary>
     public event EventHandler<Uri>? OpenWebRequested;
 
+    /// <summary>The user chose an app password instead of the browser sign-in: the password field takes the focus.</summary>
+    public event EventHandler? AppPasswordRequested;
+
     /// <summary>Where a Google user creates an app password (2-Step Verification required).</summary>
     public static readonly Uri GoogleAppPasswordPage = new("https://myaccount.google.com/apppasswords");
 
@@ -494,11 +497,56 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
         RefreshTexts();
     }
 
-    private void RefreshSignInText() => SignInText =
-        IsSigningIn ? OAuthTexts.Waiting(_signInProvider, _localizer)
-        : _signInCancelled ? _localizer["oauth.cancelled"]
-        : _signInResult is { } result ? OAuthTexts.Describe(result, _signInProvider, _localizer)
-        : string.Empty;
+    private void RefreshSignInText()
+    {
+        SignInText =
+            IsSigningIn ? OAuthTexts.Waiting(_signInProvider, _localizer)
+            : _signInCancelled ? _localizer["oauth.cancelled"]
+            : _signInResult is { } result ? OAuthTexts.Describe(result, _signInProvider, _localizer)
+            : string.Empty;
+        OnPropertyChanged(nameof(ShowsAppPasswordFallback));
+        OnPropertyChanged(nameof(AppPasswordFallbackText));
+        OnPropertyChanged(nameof(ShowsMicrosoftApprovalHint));
+    }
+
+    /// <summary>
+    /// While the Microsoft sign-in waits: a work or school account may need its administrator's approval of the
+    /// application first (unverified publisher), which Microsoft asks for in the browser.
+    /// </summary>
+    public bool ShowsMicrosoftApprovalHint => _signInProvider == OAuthProvider.Microsoft && IsSigningIn;
+
+    /// <summary>
+    /// The Google sign-in is under way, was cancelled or was refused (Google caps the number of users of an
+    /// unverified app, and shows its refusal in the browser without coming back): an app password is offered.
+    /// </summary>
+    public bool ShowsAppPasswordFallback =>
+        _signInProvider == OAuthProvider.Google && !UsesAppPassword
+        && (IsSigningIn || _signInCancelled || _signInResult is { Status: OAuthSignInStatus.AuthorizationFailed });
+
+    public string AppPasswordFallbackText => _localizer[IsSigningIn ? "account.appPassword.fallback.waiting" : "account.appPassword.fallback.failed"];
+
+    /// <summary>Stops the Google sign-in in the browser and asks for an app password instead.</summary>
+    [RelayCommand]
+    private async Task UseAppPasswordInsteadAsync()
+    {
+        if (SignInWithProviderCommand.IsRunning)
+        {
+            SignInWithProviderCommand.Cancel();
+            if (SignInWithProviderCommand.ExecutionTask is { } running)
+            {
+                try
+                {
+                    await running.ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+        }
+
+        UsesAppPassword = true;
+        AppPasswordRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     private void RefreshDiscoveryText() => DiscoveryText =
         IsDiscovering ? _localizer[$"account.discover.{_step ?? DiscoveryStep.DomainSettings}"]
@@ -545,6 +593,7 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
         StopDiscovery();
         HasDiscovered = false;
         _signInResult = null;
+        _signInCancelled = false;
         RefreshSignInText();
         ClearResults();
     }

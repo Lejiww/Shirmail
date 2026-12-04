@@ -108,7 +108,7 @@ public sealed partial class OAuthHttpClient : IOAuthClient
 
         if (redirect.TryGetValue("error", out var error))
         {
-            throw new OAuthException(error == "access_denied" ? OAuthError.Denied : OAuthError.ProtocolError, $"The provider refused the authorization ({Sanitize(error)}).");
+            throw new OAuthException(Classify(error, redirect.GetValueOrDefault("error_description")), $"The provider refused the authorization ({Sanitize(error)}).");
         }
 
         if (!redirect.TryGetValue("code", out var code) || code.Length == 0)
@@ -422,6 +422,24 @@ public sealed partial class OAuthHttpClient : IOAuthClient
         "server_error", "temporarily_unavailable", "invalid_client", "invalid_grant", "unsupported_grant_type",
         "interaction_required", "login_required", "account_selection_required", "consent_required",
     };
+
+    /// <summary>
+    /// What a refusal means. Only error codes are read from the description (Microsoft's AADSTS numbers), never
+    /// its text: AADSTS90094 and AADSTS65001 say that an administrator of the organization must approve the
+    /// application, as does "consent_required".
+    /// </summary>
+    internal static OAuthError Classify(string error, string? description)
+    {
+        if (error == "consent_required" || (description is not null && AdminApprovalCodes().IsMatch(description)))
+        {
+            return OAuthError.AdminApprovalRequired;
+        }
+
+        return error == "access_denied" ? OAuthError.Denied : OAuthError.ProtocolError;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bAADSTS(90094|65001)\b")]
+    private static partial System.Text.RegularExpressions.Regex AdminApprovalCodes();
 
     private static string Sanitize(string? value) => value is not null && KnownErrors.Contains(value) ? value : "other";
 

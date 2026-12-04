@@ -45,6 +45,7 @@ public sealed partial class AddAccountView : UserControl
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.OpenWebRequested -= OnOpenWeb;
+            _viewModel.AppPasswordRequested -= OnAppPasswordRequested;
         }
 
         _viewModel = DataContext as AddAccountViewModel;
@@ -53,6 +54,7 @@ public sealed partial class AddAccountView : UserControl
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.OpenWebRequested += OnOpenWeb;
+            _viewModel.AppPasswordRequested += OnAppPasswordRequested;
         }
     }
 
@@ -77,6 +79,10 @@ public sealed partial class AddAccountView : UserControl
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
     }
+
+    /// <summary>An app password replaces the browser sign-in: the password field takes the focus once shown.</summary>
+    private void OnAppPasswordRequested(object? sender, EventArgs e) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => PasswordBox.Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
 
     /// <summary>A fixed provider page (Google's app passwords): opened in the browser.</summary>
     private void OnOpenWeb(object? sender, Uri page)

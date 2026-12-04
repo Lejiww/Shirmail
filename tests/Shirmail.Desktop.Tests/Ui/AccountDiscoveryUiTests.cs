@@ -278,4 +278,85 @@ public sealed class AccountDiscoveryUiTests
         dialog.CancelRunningCommand.Execute(null);
         UiHarness.WaitUntil(() => !dialog.IsSigningIn, "sign-in cancelled");
     }
+
+    [AvaloniaFact]
+    public void A_google_sign_in_that_does_not_come_back_offers_an_app_password()
+    {
+        using var harness = new UiHarness();
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        shell.OpenAddAccountCommand.Execute(null);
+        UiHarness.Pump();
+        var dialog = Assert.IsType<AddAccountViewModel>(shell.Overlay);
+
+        dialog.EmailAddress = "ada@gmail.com";
+        dialog.ContinueCommand.Execute(null);
+        UiHarness.WaitUntil(() => dialog.IsSigningIn, "Google sign-in started");
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<StackPanel>(window, "AppPasswordFallback").IsEffectivelyVisible);
+        Assert.Equal(harness.Localizer["account.appPassword.fallback.waiting"], UiHarness.Find<TextBlock>(window, "AppPasswordFallbackText").Text);
+        UiHarness.Capture(window, "add-account-google-fallback");
+
+        UiHarness.Find<Button>(window, "AppPasswordFallbackButton").Command!.Execute(null);
+        UiHarness.WaitUntil(() => !dialog.IsSigningIn && dialog.UsesAppPassword, "switched to an app password");
+        UiHarness.Pump();
+
+        Assert.True(UiHarness.Find<TextBox>(window, "PasswordBox").IsEffectivelyVisible);
+        Assert.Equal(string.Empty, dialog.SignInText);
+        Assert.False(dialog.ShowsAppPasswordFallback);
+        Assert.True(UiHarness.Find<TextBlock>(window, "AppPasswordHelp").IsEffectivelyVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_google_refusal_offers_an_app_password()
+    {
+        using var harness = new UiHarness();
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        shell.OpenAddAccountCommand.Execute(null);
+        UiHarness.Pump();
+        var dialog = Assert.IsType<AddAccountViewModel>(shell.Overlay);
+
+        dialog.EmailAddress = "ada@gmail.com";
+        dialog.ContinueCommand.Execute(null);
+        UiHarness.WaitUntil(() => dialog.IsSigningIn, "Google sign-in started");
+        harness.OAuth.Pending.SetException(new OAuthException(OAuthError.Denied, "The provider refused the authorization (access_denied)."));
+        UiHarness.WaitUntil(() => !dialog.IsSigningIn, "sign-in refused");
+        UiHarness.Pump();
+
+        Assert.True(dialog.ShowsAppPasswordFallback);
+        Assert.Equal(harness.Localizer["account.appPassword.fallback.failed"], UiHarness.Find<TextBlock>(window, "AppPasswordFallbackText").Text);
+        UiHarness.Find<Button>(window, "AppPasswordFallbackButton").Command!.Execute(null);
+        UiHarness.WaitUntil(() => dialog.UsesAppPassword, "switched to an app password");
+        Assert.False(dialog.ShowsAppPasswordFallback);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_microsoft_sign_in_explains_the_approval_of_an_organization()
+    {
+        using var harness = new UiHarness();
+        harness.OAuth.Configured.Add(Shirmail.Domain.Accounts.OAuthProvider.Microsoft);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        shell.OpenAddAccountCommand.Execute(null);
+        UiHarness.Pump();
+        var dialog = Assert.IsType<AddAccountViewModel>(shell.Overlay);
+
+        dialog.EmailAddress = "ada@outlook.com";
+        dialog.ContinueCommand.Execute(null);
+        UiHarness.WaitUntil(() => dialog.IsSigningIn, "Microsoft sign-in started");
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<TextBlock>(window, "MicrosoftApprovalHint").IsEffectivelyVisible);
+        Assert.False(dialog.ShowsAppPasswordFallback);
+        UiHarness.Capture(window, "add-account-microsoft-approval-hint");
+
+        harness.OAuth.Pending.SetException(new OAuthException(OAuthError.AdminApprovalRequired, "The provider refused the authorization (consent_required)."));
+        UiHarness.WaitUntil(() => !dialog.IsSigningIn, "sign-in refused");
+        UiHarness.Pump();
+        Assert.False(UiHarness.Find<TextBlock>(window, "MicrosoftApprovalHint").IsVisible);
+        Assert.Equal(harness.Localizer.Format("oauth.error.AdminApprovalRequired", ("provider", "Microsoft")), dialog.SignInText);
+        window.Close();
+    }
 }

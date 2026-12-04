@@ -15,6 +15,12 @@ public enum OAuthError
     /// <summary>The user refused access on the provider's page.</summary>
     Denied,
 
+    /// <summary>
+    /// The user's organization must approve the application first (a work or school account whose
+    /// administrator allows only approved or verified applications).
+    /// </summary>
+    AdminApprovalRequired,
+
     /// <summary>The refresh token was revoked or expired: the user must sign in again.</summary>
     InvalidGrant,
 
