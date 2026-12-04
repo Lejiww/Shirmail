@@ -269,13 +269,20 @@ public sealed partial class MessageContentView : UserControl
         if (e.PropertyName is nameof(ShellViewModel.HasOverlay) or nameof(ShellViewModel.IsStarting))
         {
             UpdateNativeVisibility();
+            StartWebIfNeeded();
         }
     }
+
+    /// <summary>
+    /// A WebView2 created hidden stays black for the whole session: the web view is created only once nothing
+    /// covers it (loading screen, dialog), and then created visible.
+    /// </summary>
+    internal static bool IsCovered(ShellViewModel? shell) => shell is { HasOverlay: true } or { IsStarting: true };
 
     /// <summary>Native views ignore what is drawn over them: only the one in use shows, and none under a dialog.</summary>
     private void UpdateNativeVisibility()
     {
-        var overlay = _shell is { HasOverlay: true } or { IsStarting: true };
+        var overlay = IsCovered(_shell);
         var previewing = _reading?.IsPreviewing == true;
         if (_web is not null)
         {
@@ -367,14 +374,14 @@ public sealed partial class MessageContentView : UserControl
 
     private async void StartWebIfNeeded()
     {
-        if (Part != MessagePart.Body || _web is not null || _webStarting || VisualRoot is null
+        if (Part != MessagePart.Body || _web is not null || _webStarting || VisualRoot is null || IsCovered(_shell)
             || _reading is not { UsesWebView: true, WebView: { ReaderPage: { } page, ProfileDirectory: { } profile } } reading)
         {
             return;
         }
 
         _webStarting = true;
-        var web = new NativeWebView.Controls.NativeWebView { IsVisible = _shell is not ({ HasOverlay: true } or { IsStarting: true }) };
+        var web = new NativeWebView.Controls.NativeWebView { IsVisible = true };
         try
         {
             // Embedded mode: composited modes of NativeWebView 12.0.4.9 render a test pattern on Windows.

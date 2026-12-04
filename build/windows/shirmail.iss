@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: AGPL-3.0-or-later
 ; Shirmail per-user installer (no administrator rights). Build with Inno Setup 6:
-;   iscc /DAppVersion=0.1.1 /DSourceDir=..\..\artifacts\publish\win-x64 build\windows\shirmail.iss
+;   iscc /DAppVersion=0.1.2 /DSourceDir=..\..\artifacts\publish\win-x64 build\windows\shirmail.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.1.2"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\artifacts\publish\win-x64"
