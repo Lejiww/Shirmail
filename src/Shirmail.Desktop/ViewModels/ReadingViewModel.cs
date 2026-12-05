@@ -555,9 +555,6 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     public string FailedImagesText => _localizer.Plural("reading.remoteImagesFailed", FailedImages);
 
-    /// <summary>A link the user agreed to open; the view hands it to the system browser or mail client.</summary>
-    public event EventHandler<Uri>? LinkApproved;
-
     [ObservableProperty]
     public partial MessageItemViewModel? Message { get; set; }
 
@@ -958,24 +955,24 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// <summary>
     /// A link clicked in an HTML message. Only web and mail links are accepted, and the real address
     /// is shown before anything opens: the text of a link can lie about where it goes.
+    /// Returns the address the user agreed to open, or null; the view that asked opens it, once
+    /// (the same message is shown by several views, which must not all open it).
     /// </summary>
-    [RelayCommand]
-    private async Task OpenLinkAsync(string? address)
+    public async Task<Uri?> ApproveLinkAsync(string? address)
     {
         if (!Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https" or "mailto"))
         {
             _feedback.Notify(_localizer["reading.link.unsupported"]);
-            return;
+            return null;
         }
 
-        if (await _feedback.ConfirmAsync(
+        return await _feedback.ConfirmAsync(
                 _localizer["reading.link.title"],
                 _localizer.Format("reading.link.message", ("address", uri.AbsoluteUri)),
                 _localizer["reading.link.open"],
-                destructive: false))
-        {
-            LinkApproved?.Invoke(this, uri);
-        }
+                destructive: false)
+            ? uri
+            : null;
     }
 }

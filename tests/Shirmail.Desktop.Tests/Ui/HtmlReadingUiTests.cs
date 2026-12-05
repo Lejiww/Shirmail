@@ -4,6 +4,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.ViewModels;
 using Shirmail.Desktop.Views;
@@ -96,21 +97,45 @@ public sealed class HtmlReadingUiTests
         var (harness, shell, window, mailbox) = OpenNewsletter();
         using var _ = harness;
         Uri? opened = null;
-        mailbox.Reading.LinkApproved += (_, uri) => opened = uri;
 
-        var pending = mailbox.Reading.OpenLinkCommand.ExecuteAsync("https://tech.example.org/semaine");
+        var pending = mailbox.Reading.ApproveLinkAsync("https://tech.example.org/semaine");
         UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "link confirmation");
         var confirm = (ConfirmViewModel)shell.Overlay!;
         Assert.Contains("https://tech.example.org/semaine", confirm.Message, StringComparison.Ordinal);
         confirm.ConfirmCommand.Execute(null);
-        UiHarness.Run(() => pending);
+        UiHarness.Run(async () => opened = await pending);
         Assert.Equal(new Uri("https://tech.example.org/semaine"), opened);
 
-        opened = null;
-        UiHarness.Run(() => mailbox.Reading.OpenLinkCommand.ExecuteAsync("javascript:alert(1)"));
-        UiHarness.Run(() => mailbox.Reading.OpenLinkCommand.ExecuteAsync("file:///C:/Windows/system32/calc.exe"));
+        UiHarness.Run(async () => opened = await mailbox.Reading.ApproveLinkAsync("javascript:alert(1)"));
+        Assert.Null(opened);
+        UiHarness.Run(async () => opened = await mailbox.Reading.ApproveLinkAsync("file:///C:/Windows/system32/calc.exe"));
         Assert.Null(opened);
         Assert.False(shell.Overlay is ConfirmViewModel);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_confirmed_link_opens_once_although_several_views_show_the_message()
+    {
+        var (harness, shell, window, _) = OpenNewsletter();
+        using var _ = harness;
+        var views = window.GetVisualDescendants().OfType<MessageContentView>().ToList();
+        Assert.True(views.Count > 1, "the message is shown by several views");
+        var launched = new List<Uri>();
+        foreach (var view in views)
+        {
+            view.LaunchOverride = uri =>
+            {
+                launched.Add(uri);
+                return Task.CompletedTask;
+            };
+        }
+
+        var pending = views[0].OpenLinkAsync("https://tech.example.org/semaine");
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "link confirmation");
+        ((ConfirmViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+        UiHarness.Run(() => pending);
+        Assert.Equal([new Uri("https://tech.example.org/semaine")], launched);
         window.Close();
     }
 

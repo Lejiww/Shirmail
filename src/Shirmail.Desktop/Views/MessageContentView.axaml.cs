@@ -94,7 +94,6 @@ public sealed partial class MessageContentView : UserControl
         base.OnDataContextChanged(e);
         if (_reading is not null)
         {
-            _reading.LinkApproved -= OnLinkApproved;
             _reading.PropertyChanged -= OnReadingChanged;
             _reading.ThreadChanged -= OnThreadChanged;
         }
@@ -102,7 +101,6 @@ public sealed partial class MessageContentView : UserControl
         _reading = DataContext as ReadingViewModel;
         if (_reading is not null)
         {
-            _reading.LinkApproved += OnLinkApproved;
             _reading.PropertyChanged += OnReadingChanged;
             _reading.ThreadChanged += OnThreadChanged;
         }
@@ -197,21 +195,28 @@ public sealed partial class MessageContentView : UserControl
         OpenLink(e.Event.Link);
     }
 
-    private void OpenLink(string? link)
+    /// <summary>Only the view where the link was clicked opens it: other views show the same message.</summary>
+    private void OpenLink(string? link) => UiTasks.Observe(OpenLinkAsync(link));
+
+    internal async Task OpenLinkAsync(string? link)
     {
-        if (_reading?.OpenLinkCommand is { } open && open.CanExecute(link))
+        if (_reading is not { } reading || await reading.ApproveLinkAsync(link) is not { } uri)
         {
-            open.Execute(link);
+            return;
+        }
+
+        if (LaunchOverride is { } launch)
+        {
+            await launch(uri);
+        }
+        else if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        {
+            await launcher.LaunchUriAsync(uri);
         }
     }
 
-    private void OnLinkApproved(object? sender, Uri uri)
-    {
-        if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
-        {
-            UiTasks.Observe(launcher.LaunchUriAsync(uri));
-        }
-    }
+    /// <summary>Replaces the system launcher in tests, which count what would open.</summary>
+    internal Func<Uri, Task>? LaunchOverride { get; set; }
 
     private void OnReadingChanged(object? sender, PropertyChangedEventArgs e)
     {
