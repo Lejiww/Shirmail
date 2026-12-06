@@ -40,6 +40,18 @@ public sealed partial class HtmlEditorView : UserControl
         InitializeComponent();
         BuildSwatches(ColorSwatches, "Editor.Color.", 8, "color");
         BuildSwatches(HighlightSwatches, "Editor.Highlight.", 4, "highlight");
+        if (DeviceTraits.IsPhone && Toolbar.Child is WrapPanel tools)
+        {
+            // One row that slides sideways under the finger, instead of three rows taking the screen.
+            Toolbar.Child = null;
+            Toolbar.Child = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = tools,
+            };
+            Toolbar.Padding = new Thickness(6, 2);
+        }
     }
 
     /// <summary>Hides the native web view while a dialog is shown over the editor (it would paint over it).</summary>

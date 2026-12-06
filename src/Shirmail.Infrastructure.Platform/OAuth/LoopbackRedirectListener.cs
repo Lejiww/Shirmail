@@ -55,8 +55,17 @@ internal sealed class LoopbackRedirectListener : IDisposable
     }
 
     /// <summary>Waits for the redirect and returns its query parameters.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> WaitForRedirectAsync(string expectedState, OAuthBrowserPage page, CancellationToken cancellationToken)
+    /// <param name="returnAddress">
+    /// Where the browser is sent after a valid redirect, instead of the closing page (an address that opens
+    /// the application on a phone). Given by the application, never taken from the request.
+    /// </param>
+    public async Task<IReadOnlyDictionary<string, string>> WaitForRedirectAsync(string expectedState, OAuthBrowserPage page, CancellationToken cancellationToken, string? returnAddress = null)
     {
+        if (returnAddress is not null && returnAddress.Any(char.IsControl))
+        {
+            throw new ArgumentException("The return address must be a single line.", nameof(returnAddress));
+        }
+
         var accepts = _listeners.Select(l => l.AcceptTcpClientAsync(cancellationToken).AsTask()).ToList();
         var handlers = new List<Task<IReadOnlyDictionary<string, string>?>>();
         try
@@ -83,7 +92,7 @@ internal sealed class LoopbackRedirectListener : IDisposable
                     continue;
                 }
 
-                handlers.Add(HandleOwnedAsync(client, expectedState, page, cancellationToken));
+                handlers.Add(HandleOwnedAsync(client, expectedState, page, returnAddress, cancellationToken));
             }
         }
         finally
@@ -97,13 +106,13 @@ internal sealed class LoopbackRedirectListener : IDisposable
     }
 
     /// <summary>Handles one connection and closes it; a broken connection is no redirect.</summary>
-    private static async Task<IReadOnlyDictionary<string, string>?> HandleOwnedAsync(TcpClient client, string expectedState, OAuthBrowserPage page, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyDictionary<string, string>?> HandleOwnedAsync(TcpClient client, string expectedState, OAuthBrowserPage page, string? returnAddress, CancellationToken cancellationToken)
     {
         using (client)
         {
             try
             {
-                return await HandleAsync(client, expectedState, page, cancellationToken).ConfigureAwait(false);
+                return await HandleAsync(client, expectedState, page, returnAddress, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException && !cancellationToken.IsCancellationRequested)
             {
@@ -121,7 +130,7 @@ internal sealed class LoopbackRedirectListener : IDisposable
         }
     }
 
-    private static async Task<IReadOnlyDictionary<string, string>?> HandleAsync(TcpClient client, string expectedState, OAuthBrowserPage page, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyDictionary<string, string>?> HandleAsync(TcpClient client, string expectedState, OAuthBrowserPage page, string? returnAddress, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RequestTimeout);
@@ -159,7 +168,7 @@ internal sealed class LoopbackRedirectListener : IDisposable
         }
 
         var success = parameters.ContainsKey("code") && !parameters.ContainsKey("error");
-        await RespondAsync(stream, 200, Html(page, success), cancellationToken).ConfigureAwait(false);
+        await RespondAsync(stream, returnAddress is null ? 200 : 303, Html(page, success), cancellationToken, returnAddress).ConfigureAwait(false);
         return parameters;
     }
 
@@ -220,12 +229,13 @@ internal sealed class LoopbackRedirectListener : IDisposable
             """;
     }
 
-    private static async Task RespondAsync(NetworkStream stream, int status, string? html, CancellationToken cancellationToken)
+    private static async Task RespondAsync(NetworkStream stream, int status, string? html, CancellationToken cancellationToken, string? location = null)
     {
         var body = Encoding.UTF8.GetBytes(html ?? string.Empty);
-        var reason = status switch { 200 => "OK", 404 => "Not Found", _ => "Bad Request" };
+        var reason = status switch { 200 => "OK", 303 => "See Other", 404 => "Not Found", _ => "Bad Request" };
         var headers =
             $"HTTP/1.1 {status} {reason}\r\n" +
+            (location is null ? string.Empty : $"Location: {location}\r\n") +
             "Content-Type: text/html; charset=utf-8\r\n" +
             $"Content-Length: {body.Length}\r\n" +
             "Cache-Control: no-store\r\n" +

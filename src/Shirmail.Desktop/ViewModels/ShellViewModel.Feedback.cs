@@ -302,20 +302,13 @@ public sealed partial class ShellViewModel
 
     internal async Task NotifyNewMessagesAsync(Account account, int count, CancellationToken cancellationToken)
     {
-        var preferences = _services.Preferences.Current;
-        if (count <= 0 || !preferences.NotificationsEnabled || !account.NotifyNewMail || IsWindowActive)
+        if (IsWindowActive
+            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, _services.Preferences.Current, _services.Localizer, cancellationToken) is not { } alert)
         {
             return;
         }
 
-        var inbox = (await _services.Mail.GetFoldersAsync(account.Id, cancellationToken)).FirstOrDefault(f => f.Role == Domain.Mail.SpecialFolder.Inbox);
-        IReadOnlyList<Domain.Mail.MessageSummary> newest = inbox is null ? []
-            : [.. (await _services.Mail.GetMessagesAsync(inbox.Id, 0, Math.Min(count, NewMailNotification.Named), cancellationToken)).Where(m => m.IsUnread)];
-        var detail = preferences.NewMailDetail;
-        var samples = detail == NotificationDetail.Account ? [] : newest.Select(m => new NewMailSample(m.From?.Label ?? string.Empty, m.Subject, m.Preview)).ToList();
-        var (title, body) = NewMailNotification.Compose(account.EmailAddress, count, samples, detail, _services.Localizer);
-        var opened = count == 1 && newest.Count == 1 ? newest[0].Key : (Domain.Mail.MessageKey?)null;
-        ShowNotification(NotificationKind.NewMail, title, body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, inbox?.Id, opened)));
+        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Inbox, alert.Opened)));
     }
 
     /// <summary>

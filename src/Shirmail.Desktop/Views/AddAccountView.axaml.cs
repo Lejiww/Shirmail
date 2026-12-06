@@ -10,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
 
@@ -101,8 +102,75 @@ public sealed partial class AddAccountView : UserControl
         }
     }
 
+    /// <summary>
+    /// Narrow (a phone) with the technical settings open, or a test running: the buttons no longer fit on one
+    /// line, so the main button takes a line of its own, full width, under the others.
+    /// </summary>
+    private void UpdateFooter()
+    {
+        var stacked = Bounds.Width > 0 && Bounds.Width < WelcomeView.PagedWidth
+            && _viewModel is { } model && (model.IsSettingsVisible || model.IsBusy);
+        // On its own line the main button leaves room for the label of the settings; otherwise its icon says it.
+        var iconOnly = stacked && (_viewModel?.IsSettingsVisible ?? false);
+        SettingsLabel.IsVisible = !iconOnly;
+        if (iconOnly)
+        {
+            // A square icon button, the size of a finger, like the other icon buttons of a phone.
+            SettingsButton.Width = 48;
+            SettingsButton.Height = 48;
+            SettingsButton.Padding = default;
+            SettingsButton.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            SettingsButton.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        }
+        else
+        {
+            SettingsButton.Width = double.NaN;
+            SettingsButton.ClearValue(HeightProperty);
+            SettingsButton.Padding = new Thickness(10, 0);
+            SettingsButton.ClearValue(HorizontalContentAlignmentProperty);
+            SettingsButton.ClearValue(VerticalContentAlignmentProperty);
+        }
+        if (Bounds.Width > 0 && Bounds.Width < WelcomeView.PagedWidth)
+        {
+            Footer.Margin = new Thickness(16, 12, 16, 16);
+        }
+        else
+        {
+            Footer.Margin = new Thickness(26, 14, 32, 20);
+        }
+
+        if (stacked == (SaveButton.Parent == Footer))
+        {
+            return;
+        }
+
+        if (stacked)
+        {
+            FooterActions.Children.Remove(SaveButton);
+            Grid.SetRow(SaveButton, 1);
+            Grid.SetColumnSpan(SaveButton, 3);
+            SaveButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            SaveButton.Margin = new Thickness(0, 12, 0, 0);
+            Footer.Children.Add(SaveButton);
+        }
+        else
+        {
+            Footer.Children.Remove(SaveButton);
+            SaveButton.ClearValue(HorizontalAlignmentProperty);
+            SaveButton.ClearValue(MarginProperty);
+            FooterActions.Children.Add(SaveButton);
+        }
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        UpdateFooter();
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        UpdateFooter();
         switch (e.PropertyName)
         {
             case nameof(AddAccountViewModel.DiscoveryText):
@@ -110,6 +178,16 @@ public sealed partial class AddAccountView : UserControl
                 break;
             case nameof(AddAccountViewModel.SignInText):
                 Glide(SignInStatus);
+                // Below the fields on a small screen (a phone): the sign-in's progress or outcome comes into view.
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (SignInPanel.IsEffectivelyVisible)
+                        {
+                            SignInPanel.BringIntoView();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
                 break;
             case nameof(AddAccountViewModel.StatusText):
                 Glide(StatusText);
@@ -150,6 +228,13 @@ public sealed partial class AddAccountView : UserControl
         {
             PasswordBox.Focus();
             PasswordBox.SelectAll();
+        }
+        else if (_viewModel.HasCertificatePrompts
+                 && CertificatePrompts.GetVisualDescendants().OfType<CheckBox>().FirstOrDefault() is { } trust)
+        {
+            // A certificate to check comes first: its box, not a field that would open a keyboard.
+            trust.Focus();
+            CertificatePrompts.BringIntoView();
         }
         else if (_viewModel.IsSettingsVisible)
         {

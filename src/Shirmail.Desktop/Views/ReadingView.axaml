@@ -13,6 +13,23 @@
              x:Class="Shirmail.Desktop.Views.ReadingView"
              x:DataType="vm:MailboxViewModel">
   <UserControl.Styles>
+    <!-- The bar of a computer: each icon named under it when the pane is wide enough, the icons alone otherwise -->
+    <Style Selector="StackPanel#ActionButtons TextBlock.barLabel">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border#ActionBar.labelled StackPanel#ActionButtons TextBlock.barLabel">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Border#ActionBar.labelled StackPanel#ActionButtons > Button.icon">
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinWidth" Value="54" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="6,4" />
+    </Style>
     <!-- Invitation card: a quiet panel, the answer chosen in turquoise -->
     <Style Selector="Border.invitation">
       <Setter Property="Padding" Value="16,14" />
@@ -66,14 +83,30 @@
       <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" IsVisible="{Binding Reading.HasMessage}">
         <!-- Action bar -->
         <Border Name="ActionBar" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Padding="14,8">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <Button Name="BackButton" Classes="icon" Command="{Binding CloseReadingCommand}" Content="{ui:Icon Back}"
-                    IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsNarrow, FallbackValue=False}"
-                    AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
-            <Button Name="ArchiveButton" Classes="icon" Command="{Binding ArchiveCommand}" Content="{ui:Icon Archive}"
-                    AutomationProperties.Name="{l:Tr action.archive}" ToolTip.Tip="{l:Tr action.archive}" />
-            <Button Name="SpamButton" Classes="icon" Command="{Binding SpamCommand}" Content="{ui:Icon Spam}" IsVisible="{Binding !IsJunkShown}"
-                    AutomationProperties.Name="{l:Tr action.spam}" ToolTip.Tip="{l:Tr action.spam}" />
+          <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Name="ActionButtons" Orientation="Horizontal" Spacing="6">
+            <Button Name="BackButton" Classes="icon" Command="{Binding CloseReadingCommand}"
+                    IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).IsNarrow, FallbackValue=False}"
+                    AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Back" HorizontalAlignment="Center" />
+                <TextBlock Name="BackLabel" Classes="barLabel" Text="{l:Tr reading.bar.back}" />
+              </StackPanel>
+            </Button>
+            <Button Name="ArchiveButton" Classes="icon" Command="{Binding ArchiveCommand}"
+                    AutomationProperties.Name="{l:Tr action.archive}" ToolTip.Tip="{l:Tr action.archive}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Archive" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.archive}" />
+              </StackPanel>
+            </Button>
+            <Button Name="SpamButton" Classes="icon" Command="{Binding SpamCommand}" IsVisible="{Binding !IsJunkShown}"
+                    AutomationProperties.Name="{l:Tr action.spam}" ToolTip.Tip="{l:Tr action.spam}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Spam" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.spam}" />
+              </StackPanel>
+            </Button>
             <Button Name="NotSpamButton" Classes="outline" Command="{Binding NotSpamCommand}" IsVisible="{Binding IsJunkShown}" Margin="4,0"
                     AutomationProperties.Name="{l:Tr action.notSpam}" ToolTip.Tip="{l:Tr action.notSpam.tip}">
               <StackPanel Orientation="Horizontal" Spacing="8">
@@ -81,15 +114,37 @@
                 <TextBlock Text="{l:Tr action.notSpam}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Name="SnoozeButton" Classes="icon" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}" Content="{ui:Icon Snoozed}"
-                    IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
-                    AutomationProperties.Name="{l:Tr snooze.action}" ToolTip.Tip="{l:Tr snooze.action}" />
-            <Button Name="DeleteButton" Classes="icon" Command="{Binding DeleteCommand}" Content="{ui:Icon Trash}"
-                    AutomationProperties.Name="{l:Tr action.delete}" ToolTip.Tip="{l:Tr action.delete}" />
-            <Button Name="ToggleReadButton" Classes="icon" Command="{Binding ToggleReadCommand}" Content="{ui:Icon MarkUnread}"
-                    AutomationProperties.Name="{l:Tr action.toggleRead}" ToolTip.Tip="{l:Tr action.toggleRead}" />
-            <Button Name="MoveButton" Classes="icon" Content="{ui:Icon Move}"
+            <Button Name="SnoozeButton" Classes="icon" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}"
+                    IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
+                    AutomationProperties.Name="{l:Tr snooze.action}" ToolTip.Tip="{l:Tr snooze.action}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Snoozed" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.snooze}" />
+              </StackPanel>
+            </Button>
+            <Button Name="DeleteButton" Classes="icon" Command="{Binding DeleteCommand}"
+                    AutomationProperties.Name="{l:Tr action.delete}" ToolTip.Tip="{l:Tr action.delete}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Trash" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.delete}" />
+              </StackPanel>
+            </Button>
+            <Button Name="ToggleReadButton" Classes="icon" Command="{Binding ToggleReadCommand}"
+                    AutomationProperties.Name="{l:Tr action.toggleRead}" ToolTip.Tip="{l:Tr action.toggleRead}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="MarkUnread" HorizontalAlignment="Center" />
+                <Panel HorizontalAlignment="Center">
+                  <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.markRead}" IsVisible="{Binding SelectedMessage.IsUnread, FallbackValue=False}" />
+                  <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.markUnread}" IsVisible="{Binding !SelectedMessage.IsUnread, FallbackValue=True}" />
+                </Panel>
+              </StackPanel>
+            </Button>
+            <Button Name="MoveButton" Classes="icon"
                     AutomationProperties.Name="{l:Tr action.move}" ToolTip.Tip="{l:Tr action.move}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="Move" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.move}" />
+              </StackPanel>
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedLeft">
                   <ListBox Name="MoveTargetList" ItemsSource="{Binding MoveTargets}" MaxHeight="420" MinWidth="240"
@@ -110,23 +165,75 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <Button Name="MoreButton" Classes="icon" Content="{ui:Icon More}"
+            <Button Name="MoreButton" Classes="icon"
                     AutomationProperties.Name="{l:Tr action.more}" ToolTip.Tip="{l:Tr action.more}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:IconView Kind="More" HorizontalAlignment="Center" />
+                <TextBlock Name="MoreLabel" Classes="barLabel" Text="{l:Tr reading.bar.more}" />
+              </StackPanel>
               <Button.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                  <!-- On a phone the actions of the bar are named here, not icons to guess (removed on a computer) -->
+                  <MenuItem Name="PhoneMoreArchive" Header="{l:Tr action.archive}" Command="{Binding ArchiveCommand}" Icon="{ui:Icon Archive, SizeKey=Size.Icon.Body}" />
+                  <MenuItem Name="PhoneMoreDelete" Header="{l:Tr action.delete}" Command="{Binding DeleteCommand}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
+                  <MenuItem Name="PhoneMoreMove" Header="{l:Tr action.move}" Icon="{ui:Icon Move, SizeKey=Size.Icon.Body}" ItemsSource="{Binding MoveTargets}">
+                    <MenuItem.Styles>
+                      <Style Selector="MenuItem MenuItem" x:DataType="vm:FolderItemViewModel">
+                        <Setter Property="Header" Value="{Binding FullName}" />
+                        <Setter Property="Command" Value="{Binding $parent[UserControl].((vm:MailboxViewModel)DataContext).MoveToCommand, FallbackValue={x:Null}}" />
+                        <Setter Property="CommandParameter" Value="{Binding}" />
+                      </Style>
+                    </MenuItem.Styles>
+                  </MenuItem>
+                  <MenuItem Name="PhoneMoreSnooze" Header="{l:Tr snooze.action}" Icon="{ui:Icon Snoozed, SizeKey=Size.Icon.Body}"
+                            Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}" />
+                  <MenuItem Name="PhoneMoreSpam" Header="{l:Tr action.spam}" Command="{Binding SpamCommand}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Body}" IsVisible="{Binding !IsJunkShown}" />
+                  <MenuItem Name="PhoneMoreNotSpam" Header="{l:Tr action.notSpam}" Command="{Binding NotSpamCommand}" Icon="{ui:Icon Inbox, SizeKey=Size.Icon.Body}" IsVisible="{Binding IsJunkShown}" />
+                  <MenuItem Name="PhoneMorePrevious" Header="{l:Tr reading.previous}" Command="{Binding SelectPreviousCommand}" Icon="{ui:Icon Previous, SizeKey=Size.Icon.Body}" />
+                  <MenuItem Name="PhoneMoreNext" Header="{l:Tr reading.next}" Command="{Binding SelectNextCommand}" Icon="{ui:Icon Next, SizeKey=Size.Icon.Body}" />
+                  <MenuItem Name="PhoneMoreFormat" Header="{Binding Reading.FormatToggleText}" Command="{Binding Reading.ToggleFormatCommand}"
+                            Icon="{ui:Icon File, SizeKey=Size.Icon.Body}" IsVisible="{Binding Reading.HasHtml}" />
+                  <Separator Name="PhoneMoreSeparator" />
                   <MenuItem Header="{l:Tr action.toggleRead}" Command="{Binding ToggleReadCommand}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Body}" />
                   <MenuItem Header="{l:Tr action.toggleStar}" Command="{Binding ToggleStarCommand}" Icon="{ui:Icon Star, SizeKey=Size.Icon.Body}" />
                   <MenuItem Name="MoreMessageDetails" Header="{l:Tr details.open}" Icon="{ui:Icon Shield, SizeKey=Size.Icon.Body}"
-                            Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowMessageDetailsCommand, FallbackValue={x:Null}}"
-                            IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}" />
+                            Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).ShowMessageDetailsCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}" />
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
           </StackPanel>
+          <!-- On a phone: answer, answer all and forward, then the menu of every other action -->
+          <!-- A phone: Back, the answers and More share the width in equal parts -->
+          <UniformGrid Grid.ColumnSpan="2" Name="PhoneActions" Rows="1" IsVisible="False">
+            <Button Name="PhoneReplyButton" Classes="icon barAction" Command="{Binding ReplyCommand}"
+                    AutomationProperties.Name="{l:Tr reading.reply}" ToolTip.Tip="{l:Tr reading.reply}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="Reply" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.reply}" />
+              </StackPanel>
+            </Button>
+            <Button Name="PhoneReplyAllButton" Classes="icon barAction" Command="{Binding ReplyAllCommand}"
+                    AutomationProperties.Name="{l:Tr reading.replyAll}" ToolTip.Tip="{l:Tr reading.replyAll}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="ReplyAll" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.replyAll}" />
+              </StackPanel>
+            </Button>
+            <Button Name="PhoneForwardButton" Classes="icon barAction" Command="{Binding ForwardCommand}"
+                    AutomationProperties.Name="{l:Tr reading.forward}" ToolTip.Tip="{l:Tr reading.forward}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="Forward" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.forward}" />
+              </StackPanel>
+            </Button>
+          </UniformGrid>
+          </Grid>
         </Border>
 
         <!-- Subject + position -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" Margin="24,18,16,0">
+        <Grid Grid.Row="1" Name="TitleRow" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="24,18,16,0">
           <TextBlock Name="ReadingSubject" Classes="readingTitle" Text="{Binding Reading.Message.Subject, FallbackValue=''}" VerticalAlignment="Center" MaxLines="3" />
           <TextBlock Grid.Column="1" Name="PositionText" Classes="secondary" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="16,0,6,0" />
           <Button Grid.Column="2" Name="PreviousButton" Classes="icon" Command="{Binding SelectPreviousCommand}" Content="{ui:Icon Previous}"
@@ -157,14 +264,27 @@
             </Button>
             <SelectableTextBlock Classes="caption" Text="{Binding Reading.DetailsText}" IsVisible="{Binding Reading.ShowDetails}" TextWrapping="Wrap" />
           </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+          <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Top">
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
             <TextBlock Name="ReadingDate" Classes="caption" Text="{Binding Reading.DateText}" ToolTip.Tip="{Binding Reading.FullDateText}" VerticalAlignment="Center" Margin="12,0,4,0" />
             <Button Name="MessageDetailsButton" Classes="icon" Content="{ui:Icon Shield}"
-                    Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).ShowMessageDetailsCommand, FallbackValue={x:Null}}"
-                    IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}"
+                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).ShowMessageDetailsCommand, FallbackValue={x:Null}}"
+                    IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}"
                     AutomationProperties.Name="{l:Tr details.open}" ToolTip.Tip="{l:Tr details.open.tip}" />
             <Button Name="HeaderReplyButton" Classes="icon" Command="{Binding ReplyCommand}" Content="{ui:Icon Reply}"
                     AutomationProperties.Name="{l:Tr reading.reply}" ToolTip.Tip="{l:Tr reading.reply.tip}" />
+          </StackPanel>
+          <!-- The folder the message is in: useful when it was found by a search or in every inbox -->
+          <Border Name="ReadingFolderChip" HorizontalAlignment="Right" Margin="0,0,4,0" Padding="7,2" CornerRadius="{DynamicResource Radius.Pill}"
+                  Background="{DynamicResource Brush.Surface.App}" IsVisible="{Binding ShownFolder, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  AutomationProperties.Name="{Binding ShownFolderText}" ToolTip.Tip="{Binding ShownFolderText}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <ui:IconView Kind="{Binding ShownFolder.Icon, FallbackValue=Folder}" FontSize="{DynamicResource Size.Icon.Caption}" VerticalAlignment="Center"
+                           c:ThemeBrush.Foreground="{Binding ShownFolder.IconBrushKey, FallbackValue='Brush.Text.Secondary'}" />
+              <TextBlock Name="ReadingFolderName" Classes="caption" Text="{Binding ShownFolder.FullName, FallbackValue=''}" VerticalAlignment="Center"
+                         MaxWidth="180" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
           </StackPanel>
         </Grid>
 
@@ -199,7 +319,7 @@
         <Panel Grid.Row="4">
         <!-- Built-in renderer: the whole message scrolls -->
         <ScrollViewer Name="BodyScroll" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Reading.UsesWebView, FallbackValue=True}">
-          <StackPanel Margin="76,10,32,24" Spacing="16" MaxWidth="820" HorizontalAlignment="Left">
+          <StackPanel Name="BodyColumn" Margin="76,10,32,24" Spacing="16" MaxWidth="820" HorizontalAlignment="Left">
             <!-- Conversation: earlier messages collapsed above the one shown -->
             <ItemsControl Name="EarlierMessages" ItemsSource="{Binding Reading.Earlier}" IsVisible="{Binding Reading.HasEarlier}">
                 <ItemsControl.ItemsPanel>
@@ -300,7 +420,7 @@
              at the bottom. A conversation shows in the body as one card per message, oldest first. -->
         <Grid Name="WebLayout" RowDefinitions="Auto,*,Auto" IsVisible="{Binding Reading.UsesWebView, FallbackValue=False}">
           <ScrollViewer Name="WebTopScroll" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="76,6,32,10" Spacing="10" MaxWidth="820" HorizontalAlignment="Left">
+            <StackPanel Name="WebTopColumn" Margin="76,6,32,10" Spacing="10" MaxWidth="820" HorizontalAlignment="Left">
               <v:MessageContentView Name="WebNotices" Part="Notices" DataContext="{Binding Reading}" />
             </StackPanel>
           </ScrollViewer>

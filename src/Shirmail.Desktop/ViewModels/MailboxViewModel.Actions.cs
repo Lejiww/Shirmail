@@ -48,11 +48,83 @@ public sealed partial class MailboxViewModel
         OnPropertyChanged(nameof(SelectedMessages));
         OnPropertyChanged(nameof(HasMultipleSelection));
         OnPropertyChanged(nameof(SelectionText));
+        OnPropertyChanged(nameof(IsPicking));
     }
 
-    /// <summary>What the list actions apply to: the selected rows, or the message shown.</summary>
-    private IReadOnlyList<MessageItemViewModel> Targets =>
-        _selection.Count > 1 ? _selection : SelectedMessage is { } item ? [item] : [];
+    private bool _picking;
+
+    /// <summary>
+    /// Rows ticked one by one with a finger (a phone), none of them opened: the list actions apply to them, even
+    /// to a single one, until the ticks are cleared.
+    /// </summary>
+    public bool IsPicking => _picking && _selection.Count > 0;
+
+    /// <summary>Ticks or unticks a row, keeping the others ticked.</summary>
+    [RelayCommand]
+    private void TogglePick(MessageItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        _menuTarget = null;
+        item.IsPicked = !item.IsPicked;
+        _picking = true;
+        SetSelection([.. Messages.Where(m => m.IsPicked)]);
+        if (_selection.Count == 0)
+        {
+            _picking = false;
+            OnPropertyChanged(nameof(IsPicking));
+        }
+    }
+
+    /// <summary>Ticks every row of the list.</summary>
+    [RelayCommand]
+    private void PickAll()
+    {
+        foreach (var item in Messages)
+        {
+            item.IsPicked = true;
+        }
+
+        _picking = true;
+        SetSelection([.. Messages]);
+    }
+
+    /// <summary>Clears every tick: the list goes back to opening the row touched.</summary>
+    [RelayCommand]
+    private void StopPicking()
+    {
+        foreach (var item in Messages)
+        {
+            item.IsPicked = false;
+        }
+
+        _picking = false;
+        SetSelection([]);
+    }
+
+    private MessageItemViewModel? _menuTarget;
+
+    /// <summary>
+    /// The row whose own menu was opened by a long press (a phone): the menu's actions apply to that row, which is
+    /// not opened. Forgotten when another row is touched, ticked or opened.
+    /// </summary>
+    public MessageItemViewModel? MenuTarget
+    {
+        get => _menuTarget;
+        set => _menuTarget = value;
+    }
+
+    /// <summary>What the list actions apply to: the row of a long press, the ticked or selected rows, or the message shown.</summary>
+    private IReadOnlyList<MessageItemViewModel> Targets => ActionTargets;
+
+    /// <summary>The messages an action chosen now would apply to (a menu says which).</summary>
+    public IReadOnlyList<MessageItemViewModel> ActionTargets =>
+        _menuTarget is { } row ? [row]
+        : IsPicking || _selection.Count > 1 ? _selection
+        : SelectedMessage is { } item ? [item] : [];
 
     [RelayCommand]
     private async Task ToggleStarAsync(MessageItemViewModel? item)
@@ -177,6 +249,41 @@ public sealed partial class MailboxViewModel
 
                 return applied;
             });
+
+        await RefreshFolderCountersAsync();
+    }
+
+    /// <summary>
+    /// "Mark all as read" from the menu of a folder, open or not, of this account or another: the folder is marked
+    /// read up to its newest message (on the server too), and its rows shown here follow at once.
+    /// </summary>
+    internal async Task MarkFolderReadAsync(FolderItemViewModel folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        var (account, id) = (folder.Folder.AccountId, folder.Folder.Id);
+        if (!IsUnified && account == Account.Id && SelectedFolder?.Folder.Id == id)
+        {
+            await MarkAllReadAsync();
+            return;
+        }
+
+        async Task<bool> Apply() => (await _actions.MarkFolderReadAsync(account, id, CancellationToken.None)).Reached;
+        var rows = Messages.Where(m => m.IsUnread && m.Owner?.Id is { } owner ? owner == account && m.Summary.FolderId == id : m.Summary.FolderId == id).ToList();
+        if (rows.Count == 0)
+        {
+            await Apply();
+        }
+        else
+        {
+            await ApplyOptimisticAsync(
+                rows,
+                item => item.Summary with
+                {
+                    Flags = item.Summary.Flags | MessageMarks.Seen,
+                    Conversation = item.Summary.Conversation is { } conversation ? conversation with { UnreadCount = 0 } : null,
+                },
+                Apply);
+        }
 
         await RefreshFolderCountersAsync();
     }

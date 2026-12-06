@@ -65,12 +65,61 @@ public sealed partial class MessageContentView : UserControl
     private Task? _previewStarting;
     private Uri? _previewAddress;
 
+    /// <summary>A finger swept the message sideways (a phone): the page around it shows the next or previous message.</summary>
+    public static readonly Avalonia.Interactivity.RoutedEvent<SweptEventArgs> SweptEvent =
+        Avalonia.Interactivity.RoutedEvent.Register<MessageContentView, SweptEventArgs>("Swept", Avalonia.Interactivity.RoutingStrategies.Bubble);
+
     public MessageContentView()
     {
         InitializeComponent();
         HtmlBody.LinkClicked += OnLinkClicked;
         HtmlBody.ImageLoad += OnImageLoad;
+        if (DeviceTraits.IsPhone)
+        {
+            ArrangeForPhone();
+        }
+
         ApplyPart();
+    }
+
+    /// <summary>
+    /// A phone: one line says what privacy kept out of the message, and opens a page with the notices and their
+    /// choices. The switch to plain text is in the menu of the reading page.
+    /// </summary>
+    private void ArrangeForPhone()
+    {
+        FormatToggle.IsVisible = false;
+        MoveActionsUnder(ImagesNoticeRow, LoadImagesButton);
+        MoveActionsUnder(TrackerNoticeRow, LoadTrackersButton, KeepTrackersBlockedButton);
+        PrivacyRow.Bind(IsVisibleProperty, new Binding(nameof(ReadingViewModel.HasPrivacyNotice)));
+        foreach (var notice in new Control[] { ImagesNoticeRow, TrackerNotice })
+        {
+            ((Panel)notice.Parent!).Children.Remove(notice);
+            PrivacyPage.Children.Add(notice);
+        }
+
+        // A choice made, the page closes on the message, which shows the result.
+        foreach (var choice in new[] { LoadImagesButton, LoadTrackersButton, KeepTrackersBlockedButton })
+        {
+            choice.Click += (_, _) => PrivacyRow.Flyout?.Hide();
+        }
+    }
+
+    /// <summary>On a narrow screen the text of a notice keeps the whole width; its actions go on a line below.</summary>
+    private static void MoveActionsUnder(Grid row, params Button[] actions)
+    {
+        var line = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Thickness(-6, 2, 0, 0) };
+        Grid.SetRow(line, 1);
+        Grid.SetColumn(line, 1);
+        Grid.SetColumnSpan(line, 3);
+        foreach (var action in actions)
+        {
+            row.Children.Remove(action);
+            Grid.SetColumn(action, 0);
+            line.Children.Add(action);
+        }
+
+        row.Children.Add(line);
     }
 
     public MessagePart Part
@@ -556,6 +605,32 @@ public sealed partial class MessageContentView : UserControl
         }
     }
 
+    /// <summary>
+    /// The message shown in the web view slides away towards the next (or previous) one; the next message shown
+    /// slides in from the other side. Nothing happens when the web view is not ready.
+    /// </summary>
+    public void SlideAway(bool next)
+    {
+        if (_web is null || !_webReady)
+        {
+            return;
+        }
+
+        UiTasks.Observe(PostSlideAsync(_web, next));
+    }
+
+    private static async Task PostSlideAsync(NativeWebView.Controls.NativeWebView web, bool next)
+    {
+        try
+        {
+            await web.PostWebMessageAsStringAsync(JsonSerializer.Serialize(new { type = "slide", next }));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or System.Runtime.InteropServices.COMException)
+        {
+            // The page is being reloaded: the next message shows without the slide.
+        }
+    }
+
     private void OnWebMessage(object? sender, NativeWebViewMessageReceivedEventArgs e)
     {
         ReaderMessage message;
@@ -579,6 +654,9 @@ public sealed partial class MessageContentView : UserControl
                 break;
             case "key":
                 RunShortcut(message);
+                break;
+            case "swipe" when DeviceTraits.IsPhone && message.Action is "next" or "previous":
+                RaiseEvent(new SweptEventArgs(message.Action == "next"));
                 break;
             default:
                 RunThreadRequest(message);
@@ -669,4 +747,10 @@ internal sealed record ReaderMessage(string Type, string? Text, bool Ctrl, bool 
 
     private static bool ReadBool(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+}
+
+/// <summary>A sideways sweep over a message: towards the next message, or the previous one.</summary>
+public sealed class SweptEventArgs(bool next) : Avalonia.Interactivity.RoutedEventArgs(MessageContentView.SweptEvent)
+{
+    public bool Next { get; } = next;
 }

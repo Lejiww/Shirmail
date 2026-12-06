@@ -10,7 +10,7 @@
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
              x:Class="Shirmail.Desktop.Views.SnoozedView"
              x:DataType="vm:SnoozedViewModel">
-  <Border Name="SnoozedCard" Classes="card" Width="600" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr snooze.list.title}">
+  <Border Name="SnoozedCard" Classes="card dialogCard" Width="600" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr snooze.list.title}">
     <Grid RowDefinitions="Auto,*" Margin="0,0,0,22">
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="28,22,18,12">
         <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top" Margin="0,0,12,0">

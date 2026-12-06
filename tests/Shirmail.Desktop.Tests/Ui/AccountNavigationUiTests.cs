@@ -176,6 +176,12 @@ public sealed class AccountNavigationUiTests
         Assert.Contains(mailbox.Messages, m => m.Owner?.Id != work.Id);
         UiHarness.Pump();
         Assert.Contains("selected", UiHarness.Find<Button>(window, "FlaggedEverywhereNavButton").Classes);
+        Assert.Equal(harness.Localizer["nav.flaggedEverywhere"], mailbox.Title);
+        Assert.Equal(Shirmail.Desktop.Icons.IconKind.Star, mailbox.TitleIcon);
+
+        // Something typed: a search again, named so.
+        mailbox.SearchText = "report";
+        Assert.Equal(harness.Localizer["search.title"], mailbox.Title);
         window.Close();
     }
 }

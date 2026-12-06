@@ -148,6 +148,80 @@ public sealed class MultiSelectionUiTests
     }
 
     [AvaloniaFact]
+    public void Rows_ticked_with_a_finger_take_the_actions_and_no_message_opens_in_their_place()
+    {
+        var (harness, shell, window, _) = Open();
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = null;
+        UiHarness.Pump();
+
+        // One row ticked is already a selection: the actions apply to it alone, nothing is opened.
+        var first = mailbox.Messages[0];
+        mailbox.TogglePickCommand.Execute(first);
+        Assert.True(mailbox.IsPicking);
+        Assert.True(first.IsPicked);
+        Assert.Null(mailbox.SelectedMessage);
+        Assert.Equal("1 message selected", mailbox.SelectionText);
+
+        // Two more, then one unticked again.
+        var second = mailbox.Messages[1];
+        mailbox.TogglePickCommand.Execute(second);
+        mailbox.TogglePickCommand.Execute(mailbox.Messages[2]);
+        mailbox.TogglePickCommand.Execute(mailbox.Messages[2]);
+        Assert.Equal([first, second], mailbox.SelectedMessages);
+
+        var third = mailbox.Messages[2];
+        var thirdStarred = third.IsFlagged;
+        UiHarness.Run(() => mailbox.ToggleStarCommand.ExecuteAsync(null));
+        Assert.True(first.IsFlagged);
+        Assert.True(second.IsFlagged);
+        Assert.Equal(thirdStarred, third.IsFlagged);
+        Assert.True(mailbox.IsPicking);
+
+        // Taken off the list: the ticks are cleared and the list stays shown.
+        UiHarness.Run(() => mailbox.DeleteCommand.ExecuteAsync(null));
+        harness.WaitForServer();
+        Assert.Equal(2, harness.Server["Trash"].Messages.Count);
+        Assert.False(mailbox.IsPicking);
+        Assert.Null(mailbox.SelectedMessage);
+        Assert.DoesNotContain(mailbox.Messages, m => m.IsPicked);
+
+        // Everything ticked, then nothing.
+        mailbox.PickAllCommand.Execute(null);
+        Assert.Equal(mailbox.Messages.Count, mailbox.SelectedMessages.Count);
+        mailbox.StopPickingCommand.Execute(null);
+        Assert.False(mailbox.IsPicking);
+        Assert.Empty(mailbox.SelectedMessages);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_menu_of_a_row_acts_on_that_row_without_opening_it_or_another()
+    {
+        var (harness, shell, window, _) = Open();
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = null;
+        UiHarness.Pump();
+
+        var row = mailbox.Messages[1];
+        mailbox.MenuTarget = row;
+        UiHarness.Run(() => mailbox.MoveToCommand.ExecuteAsync(mailbox.UserFolders.First(f => f.Folder.Path == "Clients")));
+        harness.WaitForServer();
+        Assert.Single(harness.Server["Clients"].Messages);
+        Assert.DoesNotContain(row, mailbox.Messages);
+        Assert.Null(mailbox.SelectedMessage);
+
+        // Another row touched: the menu's row is forgotten, the actions go back to the message shown.
+        var shown = mailbox.Messages[0];
+        mailbox.MenuTarget = mailbox.Messages[2];
+        mailbox.SelectedMessage = shown;
+        Assert.Null(mailbox.MenuTarget);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Moving_several_messages_and_confirming_a_permanent_delete_of_all_of_them()
     {
         var (harness, shell, window, list) = Open();

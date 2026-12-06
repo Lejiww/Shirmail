@@ -18,8 +18,14 @@
       <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
       <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
+    <!-- The row being dragged rises above the others -->
+    <Style Selector="ListBox#AccountsPageList ListBoxItem.dragged">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="ZIndex" Value="10" />
+      <Setter Property="Opacity" Value="0.92" />
+    </Style>
   </UserControl.Styles>
-  <Border Classes="card" Width="560" BoxShadow="{DynamicResource Shadow.Dialog}">
+  <Border Classes="card dialogCard" Width="560" BoxShadow="{DynamicResource Shadow.Dialog}">
     <Grid RowDefinitions="Auto,*,Auto">
       <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,8">
         <TextBlock Name="AccountsPageTitle" Classes="readingTitle" Text="{l:Tr accounts.title}" VerticalAlignment="Center" />
@@ -32,13 +38,18 @@
                Margin="18,4,18,0" MaxHeight="520" AutomationProperties.Name="{l:Tr accounts.title}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <c:AccountAvatar Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+              <!-- Held and dragged, the row goes to another place of the order -->
+              <Border Name="DragHandle" Classes="dragHandle" Width="32" Margin="-6,0,6,0" Background="Transparent" VerticalAlignment="Stretch"
+                      Cursor="SizeNorthSouth" ToolTip.Tip="{l:Tr accounts.drag}">
+                <ui:IconView Kind="Menu" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <c:AccountAvatar Grid.Column="1" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+              <StackPanel Grid.Column="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Label}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="caption" Text="{Binding Address}" TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowsAddress}" />
               </StackPanel>
-              <Button Grid.Column="2" Classes="outline" VerticalAlignment="Center" Margin="12,0,0,0"
+              <Button Grid.Column="3" Classes="outline" VerticalAlignment="Center" Margin="12,0,0,0"
                       Command="{Binding $parent[ListBox].((vm:AccountsSettingsViewModel)DataContext).ManageCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
                       AutomationProperties.Name="{l:Tr accountSettings.menu}" ToolTip.Tip="{l:Tr accountSettings.menu}">
                 <StackPanel Orientation="Horizontal" Spacing="8">

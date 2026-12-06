@@ -38,6 +38,17 @@ public sealed partial class OAuthHttpClient : IOAuthClient
     {
     }
 
+    /// <summary>Sign-in in the browser given by the platform (a browser tab over the application on a phone).</summary>
+    public OAuthHttpClient(
+        IReadOnlyDictionary<OAuthProvider, OAuthClientRegistration> registrations,
+        HttpClient http,
+        IBrowserLauncher? browser,
+        TimeProvider time,
+        ILogger<OAuthHttpClient> logger)
+        : this(registrations, OAuthProviderDefinition.For, http, browser ?? new SystemBrowser(), time, logger)
+    {
+    }
+
     internal OAuthHttpClient(
         IReadOnlyDictionary<OAuthProvider, OAuthClientRegistration> registrations,
         Func<OAuthProvider, OAuthProviderDefinition> definitions,
@@ -98,13 +109,15 @@ public sealed partial class OAuthHttpClient : IOAuthClient
             timeout.CancelAfter(SignInTimeout);
             try
             {
-                redirect = await listener.WaitForRedirectAsync(state, page, timeout.Token).ConfigureAwait(false);
+                redirect = await listener.WaitForRedirectAsync(state, page, timeout.Token, _browser.ReturnAddress).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 throw new OAuthException(OAuthError.TimedOut, "The sign-in was not completed in time.");
             }
         }
+
+        _browser.SignInEnded();
 
         if (redirect.TryGetValue("error", out var error))
         {

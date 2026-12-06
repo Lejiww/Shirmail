@@ -42,9 +42,65 @@ public sealed partial class CalendarView : UserControl
 
     private CalendarViewModel? Calendar => DataContext as CalendarViewModel;
 
+    private bool _narrow;
+
+    /// <summary>
+    /// Narrow (a phone): the title has a line of its own above the buttons, and the calendar shows a day or a
+    /// month; a week of seven columns is unreadable at that width.
+    /// </summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var narrow = e.NewSize.Width < WelcomeView.PagedWidth;
+        if (narrow == _narrow)
+        {
+            return;
+        }
+
+        _narrow = narrow;
+        CalendarToolbar.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions();
+        Grid.SetColumn(CalendarTitle, narrow ? 0 : 2);
+        Grid.SetColumnSpan(CalendarTitle, narrow ? 5 : 1);
+        CalendarTitle.Margin = narrow ? new Thickness(0, 0, 0, 10) : default;
+        foreach (var control in new Control[] { CalendarTodayButton, CalendarNavigation, CalendarModes })
+        {
+            Grid.SetRow(control, narrow ? 1 : 0);
+        }
+
+        if (narrow)
+        {
+            CalendarToolbar.Margin = new Thickness(12, 10, 12, 8);
+        }
+        else
+        {
+            CalendarToolbar.Margin = new Thickness(20, 14, 16, 12);
+        }
+
+        CalendarWorkWeekButton.IsVisible = !narrow;
+        CalendarWeekButton.IsVisible = !narrow;
+        ShowNarrowMode();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ShowNarrowMode();
+    }
+
+    private void ShowNarrowMode()
+    {
+        if (_narrow && Calendar is { IsWorkWeek: true } or { IsWeek: true })
+        {
+            UiTasks.Observe(Calendar!.ShowModeCommand.ExecuteAsync(CalendarPeriod.Day));
+        }
+    }
+
     private sealed record Drag(CalendarDragKind Kind, Point Origin, CalendarEventBlockViewModel? Block, Control? Element, CalendarDayViewModel Day, int Minute)
     {
         public bool Started { get; set; }
+
+        /// <summary>A finger: a short tap opens or creates, a slide scrolls; nothing is dragged.</summary>
+        public bool IsTouch { get; init; }
 
         public CalendarDayViewModel TargetDay { get; set; } = Day;
 
@@ -87,6 +143,20 @@ public sealed partial class CalendarView : UserControl
 
         var eventElement = FindEvent(source);
         var block = eventElement?.DataContext as CalendarEventBlockViewModel;
+        var touch = e.Pointer.Type == PointerType.Touch;
+        if (touch && DayAt(e.GetPosition(this)) is { } touched)
+        {
+            // Not captured and not handled: if the finger slides, the page scrolls and the tap is forgotten.
+            if (block is not null)
+            {
+                calendar.SelectCommand.Execute(block);
+            }
+
+            _drag = new Drag(block is null ? CalendarDragKind.Create : CalendarDragKind.Move, e.GetPosition(this), block, eventElement, touched.Day,
+                CalendarLayout.Snap(touched.Minute - CalendarLayout.SnapMinutes / 2.0)) { IsTouch = true };
+            return;
+        }
+
         if (block is not null)
         {
             Focus();
@@ -157,6 +227,16 @@ public sealed partial class CalendarView : UserControl
         }
 
         var point = e.GetPosition(this);
+        if (drag.IsTouch)
+        {
+            if (Math.Abs(point.X - drag.Origin.X) >= DragThreshold * 3 || Math.Abs(point.Y - drag.Origin.Y) >= DragThreshold * 3)
+            {
+                _drag = null;
+            }
+
+            return;
+        }
+
         if (!drag.Started)
         {
             if (Math.Abs(point.X - drag.Origin.X) < DragThreshold && Math.Abs(point.Y - drag.Origin.Y) < DragThreshold)
@@ -182,6 +262,27 @@ public sealed partial class CalendarView : UserControl
     {
         if (_drag is not { } drag || Calendar is not { } calendar)
         {
+            return;
+        }
+
+        if (drag.IsTouch)
+        {
+            _drag = null;
+            e.Handled = true;
+            if (drag.Block is { } tapped)
+            {
+                UiTasks.Observe(calendar.OpenCommand.ExecuteAsync(tapped));
+            }
+            else if (calendar.IsMonth)
+            {
+                UiTasks.Observe(calendar.OpenDayCommand.ExecuteAsync(drag.Day.Date));
+            }
+            else
+            {
+                var at = calendar.At(drag.Day.Date, Math.Clamp(CalendarLayout.Snap(drag.Minute), 0, CalendarLayout.MinutesPerDay - 30));
+                UiTasks.Observe(calendar.CreateAsync(at, at.AddMinutes(30), allDay: false));
+            }
+
             return;
         }
 

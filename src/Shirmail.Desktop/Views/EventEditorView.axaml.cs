@@ -26,6 +26,14 @@ public sealed partial class EventEditorView : UserControl
         EventNewAttendee.AddHandler(KeyDownEvent, OnAttendeeKeyDown, RoutingStrategies.Tunnel);
         AttendeeList.AddHandler(PointerPressedEvent, OnSuggestionPressed, RoutingStrategies.Tunnel);
         AttendeeList.AddHandler(PointerMovedEvent, OnSuggestionHovered, RoutingStrategies.Tunnel);
+        if (DeviceTraits.IsPhone)
+        {
+            // The width of a phone goes to the fields: the row icons stay on wider screens.
+            EventFields.Margin = new Avalonia.Thickness(16, 16, 16, 10);
+            EventFields.Classes.Add("narrow");
+            EventHeaderContent.Margin = new Avalonia.Thickness(16, 12, 8, 14);
+            EventFooter.Padding = new Avalonia.Thickness(16, 10);
+        }
     }
 
     private EventEditorViewModel? Editor => DataContext as EventEditorViewModel;

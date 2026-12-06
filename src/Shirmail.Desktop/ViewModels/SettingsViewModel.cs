@@ -535,6 +535,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     public bool CanStartWithSystem => _startup is { IsSupported: true };
 
+    /// <summary>Shirmail has windows to close (a computer): not on a phone, where the system runs the app.</summary>
+    public bool HasWindows => !DeviceTraits.IsPhone;
+
     [ObservableProperty]
     public partial bool StartsWithSystem { get; set; }
 

@@ -230,17 +230,68 @@
         </Animation>
       </Style.Animations>
     </Style>
+    <Style Selector="Button.detailChoice Border.toastPreview">
+      <Setter Property="Width" Value="290" />
+    </Style>
+    <Style Selector="Slider#TextScaleSlider">
+      <Setter Property="Width" Value="170" />
+    </Style>
+
+    <!-- Narrow (a phone): the sections are a list of their own, each opening its page -->
+    <Style Selector="ItemsControl.paged Button.detailChoice Border.toastPreview">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+    <Style Selector=":is(UserControl).paged Slider#TextScaleSlider">
+      <Setter Property="Width" Value="NaN" />
+    </Style>
+    <Style Selector="ListBox.tiles.paged ListBoxItem">
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+    <Style Selector="ListBox.tiles.paged ListBoxItem Border.tile">
+      <Setter Property="Width" Value="88" />
+      <Setter Property="Padding" Value="6,12" />
+    </Style>
+    <Style Selector="ui|IconView.sectionChevron">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector=":is(UserControl).paged ui|IconView.sectionChevron">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem">
+      <Setter Property="Height" Value="52" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.sections.paged ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem Border.mark">
+      <Setter Property="Width" Value="0" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem:selected TextBlock.sectionIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox.sections.paged ListBoxItem:selected TextBlock.sectionLabel">
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
   </UserControl.Styles>
 
   <Border Name="SettingsCard" Classes="card dialogCard" Width="980" Height="700" Padding="0"
-          MaxWidth="{Binding $parent[Window].Bounds.Width, FallbackValue=980}" MaxHeight="{Binding $parent[Window].Bounds.Height, FallbackValue=700}"
+          MaxWidth="{Binding $parent[TopLevel].Bounds.Width, FallbackValue=980}" MaxHeight="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=700}"
           BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr settings.title}">
     <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
     <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
-    <Grid ColumnDefinitions="272,*">
+    <Grid Name="SettingsColumns" ColumnDefinitions="272,*">
       <!-- Search and sections -->
-      <Border Background="{DynamicResource Brush.Surface.App}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="14,20,14,14">
+      <Border Name="SectionsPane" Background="{DynamicResource Brush.Surface.App}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+        <Grid Name="SectionsContent" RowDefinitions="Auto,Auto,*,Auto" Margin="14,20,14,14">
           <TextBlock Classes="readingTitle" Text="{l:Tr settings.title}" Margin="6,0,0,14" />
           <TextBox Grid.Row="1" Name="SettingsSearchBox" Classes="field" Text="{Binding SearchText}" PlaceholderText="{l:Tr settings.search.placeholder}"
                    AutomationProperties.Name="{l:Tr settings.search.placeholder}" Margin="0,0,0,14">
@@ -253,7 +304,7 @@
           </TextBox>
           <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-              <ListBox Name="SettingsSections" Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}"
+              <ListBox Name="SettingsSections" Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}" Tapped="OnSectionTapped"
                        AutomationProperties.Name="{l:Tr settings.title}">
                 <ListBox.Styles>
                   <Style Selector="ListBox#SettingsSections ListBoxItem" x:DataType="vm:SettingsSectionViewModel">
@@ -263,8 +314,9 @@
                 </ListBox.Styles>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:SettingsSectionViewModel">
-                    <Grid ColumnDefinitions="Auto,Auto,*">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                       <Border Classes="mark" />
+                      <ui:IconView Grid.Column="3" Classes="sectionChevron" Kind="Next" FontSize="{DynamicResource Size.Icon.Small}" VerticalAlignment="Center" />
                       <ui:IconView Grid.Column="1" Classes="sectionIcon" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" Width="20" Margin="0,0,10,0"
                                    TextAlignment="Center" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="2" Classes="sectionLabel" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
@@ -281,8 +333,8 @@
       </Border>
 
       <!-- The section chosen -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*">
-        <Grid ColumnDefinitions="*,Auto" Margin="32,22,18,6">
+      <Grid Grid.Column="1" Name="SectionPane" RowDefinitions="Auto,*">
+        <Grid Name="SectionHeader" ColumnDefinitions="*,Auto" Margin="32,22,18,6">
           <StackPanel Spacing="4">
             <TextBlock Name="SectionTitle" Classes="readingTitle" Text="{Binding SelectedSection.Title, FallbackValue=''}" />
             <TextBlock Name="SectionDescription" Classes="secondary" TextWrapping="Wrap" Text="{Binding SelectedSection.Description, FallbackValue=''}" />
@@ -292,7 +344,7 @@
         </Grid>
 
         <ScrollViewer Grid.Row="1" Name="SettingsPages" HorizontalScrollBarVisibility="Disabled">
-          <Panel Margin="32,12,32,28">
+          <Panel Name="SectionBody" Margin="32,12,32,28">
             <!-- General -->
             <StackPanel Name="GeneralPage" Classes="page" Spacing="18" IsVisible="{Binding IsGeneral}">
               <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
@@ -312,15 +364,18 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Grid>
-                  <Border Classes="rowDivider" />
-                  <Grid Classes="row" ColumnDefinitions="*,Auto">
-                    <StackPanel Classes="rowLabel">
-                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.closeToTray.title}" />
-                      <TextBlock Classes="rowText" Text="{l:Tr settings.closeToTray.text}" />
-                    </StackPanel>
-                    <ToggleSwitch Grid.Column="1" Name="CloseToTrayBox" IsChecked="{Binding CloseToTray}" OnContent="{x:Null}" OffContent="{x:Null}"
-                                  AutomationProperties.Name="{l:Tr settings.closeToTray.title}" />
-                  </Grid>
+                  <!-- A window and a notification area: a computer only -->
+                  <StackPanel Name="CloseToTrayRow" IsVisible="{Binding HasWindows}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.closeToTray.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.closeToTray.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="CloseToTrayBox" IsChecked="{Binding CloseToTray}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.closeToTray.title}" />
+                    </Grid>
+                  </StackPanel>
                   <!-- Held by the system, where it allows it -->
                   <StackPanel Name="StartWithSystemRow" IsVisible="{Binding CanStartWithSystem}">
                     <Border Classes="rowDivider" />
@@ -371,18 +426,19 @@
                       <TextBlock Classes="rowTitle" Text="{l:Tr settings.textSize}" />
                       <TextBlock Classes="rowText" Text="{l:Tr settings.textSize.text}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Button Name="SmallerTextButton" Classes="icon" Command="{Binding SmallerTextCommand}" Content="{ui:Icon Previous, SizeKey=Size.Icon.Small}"
+                    <!-- The slider takes the room left between its buttons -->
+                    <DockPanel Grid.Column="1" Name="TextSizeControls" VerticalAlignment="Center">
+                      <Button DockPanel.Dock="Left" Name="SmallerTextButton" Classes="icon" Command="{Binding SmallerTextCommand}" Content="{ui:Icon Previous, SizeKey=Size.Icon.Small}"
                               AutomationProperties.Name="{l:Tr settings.textSize.smaller}" ToolTip.Tip="{l:Tr settings.textSize.smaller}" />
-                      <Slider Name="TextScaleSlider" Width="170" Minimum="{Binding MinTextScalePercent}" Maximum="{Binding MaxTextScalePercent}"
+                      <Button DockPanel.Dock="Right" Name="ResetTextSizeButton" Classes="outline" Command="{Binding ResetTextSizeCommand}" Content="{l:Tr settings.textSize.reset}"
+                              IsEnabled="{Binding !IsDefaultTextSize}" Margin="6,0,0,0" />
+                      <TextBlock DockPanel.Dock="Right" Name="TextScaleValue" Classes="secondary" MinWidth="46" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding TextScaleText}" />
+                      <Button DockPanel.Dock="Right" Name="LargerTextButton" Classes="icon" Command="{Binding LargerTextCommand}" Content="{ui:Icon Next, SizeKey=Size.Icon.Small}"
+                              AutomationProperties.Name="{l:Tr settings.textSize.larger}" ToolTip.Tip="{l:Tr settings.textSize.larger}" />
+                      <Slider Margin="6,0" Name="TextScaleSlider" Minimum="{Binding MinTextScalePercent}" Maximum="{Binding MaxTextScalePercent}"
                               Value="{Binding TextScalePercent}" TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"
                               AutomationProperties.Name="{l:Tr settings.textSize}" />
-                      <Button Name="LargerTextButton" Classes="icon" Command="{Binding LargerTextCommand}" Content="{ui:Icon Next, SizeKey=Size.Icon.Small}"
-                              AutomationProperties.Name="{l:Tr settings.textSize.larger}" ToolTip.Tip="{l:Tr settings.textSize.larger}" />
-                      <TextBlock Name="TextScaleValue" Classes="secondary" MinWidth="46" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding TextScaleText}" />
-                      <Button Name="ResetTextSizeButton" Classes="outline" Command="{Binding ResetTextSizeCommand}" Content="{l:Tr settings.textSize.reset}"
-                              IsEnabled="{Binding !IsDefaultTextSize}" Margin="6,0,0,0" />
-                    </StackPanel>
+                    </DockPanel>
                   </Grid>
                   <Border Classes="rowDivider" />
                   <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -422,8 +478,8 @@
             <!-- Notifications -->
             <StackPanel Name="NotificationsPage" Classes="page" Spacing="18" IsVisible="{Binding IsNotifications}">
               <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
-              <!-- How notifications show: Shirmail's own (their duration can be set) or the system's -->
-              <StackPanel Spacing="8">
+              <!-- How notifications show: Shirmail's own (their duration can be set) or the system's. A phone has the system's only. -->
+              <StackPanel Spacing="8" IsVisible="{Binding HasWindows}">
                 <Border Classes="group">
                   <Grid Classes="row" ColumnDefinitions="*,Auto">
                     <StackPanel Classes="rowLabel">
@@ -476,7 +532,7 @@
                             <Button Classes="detailChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseNotificationDetailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
                                     AutomationProperties.Name="{Binding AccessibleName}">
-                              <Grid ColumnDefinitions="Auto,*,Auto">
+                              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                                 <!-- A radio mark -->
                                 <Border Classes="radio" VerticalAlignment="Center" Margin="0,0,12,0">
                                   <Border Classes="radioDot" />
@@ -486,7 +542,7 @@
                                   <TextBlock Classes="rowText" Text="{Binding Description}" />
                                 </StackPanel>
                                 <!-- The example: a notification as the system shows it -->
-                                <Border Grid.Column="2" Classes="toastPreview" Width="290" VerticalAlignment="Center">
+                                <Border Grid.Column="2" Classes="toastPreview" VerticalAlignment="Center">
                                   <Grid ColumnDefinitions="Auto,*">
                                     <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,10,0"
                                            RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -503,8 +559,8 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
-                    <Border Classes="rowDivider" />
-                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                    <Border Classes="rowDivider" IsVisible="{Binding HasWindows}" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasWindows}">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
                         <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
@@ -563,7 +619,7 @@
                             <Button Classes="detailChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ChooseReminderDetailCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
                                     AutomationProperties.Name="{Binding AccessibleName}">
-                              <Grid ColumnDefinitions="Auto,*,Auto">
+                              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
                                 <!-- A radio mark -->
                                 <Border Classes="radio" VerticalAlignment="Center" Margin="0,0,12,0">
                                   <Border Classes="radioDot" />
@@ -573,7 +629,7 @@
                                   <TextBlock Classes="rowText" Text="{Binding Description}" />
                                 </StackPanel>
                                 <!-- The example: a notification as the system shows it -->
-                                <Border Grid.Column="2" Classes="toastPreview" Width="290" VerticalAlignment="Center">
+                                <Border Grid.Column="2" Classes="toastPreview" VerticalAlignment="Center">
                                   <Grid ColumnDefinitions="Auto,*">
                                     <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="20" Height="20" VerticalAlignment="Top" Margin="0,1,10,0"
                                            RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -590,8 +646,8 @@
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
-                    <Border Classes="rowDivider" />
-                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                    <Border Classes="rowDivider" IsVisible="{Binding HasWindows}" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasWindows}">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
                         <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
@@ -633,8 +689,8 @@
                       <ToggleSwitch Grid.Column="1" Name="RuleNotificationsBox" IsChecked="{Binding RuleNotificationsEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
                                     AutomationProperties.Name="{l:Tr settings.ruleNotices.enabled.title}" />
                     </Grid>
-                    <Border Classes="rowDivider" />
-                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto">
+                    <Border Classes="rowDivider" IsVisible="{Binding HasWindows}" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasWindows}">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.duration}" />
                         <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.duration.text}" />
@@ -916,7 +972,8 @@
                 </ItemsControl>
               </Border>
               <TextBlock Classes="caption" Margin="4,0,0,0" Text="{l:Tr settings.accounts.empty}" IsVisible="{Binding !HasAccountsSection}" />
-              <StackPanel Orientation="Horizontal" Spacing="10">
+              <!-- Side by side when there is room, one under the other on a narrow screen -->
+              <WrapPanel Name="SettingsAccountsActions" ItemSpacing="10" LineSpacing="10">
                 <Button Name="SettingsAddAccountButton" Classes="primary" Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.AddAccount}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
@@ -925,7 +982,7 @@
                 </Button>
                 <Button Name="SettingsAccountsOrderButton" Classes="outline" Content="{l:Tr settings.accounts.order}" IsVisible="{Binding HasAccountsSection}"
                         Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.ManageAccounts}" ToolTip.Tip="{l:Tr settings.accounts.order.text}" />
-              </StackPanel>
+              </WrapPanel>
             </StackPanel>
 
             <!-- About -->

@@ -18,6 +18,7 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Shirmail.Composition\Shirmail.Composition.csproj" />
     <ProjectReference Include="..\Shirmail.Desktop\Shirmail.Desktop.csproj" />
     <ProjectReference Include="..\Shirmail.Infrastructure.Calendar\Shirmail.Infrastructure.Calendar.csproj" />
     <ProjectReference Include="..\Shirmail.Infrastructure.Mail\Shirmail.Infrastructure.Mail.csproj" />

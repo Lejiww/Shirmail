@@ -10,8 +10,11 @@ using Shirmail.Desktop.ViewModels;
 namespace Shirmail.Desktop.Views;
 
 /// <summary>Settings of one account: a card that shrinks with the window.</summary>
-public sealed partial class AccountSettingsView : UserControl
+public sealed partial class AccountSettingsView : UserControl, IStepBack
 {
+    private bool _paged;
+    private bool _tabShown;
+
     private const double MaxCardWidth = 780;
     private const double MaxPagesHeight = 520;
 
@@ -23,7 +26,10 @@ public sealed partial class AccountSettingsView : UserControl
     protected override void OnLoaded(RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        AccountSettingsTabs.Focus();
+        if (!_paged)
+        {
+            AccountSettingsTabs.Focus();
+        }
     }
 
     /// <summary>The square inside the circle becomes the custom picture (still to be saved).</summary>
@@ -38,7 +44,83 @@ public sealed partial class AccountSettingsView : UserControl
     protected override Size MeasureOverride(Size availableSize)
     {
         DialogFit.Set(AccountSettingsCard, WidthProperty, DialogFit.Length(availableSize.Width, MaxCardWidth, min: 320));
-        DialogFit.Set(AccountSettingsPages, HeightProperty, DialogFit.Length(availableSize.Height, MaxPagesHeight, Chrome, min: 160));
+        if (!_paged)
+        {
+            DialogFit.Set(AccountSettingsPages, HeightProperty, DialogFit.Length(availableSize.Height, MaxPagesHeight, Chrome, min: 160));
+        }
+
         return base.MeasureOverride(availableSize);
+    }
+
+    /// <summary>
+    /// Narrow (a phone): one column. The sections are a list; a tap opens the section as a page, Back returns
+    /// to the list. Wide: the sections beside the chosen one.
+    /// </summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var paged = e.NewSize.Width < WelcomeView.PagedWidth;
+        if (paged == _paged)
+        {
+            return;
+        }
+
+        _paged = paged;
+        AccountSettingsTabs.Classes.Set("paged", paged);
+        PictureChoices.Classes.Set("paged", paged);
+        AccountSettingsColumns.ColumnDefinitions = paged ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
+        Grid.SetColumn(AccountSettingsPages, paged ? 0 : 1);
+        AccountSettingsHeader.Margin = paged ? new Thickness(16, 8, 12, 14) : new Thickness(28, 22, 16, 18);
+        AccountSettingsTabs.Margin = paged ? new Thickness(8, 8, 8, 8) : new Thickness(14, 16, 8, 16);
+        AccountSettingsPagesContent.Margin = paged ? new Thickness(16, 16, 16, 24) : new Thickness(12, 20, 28, 24);
+        AccountSettingsFooter.Margin = paged ? new Thickness(16, 10, 16, 12) : new Thickness(28, 14, 28, 20);
+        if (paged)
+        {
+            AccountSettingsPages.Height = double.NaN;
+            // A long address stays on one line, cut with an ellipsis, rather than breaking mid-word.
+            AccountSettingsTitle.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
+        }
+        else
+        {
+            AccountSettingsTitle.ClearValue(TextBlock.TextWrappingProperty);
+        }
+
+        // The user name above the password: side by side, both would be cut on a phone.
+        CredentialsGrid.ColumnDefinitions = paged ? new ColumnDefinitions("*") : new ColumnDefinitions("*,12,*");
+        CredentialsGrid.RowDefinitions = paged ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto");
+        Grid.SetColumn(PasswordColumn, paged ? 0 : 2);
+        Grid.SetRow(PasswordColumn, paged ? 1 : 0);
+        PasswordColumn.Margin = paged ? new Thickness(0, 12, 0, 0) : default;
+        ShowStep();
+    }
+
+    private void ShowStep()
+    {
+        AccountSettingsTabs.IsVisible = !_paged || !_tabShown;
+        AccountSettingsPages.IsVisible = !_paged || _tabShown;
+    }
+
+    private void OnTabTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (_paged && e.Source is Visual source
+            && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(source, includeSelf: true) is not null)
+        {
+            _tabShown = true;
+            ShowStep();
+            AccountSettingsPages.Offset = default;
+        }
+    }
+
+    /// <summary>The system's Back on a section: returns to the list of sections. False elsewhere.</summary>
+    public bool GoBack()
+    {
+        if (!_paged || !_tabShown)
+        {
+            return false;
+        }
+
+        _tabShown = false;
+        ShowStep();
+        return true;
     }
 }

@@ -108,6 +108,8 @@
         <!-- The menu of a folder, the same in every list of folders -->
         <DockPanel.ContextMenu>
           <ContextMenu>
+            <MenuItem Header="{l:Tr folder.menu.markRead}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}" IsVisible="{Binding HasUnread}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).MarkFolderReadCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <Separator IsVisible="{Binding HasUnread}" />
             <MenuItem Header="{l:Tr folder.menu.newSubfolder}" Icon="{ui:Icon Add, SizeKey=Size.Icon.Small}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <MenuItem Header="{l:Tr folder.menu.newFolder}" Icon="{ui:Icon Folder, SizeKey=Size.Icon.Small}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewTopFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <Separator IsVisible="{Binding !IsSystem}" />
@@ -177,6 +179,12 @@
         <MenuItem.Styles>
           <Style Selector="MenuItem MenuItem" x:DataType="vm:FolderItemViewModel">
             <Setter Property="Header" Value="{Binding FullName}" />
+            <!-- Each folder with its icon, as in the Move list of the toolbar -->
+            <Setter Property="Icon">
+              <Template>
+                <ui:IconView Kind="{Binding Icon}" c:ThemeBrush.Foreground="{Binding IconBrushKey}" />
+              </Template>
+            </Setter>
             <Setter Property="Command" Value="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.MoveToCommand, FallbackValue={x:Null}}" />
             <Setter Property="CommandParameter" Value="{Binding}" />
           </Style>

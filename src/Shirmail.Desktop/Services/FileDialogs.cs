@@ -225,9 +225,7 @@ public sealed class AvaloniaFileDialogs : IFileDialogs
     }
 
     public async Task<bool> LaunchFileAsync(string path, CancellationToken cancellationToken) =>
-        Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime
-        && OwnerWindow(lifetime.Windows, lifetime.MainWindow) is { } window
-        && TopLevel.GetTopLevel(window)?.Launcher is { } launcher
+        CurrentTopLevel()?.Launcher is { } launcher
         && await launcher.LaunchFileInfoAsync(new FileInfo(path));
 
     private static string PreviewRoot => PreviewRootFor(
@@ -340,11 +338,15 @@ public sealed class AvaloniaFileDialogs : IFileDialogs
     /// The dialog belongs to the window the user is working in (a message being written, an opened
     /// message): owned by the main window, it would bring the main window to the front on close.
     /// </summary>
-    private static IStorageProvider? StorageProvider() =>
-        Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime
-        && OwnerWindow(lifetime.Windows, lifetime.MainWindow) is { } window
-            ? TopLevel.GetTopLevel(window)?.StorageProvider
-            : null;
+    private static IStorageProvider? StorageProvider() => CurrentTopLevel()?.StorageProvider;
+
+    /// <summary>The window the user works in on a desktop; the single full-screen view on a phone.</summary>
+    private static TopLevel? CurrentTopLevel() => Avalonia.Application.Current?.ApplicationLifetime switch
+    {
+        IClassicDesktopStyleApplicationLifetime lifetime when OwnerWindow(lifetime.Windows, lifetime.MainWindow) is { } window => TopLevel.GetTopLevel(window),
+        ISingleViewApplicationLifetime single when single.MainView is { } view => TopLevel.GetTopLevel(view),
+        _ => null,
+    };
 
     internal static Window? OwnerWindow(IReadOnlyList<Window> windows, Window? main) =>
         windows.LastOrDefault(w => w.IsActive) ?? main;

@@ -66,7 +66,7 @@
           <StackPanel Name="Fields" Spacing="16" IsEnabled="{Binding !IsBusy}">
             <StackPanel>
               <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.email}" />
-              <TextBox Name="EmailBox" Classes="field" Text="{Binding EmailAddress}" AutomationProperties.Name="{l:Tr account.field.email}">
+              <TextBox Name="EmailBox" Classes="field" Text="{Binding EmailAddress}" TextInputOptions.ContentType="Email" AutomationProperties.Name="{l:Tr account.field.email}">
                 <TextBox.InnerLeftContent>
                   <ContentControl Classes="fieldIcon" Content="{ui:Icon Account, SizeKey=Size.Icon.Small}" />
                 </TextBox.InnerLeftContent>
@@ -90,7 +90,7 @@
             </StackPanel>
             <StackPanel Classes="reveal" IsVisible="{Binding IsPasswordNeeded}">
               <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
-              <TextBox Name="PasswordBox" Classes="field" Classes.error="{Binding IsPasswordRejected}" Text="{Binding Password}" PasswordChar="•"
+              <TextBox Name="PasswordBox" Classes="field" Classes.error="{Binding IsPasswordRejected}" Text="{Binding Password}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
                        RevealPassword="{Binding IsPasswordVisible}"
                        AutomationProperties.Name="{l:Tr account.field.password}">
                 <TextBox.InnerLeftContent>
@@ -220,10 +220,10 @@
                 <Border BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
                         Padding="16,12" Margin="0,0,0,12">
                   <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Warning}" />
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*">
+                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,0,10,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Grid>
                     <SelectableTextBlock Classes="secondary" Text="{Binding Details}" TextWrapping="Wrap" />
                     <TextBlock Classes="caption" Text="{l:Tr account.cert.fingerprint}" />
                     <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" TextWrapping="Wrap" />
@@ -250,7 +250,7 @@
             <!-- Incoming server -->
             <StackPanel>
               <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.incoming}" />
-              <Grid ColumnDefinitions="*,10,84,10,130">
+              <Grid Classes="serverRow" ColumnDefinitions="*,10,84,10,130">
                 <TextBox Name="IncomingHostBox" Classes="field" Text="{Binding IncomingHost}" PlaceholderText="{l:Tr account.field.host}"
                          AutomationProperties.Name="{l:Tr account.section.incoming}" />
                 <NumericUpDown Grid.Column="2" Name="IncomingPortBox" Classes="field" Value="{Binding IncomingPort}" Minimum="1" Maximum="65535" Increment="1"
@@ -270,7 +270,7 @@
             <!-- Outgoing server -->
             <StackPanel>
               <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.outgoing}" />
-              <Grid ColumnDefinitions="*,10,84,10,130">
+              <Grid Classes="serverRow" ColumnDefinitions="*,10,84,10,130">
                 <TextBox Name="OutgoingHostBox" Classes="field" Text="{Binding OutgoingHost}" PlaceholderText="{l:Tr account.field.host}"
                          AutomationProperties.Name="{l:Tr account.section.outgoing}" />
                 <NumericUpDown Grid.Column="2" Name="OutgoingPortBox" Classes="field" Value="{Binding OutgoingPort}" Minimum="1" Maximum="65535" Increment="1"
@@ -298,16 +298,16 @@
 
       <!-- Footer, separated from the form -->
       <Border Grid.Row="1" Classes="divider" />
-      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="26,14,32,20">
+      <Grid Grid.Row="2" Name="Footer" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Margin="26,14,32,20">
         <ToggleButton Name="SettingsButton" Classes="icon" IsChecked="{Binding IsSettingsVisible}" IsVisible="{Binding ShowsSettingsButton}"
                       Width="NaN" Padding="10,0" VerticalAlignment="Center"
                       AutomationProperties.Name="{l:Tr account.settings.toggle}" ToolTip.Tip="{l:Tr account.settings.toggle}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <ContentControl Content="{ui:Icon Settings, SizeKey=Size.Icon.Body}" VerticalAlignment="Center" />
-            <TextBlock Classes="secondary" Text="{l:Tr account.settings.toggle}" VerticalAlignment="Center" />
+            <TextBlock Name="SettingsLabel" Classes="secondary" Text="{l:Tr account.settings.toggle}" VerticalAlignment="Center" />
           </StackPanel>
         </ToggleButton>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+        <StackPanel Grid.Column="2" Name="FooterActions" Orientation="Horizontal" Spacing="10">
           <Button Name="CancelTestButton" Classes="outline" Command="{Binding CancelRunningCommand}"
                   IsVisible="{Binding IsBusy}" Content="{l:Tr account.test.cancel}" />
           <Button Name="TestButton" Classes="outline" Command="{Binding TestConnectionCommand}" IsVisible="{Binding IsSettingsVisible}" IsEnabled="{Binding !IsBusy}"

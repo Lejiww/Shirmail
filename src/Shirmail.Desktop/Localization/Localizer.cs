@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using System.Text.RegularExpressions;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
@@ -13,7 +14,7 @@ namespace Shirmail.Desktop.Localization;
 /// <c>[key]</c>. Raises <see cref="PropertyChanged"/> for the indexer when the language changes,
 /// so every <c>{l:Tr}</c> binding refreshes live.
 /// </summary>
-public sealed class Localizer : INotifyPropertyChanged
+public sealed partial class Localizer : INotifyPropertyChanged
 {
     private const string IndexerName = "Item[]";
 
@@ -30,6 +31,18 @@ public sealed class Localizer : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    /// Wording of the device Shirmail runs on ("phone"), or null on a computer. A key with a variant for it
+    /// ("welcome.tagline.phone") is shown instead of the key itself: "this phone" rather than "this computer".
+    /// </summary>
+    public string? DeviceVariant { get; set; }
+
+    /// <summary>
+    /// A device without a keyboard (a phone): the shortcut a text names at its end, "Star (S)", "Undo (Ctrl+Z)",
+    /// is left out, as nothing can press it.
+    /// </summary>
+    public bool HidesKeyboardShortcuts { get; set; }
 
     /// <summary>The instance used by XAML markup; set once by the application at startup.</summary>
     public static Localizer? Current { get; set; }
@@ -93,6 +106,23 @@ public sealed class Localizer : INotifyPropertyChanged
     private static string Missing(string key) => $"[{key}]";
 
     private LocalizedValue? Resolve(string key)
+    {
+        if (DeviceVariant is { } variant && ResolveExact($"{key}.{variant}") is { } specific)
+        {
+            return specific;
+        }
+
+        var value = ResolveExact(key);
+        return HidesKeyboardShortcuts && value is { Text: { } text } && ShortcutHint().Match(text) is { Success: true } hint
+            ? value with { Text = text[..hint.Index] }
+            : value;
+    }
+
+    /// <summary>A key or a combination in brackets at the end of a text: "(S)", "(Esc)", "(Ctrl+Shift+R)", "(Échap)".</summary>
+    [GeneratedRegex(@"\s*\((?:(?:Ctrl|Shift|Maj|Alt|Cmd)\+)*(?:[A-Z0-9]|F[0-9]{1,2}|Esc|Enter|Del|Space|Tab|Échap|Entrée|Suppr|Espace)\)$", RegexOptions.CultureInvariant)]
+    private static partial Regex ShortcutHint();
+
+    private LocalizedValue? ResolveExact(string key)
     {
         // An empty translation counts as missing: English shows instead (only English may be empty on purpose).
         if (_current is not null && _current.Entries.TryGetValue(key, out var value)

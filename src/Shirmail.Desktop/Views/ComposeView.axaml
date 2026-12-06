@@ -70,12 +70,12 @@
     </Style>
   </UserControl.Styles>
   <Border Name="ComposeRoot" Background="{DynamicResource Brush.Surface.Card}" DragDrop.AllowDrop="True">
-    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+    <Grid Name="ComposeGrid" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
       <!-- The window title shows the kind of message (new, reply, forward). -->
       <TextBlock Name="ComposeTitle" Text="{Binding Title}" IsVisible="False" />
 
       <!-- Header fields -->
-      <StackPanel Grid.Row="1" Margin="20,12,20,0">
+      <StackPanel Grid.Row="1" Name="ComposeHeader" Margin="20,12,20,0">
         <Grid ColumnDefinitions="Auto,*" Height="40">
           <TextBlock Classes="fieldLabel" Text="{l:Tr compose.from}" />
           <TextBlock Grid.Column="1" Name="FromText" Text="{Binding FromText}" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding !CanChooseSender}" />
@@ -127,7 +127,7 @@
                ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{l:Tr compose.body}" />
 
       <!-- Attachments and errors -->
-      <StackPanel Grid.Row="3" Margin="22,8,22,0" Spacing="8">
+      <StackPanel Grid.Row="3" Name="ComposeExtras" Margin="22,8,22,0" Spacing="8">
         <!-- The event sent with the message (invitation, update, cancellation): always attached, as its .ics file -->
         <Border Name="ComposeCalendarPart" IsVisible="{Binding HasCalendarPart}" HorizontalAlignment="Left" Background="{DynamicResource Brush.Surface.App}"
                 CornerRadius="{DynamicResource Radius.Pill}" Padding="14,7" ToolTip.Tip="{l:Tr compose.calendarPart}">
@@ -167,7 +167,7 @@
         </ItemsControl>
       </StackPanel>
 
-      <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="22,10,22,20">
+      <Grid Grid.Row="4" Name="ComposeFooter" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="22,10,22,20">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Name="SendButton" Classes="primary" Command="{Binding SendCommand}" ToolTip.Tip="{l:Tr compose.send.tip}">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -180,7 +180,7 @@
                   ToolTip.Tip="{l:Tr compose.sendArchive.tip}" AutomationProperties.Name="{l:Tr compose.sendArchive}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <ContentControl Content="{ui:Icon Archive, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
-              <TextBlock Text="{l:Tr compose.sendArchive}" VerticalAlignment="Center" />
+              <TextBlock Name="SendAndArchiveLabel" Text="{l:Tr compose.sendArchive}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Name="ScheduleSendButton" Classes="icon" Command="{Binding ScheduleSendCommand}" IsVisible="{Binding CanScheduleSend}"

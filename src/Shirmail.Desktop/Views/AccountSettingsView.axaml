@@ -114,6 +114,45 @@
     <Style Selector="c|AccountAvatar.missing">
       <Setter Property="Opacity" Value="0.45" />
     </Style>
+    <!-- The choices of picture: four in a row, two by two on a phone so that their names fit -->
+    <Style Selector="ItemsControl#PictureChoices Button.pictureChoice">
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="ItemsControl#PictureChoices UniformGrid">
+      <Setter Property="Columns" Value="4" />
+    </Style>
+    <Style Selector="ItemsControl#PictureChoices.paged UniformGrid">
+      <Setter Property="Columns" Value="2" />
+    </Style>
+    <Style Selector="ItemsControl#PictureChoices.paged Button.pictureChoice">
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+    <!-- Narrow (a phone): the sections are a list of pages, each with its chevron; no selected look -->
+    <Style Selector="ui|IconView.tabChevron">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ui|IconView.tabChevron">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem">
+      <Setter Property="Height" Value="52" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.tabs.paged ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem Border.tabMark">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem:selected ui|IconView">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox.tabs.paged ListBoxItem:selected TextBlock.tabLabel">
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
   </UserControl.Styles>
 
   <Border Name="AccountSettingsCard" Classes="card dialogCard" Width="780" BoxShadow="{DynamicResource Shadow.Dialog}"
@@ -122,7 +161,7 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
 
       <!-- Header: the account as the navigation will show it -->
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="28,22,16,18">
+      <Grid Name="AccountSettingsHeader" ColumnDefinitions="Auto,*,Auto" Margin="28,22,16,18">
         <c:AccountAvatar Width="48" Height="48" Margin="0,0,16,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" FontSize="{DynamicResource FontSize.Subtitle}" Picture="{Binding PreviewPicture}" IsLogo="{Binding PreviewIsLogo}" />
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
           <TextBlock Classes="caption" Text="{l:Tr accountSettings.title}" />
@@ -134,12 +173,13 @@
       </Grid>
       <Border Grid.Row="1" Classes="divider" />
 
-      <Grid Grid.Row="2" ColumnDefinitions="200,*">
-        <ListBox Name="AccountSettingsTabs" Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Margin="14,16,8,16"
+      <Grid Grid.Row="2" Name="AccountSettingsColumns" ColumnDefinitions="200,*">
+        <ListBox Name="AccountSettingsTabs" Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" Margin="14,16,8,16" Tapped="OnTabTapped"
                  AutomationProperties.Name="{l:Tr accountSettings.title}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:AccountSettingsTab">
-              <Grid ColumnDefinitions="Auto,Auto,*" AutomationProperties.Name="{Binding Label}">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" AutomationProperties.Name="{Binding Label}">
+                <ui:IconView Grid.Column="3" Classes="tabChevron" Kind="Next" FontSize="{DynamicResource Size.Icon.Small}" VerticalAlignment="Center" />
                 <Border Classes="tabMark" Width="3" Height="16" CornerRadius="2" Margin="-6,0,9,0" VerticalAlignment="Center" />
                 <ui:IconView Grid.Column="1" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <TextBlock Grid.Column="2" Classes="tabLabel" Text="{Binding Label}" VerticalAlignment="Center" />
@@ -149,7 +189,7 @@
         </ListBox>
 
         <ScrollViewer Grid.Column="1" Name="AccountSettingsPages" Height="520">
-          <Panel Margin="12,20,28,24">
+          <Panel Name="AccountSettingsPagesContent" Margin="12,20,28,24">
 
             <!-- General: names, colour, alerts, mailing lists, removal -->
             <StackPanel Name="GeneralPage" Classes="page" Spacing="16" IsVisible="{Binding IsGeneral}">
@@ -159,12 +199,12 @@
                 <ItemsControl Name="PictureChoices" ItemsSource="{Binding PictureOptions}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                      <UniformGrid Columns="4" />
+                      <UniformGrid />
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:PictureOptionViewModel">
-                      <Button Classes="pictureChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,0,8,0"
+                      <Button Classes="pictureChoice" Classes.selected="{Binding IsSelected}" HorizontalAlignment="Stretch"
                               Command="{Binding $parent[ItemsControl].((vm:AccountSettingsViewModel)DataContext).ChoosePictureCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
                               AutomationProperties.Name="{Binding Label}" ToolTip.Tip="{Binding Label}">
                         <StackPanel Spacing="8" HorizontalAlignment="Center">
@@ -329,7 +369,7 @@
 
               <!-- Password account: everything can be changed, after a test -->
               <StackPanel Spacing="16" IsVisible="{Binding CanEditServers}">
-                <Grid ColumnDefinitions="*,12,*">
+                <Grid Name="CredentialsGrid" ColumnDefinitions="*,12,*">
                   <StackPanel>
                     <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.userName}" />
                     <TextBox Name="UserNameBox" Classes="field" Text="{Binding UserName}" PlaceholderText="{Binding Address}" AutomationProperties.Name="{l:Tr account.field.userName}">
@@ -338,9 +378,9 @@
                       </TextBox.InnerLeftContent>
                     </TextBox>
                   </StackPanel>
-                  <StackPanel Grid.Column="2">
+                  <StackPanel Grid.Column="2" Name="PasswordColumn">
                     <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
-                    <TextBox Name="NewPasswordBox" Classes="field" Text="{Binding NewPassword}" PasswordChar="•" RevealPassword="{Binding IsPasswordVisible}"
+                    <TextBox Name="NewPasswordBox" Classes="field" Text="{Binding NewPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="{Binding IsPasswordVisible}"
                              PlaceholderText="{l:Tr accountSettings.password.keep}" AutomationProperties.Name="{l:Tr account.field.password}">
                       <TextBox.InnerLeftContent>
                         <ContentControl Classes="fieldIcon" Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" />
@@ -358,7 +398,7 @@
 
                 <StackPanel>
                   <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.incoming}" />
-                  <Grid ColumnDefinitions="*,10,84,10,130">
+                  <Grid Classes="serverRow" ColumnDefinitions="*,10,84,10,130">
                     <TextBox Name="IncomingHostBox" Classes="field" Text="{Binding IncomingHost}" PlaceholderText="{l:Tr account.field.host}"
                              AutomationProperties.Name="{l:Tr account.section.incoming}">
                       <TextBox.InnerLeftContent>
@@ -381,7 +421,7 @@
 
                 <StackPanel>
                   <TextBlock Classes="fieldLabel" Text="{l:Tr account.section.outgoing}" />
-                  <Grid ColumnDefinitions="*,10,84,10,130">
+                  <Grid Classes="serverRow" ColumnDefinitions="*,10,84,10,130">
                     <TextBox Name="OutgoingHostBox" Classes="field" Text="{Binding OutgoingHost}" PlaceholderText="{l:Tr account.field.host}"
                              AutomationProperties.Name="{l:Tr account.section.outgoing}">
                       <TextBox.InnerLeftContent>
@@ -447,7 +487,7 @@
       </Grid>
 
       <Border Grid.Row="3" Classes="divider" />
-      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="28,14,28,20">
+      <Grid Grid.Row="4" Name="AccountSettingsFooter" ColumnDefinitions="*,Auto" Margin="28,14,28,20">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Center"
                    IsVisible="{Binding HasChanges}" />

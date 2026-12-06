@@ -302,24 +302,30 @@ public sealed partial class AccountsSettingsViewModel : ObservableObject, IOverl
     [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private Task MoveDownAsync() => MoveAsync(+1);
 
-    private async Task MoveAsync(int delta)
-    {
-        if (SelectedItem is not { } item)
-        {
-            return;
-        }
+    private Task MoveAsync(int delta) =>
+        SelectedItem is { } item ? MoveToAsync(item, Items.IndexOf(item) + delta) : Task.CompletedTask;
 
+    /// <summary>
+    /// Puts an account at another place of the order (the arrows, or a row dragged to its new place) and keeps it
+    /// selected, so that it can be moved again at once.
+    /// </summary>
+    public async Task MoveToAsync(AccountSettingsItemViewModel item, int target)
+    {
+        ArgumentNullException.ThrowIfNull(item);
         var index = Items.IndexOf(item);
-        var target = index + delta;
-        if (target < 0 || target >= Items.Count)
+        if (index < 0 || target < 0 || target >= Items.Count || target == index)
         {
             return;
         }
 
         Items.Move(index, target);
+        SelectedItem = item;
         await _manage.ReorderAsync([.. Items.Select(i => i.Account.Id)], CancellationToken.None);
         MoveUpCommand.NotifyCanExecuteChanged();
         MoveDownCommand.NotifyCanExecuteChanged();
         await _changed();
+
+        // The list may have been read again meanwhile: the account moved stays the one selected.
+        SelectedItem = Items.FirstOrDefault(i => i.Account.Id == item.Account.Id) ?? SelectedItem;
     }
 }

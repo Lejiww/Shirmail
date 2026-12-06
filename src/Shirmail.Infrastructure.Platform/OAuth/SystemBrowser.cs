@@ -7,11 +7,28 @@ using System.Diagnostics;
 
 namespace Shirmail.Infrastructure.Platform.OAuth;
 
-/// <summary>Opens a web page; replaced in tests by a simulated user.</summary>
-internal interface IBrowserLauncher
+/// <summary>
+/// Opens the sign-in page of a provider in a browser of the system: the default browser on a computer,
+/// a browser tab over the application on a phone. Replaced in tests by a simulated user.
+/// </summary>
+public interface IBrowserLauncher
 {
     /// <summary>Returns false when no browser could be started.</summary>
     bool Open(Uri uri);
+
+    /// <summary>
+    /// Where the browser goes once the provider has sent it back (an address that opens the application
+    /// on a phone), or null to show a page that says the sign-in is over.
+    /// </summary>
+    string? ReturnAddress => null;
+
+    /// <summary>
+    /// The provider sent the browser back to the application (signed in or refused): a phone brings the
+    /// application back over its browser tab. Nothing to do on a computer.
+    /// </summary>
+    void SignInEnded()
+    {
+    }
 }
 
 /// <summary>

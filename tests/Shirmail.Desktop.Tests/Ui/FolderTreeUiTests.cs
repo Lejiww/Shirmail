@@ -105,8 +105,23 @@ public sealed class FolderTreeUiTests
         var inboxOwner = inboxRow.GetVisualDescendants().OfType<Control>().First(c => c.ContextMenu is not null);
         inboxOwner.ContextMenu!.Open(inboxOwner);
         UiHarness.Pump();
-        Assert.Equal(2, inboxOwner.ContextMenu.Items.OfType<MenuItem>().Count(i => i.IsVisible));
+        // A folder with unread messages offers to mark them all read, first.
+        var inboxItems = inboxOwner.ContextMenu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToList();
+        Assert.Equal(mailbox.SystemFolders[0].HasUnread ? 3 : 2, inboxItems.Count);
         inboxOwner.ContextMenu.Close();
+
+        // Marked read from its menu, without being opened: Acme has no unread message left, the folder open is unchanged.
+        var opened = mailbox.SelectedFolder;
+        Assert.True(acme.HasUnread);
+        var acmeOwner = list.ContainerFromItem(acme)!.GetVisualDescendants().OfType<Control>().First(c => c.ContextMenu is not null);
+        acmeOwner.ContextMenu!.Open(acmeOwner);
+        UiHarness.Pump();
+        var markRead = acmeOwner.ContextMenu.Items.OfType<MenuItem>().First(i => i.IsVisible);
+        Assert.Equal(harness.Localizer["folder.menu.markRead"], markRead.Header);
+        acmeOwner.ContextMenu.Close();
+        UiHarness.Run(() => shell.MarkFolderReadCommand.ExecuteAsync(acme));
+        UiHarness.WaitUntil(() => !Row(mailbox, "Clients/Acme").HasUnread, "Acme read");
+        Assert.Same(opened, mailbox.SelectedFolder);
         window.Close();
     }
 

@@ -29,7 +29,14 @@ public sealed record DesktopStartup(
     Func<ShellViewModel> CreateShell,
     ISystemTray? Tray = null,
     IAppActivation? Activation = null,
-    bool StartsInBackground = false);
+    bool StartsInBackground = false)
+{
+    /// <summary>Builds the single full-screen view of a phone or tablet (Android, iOS), where there are no windows.</summary>
+    public Func<ShellViewModel, Control>? CreateSingleView { get; init; }
+
+    /// <summary>Told once the shell exists, so that the host can attach its system services (back button, background work).</summary>
+    public Action<ShellViewModel>? ShellCreated { get; init; }
+}
 
 public sealed class ShirmailApp : Avalonia.Application
 {
@@ -102,6 +109,23 @@ public sealed class ShirmailApp : Avalonia.Application
                         window.Opened -= OnFirstOpened;
                         UiTasks.Observe(InitializeShellAsync(shell));
                     }
+                }
+            }
+            else if (ApplicationLifetime is ISingleViewApplicationLifetime single && _startup.CreateSingleView is { } createView)
+            {
+                var shell = _startup.CreateShell();
+                ReportUnexpectedErrors(shell);
+                _startup.ShellCreated?.Invoke(shell);
+                shell.IsStarting = true;
+                var view = createView(shell);
+                StartupTimeline.Mark("main view built");
+                single.MainView = view;
+                view.AttachedToVisualTree += OnAttached;
+
+                void OnAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+                {
+                    view.AttachedToVisualTree -= OnAttached;
+                    UiTasks.Observe(InitializeShellAsync(shell));
                 }
             }
         }

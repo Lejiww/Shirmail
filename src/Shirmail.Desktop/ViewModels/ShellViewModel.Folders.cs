@@ -25,6 +25,19 @@ public sealed partial class ShellViewModel
     private Task NewTopFolderAsync(FolderItemViewModel? anyFolder) =>
         OpenFolderDialogAsync(FolderDialogMode.Create, anyFolder?.Folder.AccountId ?? Mailbox?.Account.Id, null);
 
+    /// <summary>Every message of a folder marked read from its menu, without opening it.</summary>
+    [RelayCommand]
+    private async Task MarkFolderReadAsync(FolderItemViewModel? folder)
+    {
+        if (folder is null || Mailbox is not { } mailbox)
+        {
+            return;
+        }
+
+        await mailbox.MarkFolderReadAsync(folder);
+        await RefreshAccountCountersAsync(CancellationToken.None);
+    }
+
     [RelayCommand]
     private Task RenameFolderAsync(FolderItemViewModel? folder) =>
         folder is null ? Task.CompletedTask : OpenFolderDialogAsync(FolderDialogMode.Rename, folder.Folder.AccountId, folder.Folder);

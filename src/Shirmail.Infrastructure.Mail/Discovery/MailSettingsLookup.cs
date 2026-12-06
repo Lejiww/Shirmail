@@ -21,26 +21,17 @@ public sealed partial class MailSettingsLookup : IMailSettingsLookup
     public const string ProviderDatabaseUrl = "https://autoconfig.thunderbird.net/v1.1/";
 
     private readonly HttpClient _http;
-    private readonly ILookupClient _dns;
+    private readonly DnsResolver _dns;
     private readonly ILogger<MailSettingsLookup> _logger;
     private readonly TimeSpan _requestTimeout;
 
-    public MailSettingsLookup(HttpClient http, ILookupClient dns, ILogger<MailSettingsLookup> logger, TimeSpan? requestTimeout = null)
+    public MailSettingsLookup(HttpClient http, DnsResolver dns, ILogger<MailSettingsLookup> logger, TimeSpan? requestTimeout = null)
     {
         _http = http;
         _dns = dns;
         _logger = logger;
         _requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(8);
     }
-
-    /// <summary>The resolver used in production: system name servers, short timeout, cached answers.</summary>
-    public static ILookupClient CreateResolver() => new LookupClient(new LookupClientOptions
-    {
-        Timeout = TimeSpan.FromSeconds(3),
-        Retries = 1,
-        UseCache = true,
-        ThrowDnsErrors = false,
-    });
 
     public async Task<MailServerConfig?> FromDomainAsync(string domain, string emailAddress, CancellationToken cancellationToken)
     {
@@ -91,7 +82,12 @@ public sealed partial class MailSettingsLookup : IMailSettingsLookup
     {
         try
         {
-            var response = await _dns.QueryAsync(name, type, QueryClass.IN, cancellationToken).ConfigureAwait(false);
+            if (_dns.Current is not { } dns)
+            {
+                return [];
+            }
+
+            var response = await dns.QueryAsync(name, type, QueryClass.IN, cancellationToken).ConfigureAwait(false);
             return response.HasError ? [] : response.Answers;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

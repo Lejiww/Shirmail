@@ -93,13 +93,16 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="StackPanel.narrow ContentControl.rowIcon">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="ComboBox.field, CalendarDatePicker.field">
       <Setter Property="MinHeight" Value="40" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
   </UserControl.Styles>
 
-  <Border Name="EventEditorCard" Classes="card dialogCard" Width="600" MaxHeight="{Binding $parent[Window].Bounds.Height, FallbackValue=760}"
+  <Border Name="EventEditorCard" Classes="card dialogCard" Width="600" MaxHeight="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=760}"
           Padding="0" BoxShadow="{DynamicResource Shadow.Dialog.Raised}" AutomationProperties.Name="{Binding DialogTitle}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
@@ -109,7 +112,7 @@
       <Border Name="EventEditorHeader" Background="{DynamicResource Brush.Nav.Background}">
         <Grid RowDefinitions="Auto,Auto">
           <Border Name="EventCalendarStrip" Height="4" c:ThemeBrush.Background="{Binding SelectedCalendar.ColorKey, FallbackValue='Brush.Avatar.0'}" />
-          <StackPanel Grid.Row="1" Margin="28,14,14,18" Spacing="10">
+          <StackPanel Grid.Row="1" Name="EventHeaderContent" Margin="28,14,14,18" Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource Brush.Accent.Gradient}">
@@ -142,7 +145,7 @@
       </Border>
 
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,22,28,10" Spacing="16" IsEnabled="{Binding IsEditable}">
+        <StackPanel Name="EventFields" Margin="28,22,28,10" Spacing="16" IsEnabled="{Binding IsEditable}">
           <!-- When -->
           <Grid ColumnDefinitions="Auto,*">
             <ContentControl Classes="rowIcon" Content="{ui:Icon Clock, SizeKey=Size.Icon.Subtitle}" />
@@ -293,7 +296,7 @@
         </StackPanel>
       </ScrollViewer>
 
-      <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="28,14">
+      <Border Grid.Row="2" Name="EventFooter" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="28,14">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
           <Button Name="EventDeleteButton" Classes="outline" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}">
             <StackPanel Orientation="Horizontal" Spacing="8">

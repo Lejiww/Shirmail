@@ -74,6 +74,35 @@ public sealed class OAuthClientTests
     }
 
     [Fact]
+    public async Task On_a_phone_the_browser_is_sent_back_to_the_application_once_the_provider_answered()
+    {
+        var endpoint = new FakeTokenEndpoint(HttpStatusCode.OK, TokenJson(IdToken(new { email = "ada@gmail.com" })));
+        var browser = new PhoneUser();
+
+        var result = await Create(endpoint, browser).AuthorizeAsync(OAuthProvider.Google, null, Page, Ct);
+
+        Assert.Equal("ada@gmail.com", result.EmailAddress);
+        var (forged, real) = await browser.Answers!;
+        Assert.Equal(HttpStatusCode.BadRequest, forged.Status);
+        Assert.Null(forged.Location);
+        Assert.Equal(HttpStatusCode.SeeOther, real.Status);
+        Assert.Equal(PhoneUser.Address, real.Location);
+        Assert.Equal(1, browser.Returns);
+    }
+
+    [Fact]
+    public async Task On_a_computer_nothing_comes_back_over_the_browser_and_a_closing_page_is_shown()
+    {
+        var endpoint = new FakeTokenEndpoint(HttpStatusCode.OK, TokenJson(IdToken(new { email = "ada@gmail.com" })));
+        var browser = new SimulatedUser();
+
+        await Create(endpoint, browser).AuthorizeAsync(OAuthProvider.Google, null, Page, Ct);
+
+        Assert.Null(((IBrowserLauncher)browser).ReturnAddress);
+        Assert.Contains("You can close this tab.", browser.FinalPage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Forged_or_unrelated_requests_are_ignored_until_the_real_redirect_arrives()
     {
         var endpoint = new FakeTokenEndpoint(HttpStatusCode.OK, TokenJson(IdToken(new { email = "ada@gmail.com" })));
@@ -282,6 +311,34 @@ public sealed class OAuthClientTests
 
                 var answer = Error is null ? $"code=the-code&state={state}&scope=x" : $"error={Error}&state={state}";
                 return await http.GetStringAsync(new Uri($"{redirect}?{answer}"));
+            });
+            return true;
+        }
+    }
+
+    /// <summary>A browser tab over the application: sent back to it by the redirect, without following it.</summary>
+    private sealed class PhoneUser : IBrowserLauncher
+    {
+        public const string Address = "intent://signin#Intent;scheme=example;package=org.example.mail;end";
+
+        public string? ReturnAddress => Address;
+
+        public int Returns { get; private set; }
+
+        public Task<((HttpStatusCode Status, string? Location) Forged, (HttpStatusCode Status, string? Location) Real)>? Answers { get; private set; }
+
+        public void SignInEnded() => Returns++;
+
+        public bool Open(Uri uri)
+        {
+            var query = uri.Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]), StringComparer.Ordinal);
+            Answers = Task.Run(async () =>
+            {
+                using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+                var redirect = query["redirect_uri"];
+                using var forged = await http.GetAsync(new Uri($"{redirect}?code=evil&state=forged"));
+                using var real = await http.GetAsync(new Uri($"{redirect}?code=the-code&state={Uri.EscapeDataString(query["state"])}"));
+                return ((forged.StatusCode, forged.Headers.Location?.OriginalString), (real.StatusCode, real.Headers.Location?.OriginalString));
             });
             return true;
         }

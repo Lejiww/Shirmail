@@ -490,16 +490,16 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     /// <summary>Remote images found in the message and not loaded.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBlockedImages), nameof(BlockedImagesText))]
+    [NotifyPropertyChangedFor(nameof(HasBlockedImages), nameof(BlockedImagesText), nameof(HasPrivacyNotice), nameof(PrivacySummaryText))]
     public partial int BlockedRemoteImages { get; set; }
 
     /// <summary>Tracking pixels detected in the message (blocked or loaded).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice), nameof(TrackerNoticeText))]
+    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice), nameof(TrackerNoticeText), nameof(HasPrivacyNotice), nameof(PrivacySummaryText))]
     public partial int TrackingPixels { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TrackersBlocked), nameof(TrackerNoticeText))]
+    [NotifyPropertyChangedFor(nameof(TrackersBlocked), nameof(TrackerNoticeText), nameof(PrivacySummaryText))]
     public partial int BlockedTrackingPixels { get; set; }
 
     /// <summary>A label is shown in the message where each tracking pixel stands.</summary>
@@ -522,7 +522,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     /// <summary>The user chose to keep the tracking pixels of this message blocked: the notice goes away.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice))]
+    [NotifyPropertyChangedFor(nameof(ShowTrackerNotice), nameof(HasPrivacyNotice), nameof(PrivacySummaryText))]
     public partial bool TrackerNoticeDismissed { get; set; }
 
     public bool HasHtml => Html is not null;
@@ -550,6 +550,31 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     public string TrackerNoticeText => TrackersBlocked
         ? _localizer.Plural("reading.trackers.blocked", BlockedTrackingPixels)
         : _localizer.Plural("reading.trackers.loaded", TrackingPixels);
+
+    /// <summary>Something was kept out of the message for the user's privacy (a phone sums it up on one line).</summary>
+    public bool HasPrivacyNotice => HasBlockedImages || ShowTrackerNotice;
+
+    /// <summary>"Blocked: 2 remote images, 1 tracking pixel", or what is known of the pixels once loaded.</summary>
+    public string PrivacySummaryText
+    {
+        get
+        {
+            List<string> blocked = [];
+            if (HasBlockedImages)
+            {
+                blocked.Add(_localizer.Plural("reading.privacy.images", BlockedRemoteImages));
+            }
+
+            if (ShowTrackerNotice && TrackersBlocked)
+            {
+                blocked.Add(_localizer.Plural("reading.privacy.pixels", BlockedTrackingPixels));
+            }
+
+            return blocked.Count > 0
+                ? _localizer.Format("reading.privacy.blocked", ("items", string.Join(_localizer["reading.privacy.separator"], blocked)))
+                : ShowTrackerNotice ? TrackerNoticeText : string.Empty;
+        }
+    }
 
     public bool HasFailedImages => FailedImages > 0;
 

@@ -214,6 +214,7 @@ public sealed partial class MailboxViewModel
             return;
         }
 
+        var shownTakenOff = SelectedMessage is { } shown && removed.Contains(shown);
         UpdateMessages(() =>
         {
             foreach (var item in removed)
@@ -221,6 +222,20 @@ public sealed partial class MailboxViewModel
                 Messages.Remove(item);
             }
         });
+
+        // Ticked rows dealt with: the ticks are cleared and no message opens in their place.
+        if (IsPicking)
+        {
+            StopPicking();
+            return;
+        }
+
+        // The message shown was taken off: the next one takes its place. A row dealt with from its own menu,
+        // without being opened, leaves the message shown (or none) as it was.
+        if (!shownTakenOff)
+        {
+            return;
+        }
 
         SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
     }

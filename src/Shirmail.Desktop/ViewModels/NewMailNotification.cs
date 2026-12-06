@@ -2,13 +2,19 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
+using Shirmail.Domain.Accounts;
+using Shirmail.Domain.Mail;
 
 namespace Shirmail.Desktop.ViewModels;
 
 /// <summary>A new message as a notification may show it: who sent it, its subject and the beginning of its text.</summary>
 public sealed record NewMailSample(string Sender, string Subject, string Preview);
+
+/// <summary>A new-mail notification ready to show, and what pressing it opens (the message, or the account's inbox).</summary>
+public sealed record NewMailAlert(string Title, string Body, FolderId? Inbox, MessageKey? Opened);
 
 /// <summary>
 /// The text of a new-mail notification: the address of the account that received the mail is its title, and the
@@ -21,6 +27,29 @@ public static class NewMailNotification
 
     /// <summary>How much of the beginning of a message is shown.</summary>
     public const int PreviewLength = 120;
+
+    /// <summary>
+    /// The notification of <paramref name="count"/> new messages of an account, read from the local copy just
+    /// synchronized; null when none is due (notifications off for the application or for the account).
+    /// </summary>
+    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mail);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(preferences);
+        if (count <= 0 || !preferences.NotificationsEnabled || !account.NotifyNewMail)
+        {
+            return null;
+        }
+
+        var inbox = (await mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
+        IReadOnlyList<MessageSummary> newest = inbox is null ? []
+            : [.. (await mail.GetMessagesAsync(inbox.Id, 0, Math.Min(count, Named), cancellationToken).ConfigureAwait(false)).Where(m => m.IsUnread)];
+        var detail = preferences.NewMailDetail;
+        var samples = detail == NotificationDetail.Account ? [] : newest.Select(m => new NewMailSample(m.From?.Label ?? string.Empty, m.Subject, m.Preview)).ToList();
+        var (title, body) = Compose(account.EmailAddress, count, samples, detail, localizer);
+        return new NewMailAlert(title, body, inbox?.Id, count == 1 && newest.Count == 1 ? newest[0].Key : null);
+    }
 
     public static (string Title, string Body) Compose(string address, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer)
     {

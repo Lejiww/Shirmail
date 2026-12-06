@@ -90,6 +90,11 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
+    <!-- A phone: the names of the providers wrap instead of being cut -->
+    <Style Selector=":is(UserControl).paged Button.providerTile TextBlock.tileTitle">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextTrimming" Value="None" />
+    </Style>
     <Style Selector="Button.providerTile TextBlock.tileText">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
@@ -123,16 +128,17 @@
     </Style>
   </UserControl.Styles>
 
-  <Border Name="WelcomeCard" Classes="card dialogCard" Width="860" MaxWidth="{Binding $parent[Window].Bounds.Width, FallbackValue=860}"
+  <Border Name="WelcomeCard" Classes="card dialogCard" Width="860" MaxWidth="{Binding $parent[TopLevel].Bounds.Width, FallbackValue=860}"
           BoxShadow="{DynamicResource Shadow.Dialog}" Padding="0"
           AutomationProperties.Name="{l:Tr welcome.firstAccount}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
-    <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
+    <Border Name="WelcomeFrame" CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
     <Grid RowDefinitions="Auto,*">
     <!-- The accent of the application, across the card -->
     <Border Name="WelcomeAccent" Height="4" Background="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
-    <Grid Grid.Row="1" ColumnDefinitions="330,*">
+    <!-- Side by side on a computer; on a phone, two pages: what Shirmail is, then Next, then the first account -->
+    <Grid Grid.Row="1" Name="WelcomeColumns" ColumnDefinitions="330,*">
       <!-- What Shirmail is -->
       <Border Name="WelcomeHero" Background="{DynamicResource Brush.Nav.Background}">
         <Grid RowDefinitions="Auto,*,Auto">
@@ -168,13 +174,19 @@
               </Grid>
             </StackPanel>
           </StackPanel>
-          <TextBlock Grid.Row="2" Classes="featureText" Margin="32,0,32,24" Text="{l:Tr welcome.openSource}" />
+          <StackPanel Grid.Row="2" Margin="32,0,32,24" Spacing="16">
+            <TextBlock Classes="featureText" Text="{l:Tr welcome.openSource}" />
+            <Button Name="WelcomeNextButton" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="48"
+                    IsVisible="False" Click="OnNextClick" Content="{l:Tr welcome.next}" AutomationProperties.Name="{l:Tr welcome.next}" />
+          </StackPanel>
         </Grid>
       </Border>
 
       <!-- The first account -->
-      <Grid Grid.Column="1" RowDefinitions="*,Auto">
-        <StackPanel Margin="36,36,36,20" Spacing="18">
+      <Grid Grid.Column="1" Name="WelcomeChoices" RowDefinitions="*,Auto">
+        <StackPanel Name="WelcomeChoicesContent" Margin="36,36,36,20" Spacing="18">
+          <Button Name="WelcomeBackButton" Classes="icon" Content="{ui:Icon Back}" IsVisible="False" Click="OnBackClick" Margin="-10,0,0,-6"
+                  AutomationProperties.Name="{l:Tr welcome.back}" ToolTip.Tip="{l:Tr welcome.back}" />
           <StackPanel Spacing="6">
             <TextBlock Name="FirstAccountTitle" Classes="dialogTitle" FontSize="{DynamicResource FontSize.ListTitle}" FontWeight="SemiBold" Text="{l:Tr welcome.firstAccount}" IsVisible="{Binding IsFirstAccount}" />
             <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{l:Tr welcome.firstAccount.text}" IsVisible="{Binding IsFirstAccount}" />

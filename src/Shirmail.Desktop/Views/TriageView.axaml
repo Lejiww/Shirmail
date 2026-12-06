@@ -53,8 +53,8 @@
     <c:LengthConverter x:Key="ProgressLength" Unit="520" Minimum="4" />
   </UserControl.Resources>
 
-  <Border Name="TriageCard" Classes="card" Width="760" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr triage.title}">
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28,22,28,24">
+  <Border Name="TriageCard" Classes="card dialogCard" Width="760" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr triage.title}">
+    <Grid Name="TriageLayout" RowDefinitions="Auto,Auto,*,Auto" Margin="28,22,28,24">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="2">
           <TextBlock Name="TriageTitle" Classes="readingTitle" Text="{l:Tr triage.title}" />
@@ -63,16 +63,16 @@
         <Button Grid.Column="1" Name="TriageClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
                 AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr triage.close}" />
       </Grid>
-      <Border Grid.Row="1" Height="6" CornerRadius="3" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,16" HorizontalAlignment="Left" Width="520">
-        <Border Height="6" CornerRadius="3" Background="{DynamicResource Brush.Primary}" HorizontalAlignment="Left" Width="{Binding ProgressRatio, Converter={StaticResource ProgressLength}}" />
+      <Border Grid.Row="1" Name="TriageTrack" Height="6" CornerRadius="3" Background="{DynamicResource Brush.Divider}" Margin="0,12,0,16" HorizontalAlignment="Left" Width="520">
+        <Border Name="TriageFill" Height="6" CornerRadius="3" Background="{DynamicResource Brush.Primary}" HorizontalAlignment="Left" Width="{Binding ProgressRatio, Converter={StaticResource ProgressLength}}" />
       </Border>
 
       <!-- The message to decide on -->
       <Border Grid.Row="2" Name="TriageMessage" Classes="message" IsVisible="{Binding HasCurrent}" Padding="20,18" CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.App}" MinHeight="200">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid Name="TriageHeading" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Name="TriageSender" Text="{Binding Current.Sender, FallbackValue=''}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding DateText}" Margin="12,0,0,0" />
+            <TextBlock Grid.Column="1" Name="TriageDate" Classes="caption" Text="{Binding DateText}" Margin="12,0,0,0" />
           </Grid>
           <TextBlock Name="TriageSubject" Classes="subtitle" Text="{Binding Current.Subject, FallbackValue=''}" TextWrapping="Wrap" />
           <TextBlock Name="TriagePreview" Classes="secondary" Text="{Binding Current.Preview, FallbackValue=''}" TextWrapping="Wrap" MaxLines="8" />
@@ -96,7 +96,7 @@
 
       <!-- Decisions, with their keys -->
       <StackPanel Grid.Row="3" Spacing="10" Margin="0,18,0,0" IsVisible="{Binding HasCurrent}">
-        <WrapPanel HorizontalAlignment="Center">
+        <WrapPanel Name="TriageDecisions" HorizontalAlignment="Center">
           <StackPanel Spacing="4" Margin="4,0">
             <Button Name="TriageArchive" Classes="decision outline" Command="{Binding ArchiveCommand}">
               <StackPanel Spacing="4" HorizontalAlignment="Center">

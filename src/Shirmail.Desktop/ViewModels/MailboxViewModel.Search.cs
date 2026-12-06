@@ -18,23 +18,32 @@ public sealed partial class MailboxViewModel
     public static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(300);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon))]
     public partial string SearchText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon))]
     public partial bool FilterUnread { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon))]
     public partial bool FilterFlagged { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon))]
     public partial bool FilterAttachments { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon))]
     public partial bool FilterCurrentFolder { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title), nameof(TitleIcon), nameof(UnreadText))]
     public partial bool IsSearchActive { get; set; }
+
+    /// <summary>Only the flagged messages, nothing typed: the list is named "Flagged", not "Search results".</summary>
+    public bool IsFlaggedView => IsSearchActive && FilterFlagged && !FilterUnread && !FilterAttachments && !FilterCurrentFolder
+        && string.IsNullOrWhiteSpace(SearchText);
 
     public bool HasActiveFilters => FilterUnread || FilterFlagged || FilterAttachments || FilterCurrentFolder;
 

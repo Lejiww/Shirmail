@@ -163,6 +163,12 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
                 _groupsStale = false;
                 RefreshGroups();
             }
+
+            // Ticked rows that left the list (read again, moved elsewhere) are no longer ticked.
+            if (_groupUpdates == 0 && IsPicking && _selection.Any(item => !Messages.Contains(item)))
+            {
+                SetSelection([.. Messages.Where(m => m.IsPicked)]);
+            }
         }
     }
 
@@ -204,13 +210,32 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task ReplyAsync() => SelectedMessage is { } item ? StartReplyAsync(item, Reading, replyAll: false) : Task.CompletedTask;
+    private Task ReplyAsync() => WithReadingAsync(reading => StartReplyAsync(reading.Item, reading.Pane, replyAll: false));
 
     [RelayCommand]
-    private Task ReplyAllAsync() => SelectedMessage is { } item ? StartReplyAsync(item, Reading, replyAll: true) : Task.CompletedTask;
+    private Task ReplyAllAsync() => WithReadingAsync(reading => StartReplyAsync(reading.Item, reading.Pane, replyAll: true));
 
     [RelayCommand]
-    private Task ForwardAsync() => SelectedMessage is { } item ? ForwardAsync(item, Reading) : Task.CompletedTask;
+    private Task ForwardAsync() => WithReadingAsync(reading => ForwardAsync(reading.Item, reading.Pane));
+
+    /// <summary>
+    /// Runs an answer on the message it is about: the one shown, or the row of a long press, read in a pane of its
+    /// own for its content without being opened.
+    /// </summary>
+    private async Task WithReadingAsync(Func<(MessageItemViewModel Item, ReadingViewModel Pane), Task> answer)
+    {
+        if (_menuTarget is { } row && !ReferenceEquals(row, SelectedMessage))
+        {
+            _menuTarget = null;
+            using var pane = CreateReading();
+            await pane.ShowAsync(row, _lifetime.Token);
+            await answer((row, pane));
+        }
+        else if (SelectedMessage is { } item)
+        {
+            await answer((item, Reading));
+        }
+    }
 
     /// <summary>Opens a reply to <paramref name="item"/>, quoting the content loaded in <paramref name="reading"/>.</summary>
     /// <summary>Opens a reply to <paramref name="item"/>; it keeps the whole References chain of the conversation, read from the cache.</summary>
@@ -246,6 +271,17 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     public IReadOnlyList<FolderItemViewModel> MoveTargets => IsUnified
         ? [.. _ownerFolders.Where(f => f.Folder.IsSelectable && f.Folder.Id != SelectedMessage?.Summary.FolderId)]
         : [.. SystemFolders.Concat(UserFolders).Where(f => f.Folder.IsSelectable && f.Folder.Id != SelectedFolder?.Folder.Id)];
+
+    /// <summary>
+    /// The folder the message shown is in (in the unified inbox, once its account's folders are read), so that a
+    /// message found by a search or among every inbox still says where it is.
+    /// </summary>
+    public FolderItemViewModel? ShownFolder => SelectedMessage is { } shown
+        ? (IsUnified ? _ownerFolders : SystemFolders.Concat(UserFolders)).FirstOrDefault(f => f.Folder.Id == shown.Summary.FolderId)
+        : null;
+
+    /// <summary>"In Inbox": the folder of the message shown, for screen readers and the tooltip.</summary>
+    public string ShownFolderText => ShownFolder is { } folder ? _localizer.Format("reading.folder", ("folder", folder.FullName)) : string.Empty;
 
     /// <summary>The account a message belongs to.</summary>
     internal Account AccountOf(MessageItemViewModel item) => item.Owner ?? Account;
@@ -291,9 +327,9 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     public partial bool IsLoadingMore { get; set; }
 
     /// <summary>Icon of what the list shows (folder, all inboxes, search), on the coloured chip next to the title.</summary>
-    public Icons.IconKind TitleIcon => IsSearchActive ? Icons.IconKind.Search : IsUnified ? UnifiedIcon(UnifiedRole) : SelectedFolder?.Icon ?? Icons.IconKind.Inbox;
+    public Icons.IconKind TitleIcon => IsFlaggedView ? Icons.IconKind.Star : IsSearchActive ? Icons.IconKind.Search : IsUnified ? UnifiedIcon(UnifiedRole) : SelectedFolder?.Icon ?? Icons.IconKind.Inbox;
 
-    public string Title => IsSearchActive ? _localizer["search.title"] : IsUnified ? _localizer[UnifiedTitleKey(UnifiedRole)] : SelectedFolder?.Name ?? string.Empty;
+    public string Title => IsFlaggedView ? _localizer["nav.flaggedEverywhere"] : IsSearchActive ? _localizer["search.title"] : IsUnified ? _localizer[UnifiedTitleKey(UnifiedRole)] : SelectedFolder?.Name ?? string.Empty;
 
     /// <summary>
     /// Under the title, in small: the mailbox the list belongs to (the account's address, or the addresses of every
@@ -434,6 +470,9 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedMessageChanged(MessageItemViewModel? value)
     {
+        _menuTarget = null;
+        OnPropertyChanged(nameof(ShownFolder));
+        OnPropertyChanged(nameof(ShownFolderText));
         OnPropertyChanged(nameof(PositionText));
         if (value is null && Reading.Message is not null)
         {
@@ -483,6 +522,8 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         {
             _ownerFolders = FolderLayout.Rows(folders, _localizer);
             OnPropertyChanged(nameof(MoveTargets));
+            OnPropertyChanged(nameof(ShownFolder));
+            OnPropertyChanged(nameof(ShownFolderText));
         }
     }
 

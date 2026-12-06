@@ -23,7 +23,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Danger.Foreground}" />
     </Style>
   </UserControl.Styles>
-  <Border Classes="card" Width="480" BoxShadow="{DynamicResource Shadow.Dialog}" Padding="28,24">
+  <Border Classes="card dialogCard" Width="480" BoxShadow="{DynamicResource Shadow.Dialog}" Padding="28,24">
     <StackPanel Spacing="18">
       <StackPanel Orientation="Horizontal" Spacing="12">
         <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Status}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsDestructive}" />

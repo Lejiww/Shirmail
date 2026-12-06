@@ -2,15 +2,22 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
 
 namespace Shirmail.Desktop.Views;
 
-public sealed partial class SettingsView : UserControl
+public sealed partial class SettingsView : UserControl, IStepBack
 {
     private SettingsViewModel? _viewModel;
+    private bool _paged;
+    private bool _sectionShown;
 
     public SettingsView()
     {
@@ -41,9 +48,82 @@ public sealed partial class SettingsView : UserControl
         }
     }
 
+    /// <summary>
+    /// Narrow (a phone): one column. The sections are a list; a tap opens the section as a page, Back returns
+    /// to the list. Wide: the sections beside the chosen one, as designed.
+    /// </summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var paged = e.NewSize.Width < WelcomeView.PagedWidth;
+        if (paged == _paged)
+        {
+            return;
+        }
+
+        _paged = paged;
+        Classes.Set("paged", paged);
+        SettingsSections.Classes.Set("paged", paged);
+        ThemeBox.Classes.Set("paged", paged);
+        NotificationDetailChoices.Classes.Set("paged", paged);
+        ReminderDetailChoices.Classes.Set("paged", paged);
+        SettingsColumns.ColumnDefinitions = paged ? new ColumnDefinitions("*") : new ColumnDefinitions("272,*");
+        Grid.SetColumn(SectionPane, paged ? 0 : 1);
+        if (paged)
+        {
+            SectionsPane.BorderThickness = default;
+            // The list is the page itself on a phone: same surface as the section pages, no grey panel.
+            SectionsPane.Bind(Border.BackgroundProperty, SectionsPane.GetResourceObservable("Brush.Surface.Card"));
+            SectionsContent.Margin = new Thickness(12, 4, 12, 12);
+            SectionHeader.Margin = new Thickness(20, 4, 12, 6);
+            SectionBody.Margin = new Thickness(16, 8, 16, 24);
+        }
+        else
+        {
+            SectionsPane.BorderThickness = new Thickness(0, 0, 1, 0);
+            SectionsPane.Bind(Border.BackgroundProperty, SectionsPane.GetResourceObservable("Brush.Surface.App"));
+            SectionsContent.Margin = new Thickness(14, 20, 14, 14);
+            SectionHeader.Margin = new Thickness(32, 22, 18, 6);
+            SectionBody.Margin = new Thickness(32, 12, 32, 28);
+        }
+
+        ShowStep();
+    }
+
+    private void ShowStep()
+    {
+        SectionsPane.IsVisible = !_paged || !_sectionShown;
+        SectionPane.IsVisible = !_paged || _sectionShown;
+    }
+
+    private void OnSectionTapped(object? sender, TappedEventArgs e)
+    {
+        if (_paged && e.Source is Visual source && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null)
+        {
+            _sectionShown = true;
+            ShowStep();
+            SettingsPages.Offset = default;
+        }
+    }
+
+    public bool GoBack()
+    {
+        if (!_paged || !_sectionShown)
+        {
+            return false;
+        }
+
+        _sectionShown = false;
+        ShowStep();
+        return true;
+    }
+
     protected override void OnLoaded(Avalonia.Interactivity.RoutedEventArgs e)
     {
         base.OnLoaded(e);
-        ThemeBox.Focus();
+        if (!_paged)
+        {
+            ThemeBox.Focus();
+        }
     }
 }

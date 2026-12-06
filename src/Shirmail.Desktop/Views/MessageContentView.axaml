@@ -71,7 +71,27 @@
     </StackPanel>
     <!-- HTML: privacy notices (remote images, tracking pixels) and format switch -->
     <StackPanel Spacing="8" IsVisible="{Binding HasHtml}">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+      <!-- A phone: what privacy kept out, on one line; the choices on a page of their own -->
+      <Button Name="PrivacyRow" Classes="icon" Width="NaN" Height="NaN" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+              Padding="10,8" IsVisible="False" Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}"
+              AutomationProperties.Name="{l:Tr reading.privacy.title}">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <ContentControl Content="{ui:Icon Lock}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <TextBlock Grid.Column="1" Name="PrivacySummary" Classes="caption" Text="{Binding PrivacySummaryText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="10,0,0,0">
+            <TextBlock Text="{l:Tr reading.privacy.show}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" VerticalAlignment="Center" />
+            <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+        <Button.Flyout>
+          <Flyout>
+            <StackPanel Name="PrivacyPage" Spacing="14">
+              <TextBlock Classes="readingTitle" FontSize="20" Text="{l:Tr reading.privacy.title}" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Grid Name="ImagesNoticeRow" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
         <ContentControl Content="{ui:Icon Lock}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,8,0"
                         IsVisible="{Binding HasBlockedImages}" />
         <TextBlock Grid.Column="1" Name="BlockedImagesNotice" Classes="caption" Text="{Binding BlockedImagesText}" TextWrapping="Wrap"
@@ -96,12 +116,12 @@
       <!-- Tracking pixels: detected before any request, blocked unless the user decides otherwise -->
       <Border Name="TrackerNotice" IsVisible="{Binding ShowTrackerNotice}" Background="{DynamicResource Brush.Surface.App}"
               CornerRadius="{DynamicResource Radius.Control}" Padding="10,7">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Grid Name="TrackerNoticeRow" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
           <ContentControl Content="{ui:Icon Tracker}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Name="TrackerNoticeText" Classes="caption" Text="{Binding TrackerNoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <!-- The text takes what the buttons leave, and wraps: never under them -->
+          <DockPanel Grid.Column="1" VerticalAlignment="Center">
             <!-- What a tracking pixel is, then what is known of each one. Addresses are plain text: opening one would be the request that was blocked. -->
-            <Button Name="TrackerInfo" Classes="icon small" Content="{ui:Icon Info}" VerticalAlignment="Center"
+            <Button Name="TrackerInfo" DockPanel.Dock="Right" Classes="icon small" Content="{ui:Icon Info}" VerticalAlignment="Center"
                     AutomationProperties.Name="{l:Tr reading.trackers.details}" AutomationProperties.HelpText="{l:Tr reading.trackers.info}"
                     ToolTip.ShowDelay="150">
               <ToolTip.Tip>
@@ -153,10 +173,11 @@
                 </Flyout>
               </Button.Flyout>
             </Button>
-            <ToggleButton Name="HighlightTrackersButton" Classes="icon" Width="{DynamicResource Size.IconButton.Small}" Height="{DynamicResource Size.IconButton.Small}"
+            <ToggleButton Name="HighlightTrackersButton" DockPanel.Dock="Right" Classes="icon" Width="{DynamicResource Size.IconButton.Small}" Height="{DynamicResource Size.IconButton.Small}"
                           Padding="0" VerticalAlignment="Center" Content="{ui:Icon Highlight, SizeKey=Size.Icon.Small}" IsChecked="{Binding HighlightTrackers}"
                           AutomationProperties.Name="{l:Tr reading.trackers.highlight}" ToolTip.Tip="{l:Tr reading.trackers.highlight}" />
-          </StackPanel>
+            <TextBlock Name="TrackerNoticeText" Classes="caption" Text="{Binding TrackerNoticeText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,6,0" />
+          </DockPanel>
           <Button Grid.Column="2" Name="LoadTrackersButton" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding LoadTrackersCommand}"
                   IsVisible="{Binding TrackersBlocked}" IsEnabled="{Binding !IsLoadingImages}">
             <TextBlock Text="{l:Tr reading.trackers.load}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />

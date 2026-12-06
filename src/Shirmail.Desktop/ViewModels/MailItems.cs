@@ -122,6 +122,9 @@ public sealed partial class FolderItemViewModel : ObservableObject
 
     public bool HasBadge => BadgeText is not null;
 
+    /// <summary>Unread messages in the folder itself (its menu offers to mark them all read).</summary>
+    public bool HasUnread => Folder.UnreadCount > 0;
+
     public bool IsPrimaryBadge { get; }
 
     public bool IsSystem => Folder.IsSystem;
@@ -173,6 +176,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>Set when the row stands for a conversation (its newest message in the folder).</summary>
     public Conversation? Conversation => Summary.Conversation;
+
+    /// <summary>Ticked with a finger among other rows, without being opened (a phone).</summary>
+    [ObservableProperty]
+    public partial bool IsPicked { get; set; }
 
     /// <summary>Messages the list actions apply to: the whole conversation in the folder, or this message.</summary>
     public IReadOnlyList<MessageKey> Keys => Summary.Conversation?.FolderKeys ?? [Summary.Key];

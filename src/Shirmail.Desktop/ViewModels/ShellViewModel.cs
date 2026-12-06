@@ -237,16 +237,20 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
     [RelayCommand]
     private Task ShowUnreadEverywhereAsync() => ShowUnifiedAsync(unreadOnly: true);
 
-    /// <summary>The flagged messages of every account, in every folder, newest first.</summary>
+    /// <summary>The flagged messages of every account (of the only one, when there is one), in every folder, newest first.</summary>
     [RelayCommand]
     private async Task ShowFlaggedEverywhereAsync()
     {
-        if (Mailbox is not { } mailbox || !HasSeveralAccounts)
+        if (Mailbox is not { } mailbox)
         {
             return;
         }
 
-        await ShowUnifiedAsync(unreadOnly: false);
+        if (HasSeveralAccounts)
+        {
+            await ShowUnifiedAsync(unreadOnly: false);
+        }
+
         mailbox.FilterFlagged = true;
         await mailbox.RunSearchAsync(CancellationToken.None);
     }
@@ -449,7 +453,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
     public partial ObservableObject? Overlay { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAccounts), nameof(AccountInitial), nameof(AccountLabel), nameof(IsAllInboxesShown), nameof(IsUnreadEverywhereShown), nameof(IsFlaggedEverywhereShown),
+    [NotifyPropertyChangedFor(nameof(HasAccounts), nameof(IsMailWithAccounts), nameof(AccountInitial), nameof(AccountLabel), nameof(IsAllInboxesShown), nameof(IsUnreadEverywhereShown), nameof(IsFlaggedEverywhereShown),
         nameof(IsUnifiedSentShown), nameof(IsUnifiedDraftsShown), nameof(IsUnifiedSpamShown))]
     public partial MailboxViewModel? Mailbox { get; set; }
 

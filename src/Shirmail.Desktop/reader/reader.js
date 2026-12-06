@@ -469,6 +469,82 @@
     post({ type: 'key', key, ctrl, shift: event.shiftKey, alt: event.altKey });
   }, true);
 
+  // ---- Going to the next message like turning a card: the page leaves on one side, the next comes from the other ----
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let leaving = null;
+  let leftTowardsNext = false;
+  const slideOut = (next) => {
+    if (still.matches || !document.body.animate) {
+      return;
+    }
+
+    leftTowardsNext = next;
+    if (leaving) {
+      leaving.cancel();
+    }
+
+    leaving = document.body.animate(
+      [{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${next ? -35 : 35}%)`, opacity: 0 }],
+      { duration: 140, easing: 'ease-in', fill: 'forwards' });
+    // No message came after all: the page comes back.
+    const mine = leaving;
+    setTimeout(() => {
+      if (leaving === mine) {
+        leaving = null;
+        mine.cancel();
+      }
+    }, 2000);
+  };
+  const slideIn = () => {
+    if (!leaving) {
+      return;
+    }
+
+    leaving.cancel();
+    leaving = null;
+    document.body.animate(
+      [{ transform: `translateX(${leftTowardsNext ? 35 : -35}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
+      { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  };
+
+  // ---- A finger swept sideways: the next or the previous message (the application decides, on a phone) ----
+  // Not when the sweep scrolled something wide (a table, a picture) or could have.
+  let sweep = null;
+  const wideAncestors = (node) => {
+    const found = [];
+    for (let el = node instanceof Element ? node : node && node.parentElement; el; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1) {
+        found.push([el, el.scrollLeft]);
+      }
+    }
+
+    return found;
+  };
+  document.addEventListener('touchstart', (event) => {
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    sweep = touch ? { x: touch.clientX, y: touch.clientY, at: Date.now(), wide: wideAncestors(event.target) } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    const start = sweep;
+    sweep = null;
+    const touch = event.changedTouches.length === 1 ? event.changedTouches[0] : null;
+    if (!start || !touch || Date.now() - start.at > 700) {
+      return;
+    }
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) / 2) {
+      return;
+    }
+
+    const scrolled = start.wide.some(([el, left]) => el.scrollLeft !== left
+      || (dx < 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0));
+    if (!scrolled) {
+      post({ type: 'swipe', action: dx < 0 ? 'next' : 'previous' });
+    }
+  }, { passive: true });
+
   if (host) {
     host.addEventListener('message', (event) => {
       let message;
@@ -480,8 +556,12 @@
 
       if (message && message.type === 'show' && typeof message.html === 'string') {
         show(message.html);
+        slideIn();
       } else if (message && message.type === 'thread' && message.model && Array.isArray(message.model.items)) {
         showThread(message);
+        slideIn();
+      } else if (message && message.type === 'slide') {
+        slideOut(message.next === true);
       }
     });
   }

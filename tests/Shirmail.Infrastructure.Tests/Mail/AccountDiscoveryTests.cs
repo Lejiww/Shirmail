@@ -141,7 +141,7 @@ public sealed class AccountDiscoveryTests
     public async Task Unresponsive_server_is_abandoned_after_the_request_timeout()
     {
         var handler = new FakeWeb(_ => (HttpStatusCode.OK, Ovh)) { Delay = TimeSpan.FromSeconds(30) };
-        var lookup = new MailSettingsLookup(new HttpClient(handler), MailSettingsLookup.CreateResolver(), NullLogger<MailSettingsLookup>.Instance, TimeSpan.FromMilliseconds(100));
+        var lookup = new MailSettingsLookup(new HttpClient(handler), new DnsResolver(), NullLogger<MailSettingsLookup>.Instance, TimeSpan.FromMilliseconds(100));
 
         Assert.Null(await lookup.FromProviderDatabaseAsync("ovh.net", "ada@atelier-nord.example", Token));
     }
@@ -157,7 +157,7 @@ public sealed class AccountDiscoveryTests
     }
 
     private static MailSettingsLookup Lookup(FakeWeb handler) =>
-        new(new HttpClient(handler), MailSettingsLookup.CreateResolver(), NullLogger<MailSettingsLookup>.Instance);
+        new(new HttpClient(handler), new DnsResolver(), NullLogger<MailSettingsLookup>.Instance);
 
     private sealed class FakeWeb(Func<Uri, (HttpStatusCode Status, string Body)> respond) : HttpMessageHandler
     {

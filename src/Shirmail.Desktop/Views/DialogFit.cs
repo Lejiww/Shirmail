@@ -20,9 +20,17 @@ internal static class DialogFit
     public static double Length(double available, double max, double margin = WindowMargin, double min = 0) =>
         double.IsInfinity(available) ? max : Math.Max(min, Math.Min(max, available - margin));
 
+    /// <summary>On a phone every dialog is a full-screen page: cards are not sized, they fill the screen.</summary>
+    public static bool FillsScreen { get; set; }
+
     /// <summary>Sets <paramref name="property"/> only when it changes (a measure pass must not invalidate itself).</summary>
     public static void Set(Layoutable target, StyledProperty<double> property, double value)
     {
+        if (FillsScreen)
+        {
+            value = property == Layoutable.MaxWidthProperty || property == Layoutable.MaxHeightProperty ? double.PositiveInfinity : double.NaN;
+        }
+
         if (!target.GetValue(property).Equals(value))
         {
             target.SetValue(property, value);

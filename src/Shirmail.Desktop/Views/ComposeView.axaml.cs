@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -24,6 +26,76 @@ public sealed partial class ComposeView : UserControl
     private int _suggestion;
     private bool _accepting;
 
+    /// <summary>
+    /// On a phone the fields and the text scroll together, as one page, and the bar with Send stays at the bottom,
+    /// just above the keyboard. The text grows with what is written instead of scrolling inside its own box.
+    /// The bar keeps what a finger needs: saving the draft is automatic, and Back keeps it too.
+    /// </summary>
+    private ScrollViewer? _phonePage;
+
+    /// <summary>
+    /// Formatted text is written in the system web view, which scrolls by itself and cannot move inside a page:
+    /// the fields stay above it, and it takes the rest of the screen.
+    /// </summary>
+    private void UpdatePhoneLayout()
+    {
+        if (_phonePage is not null)
+        {
+            Grid.SetRowSpan(_phonePage, Compose is { IsFormatted: true } ? 1 : 3);
+        }
+    }
+
+    /// <summary>
+    /// Writing in the formatted text on a phone: the fields fold away while the keyboard is open, so the text
+    /// being written keeps the little height left above the keyboard. They come back with the keyboard's going.
+    /// </summary>
+    private void OnKeyboardChanged(object? sender, Avalonia.Controls.Platform.InputPaneStateEventArgs e)
+    {
+        if (_phonePage is null)
+        {
+            return;
+        }
+
+        var inFields = _topLevel?.FocusManager?.GetFocusedElement() is Visual focused
+            && focused.FindAncestorOfType<ScrollViewer>(includeSelf: true) == _phonePage;
+        _phonePage.IsVisible = e.NewState != Avalonia.Controls.Platform.InputPaneState.Open
+            || Compose is not { IsFormatted: true } || inFields;
+    }
+
+    private void OnComposeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ComposeViewModel.IsFormatted))
+        {
+            UpdatePhoneLayout();
+        }
+    }
+
+    private void ArrangeForPhone()
+    {
+        ComposeGrid.Children.Remove(ComposeHeader);
+        ComposeGrid.Children.Remove(BodyBox);
+        ComposeGrid.Children.Remove(ComposeExtras);
+        ComposeHeader.Margin = new Thickness(12, 4, 12, 0);
+        BodyBox.Margin = new Thickness(8, 8, 8, 0);
+        BodyBox.MinHeight = 240;
+        ScrollViewer.SetVerticalScrollBarVisibility(BodyBox, ScrollBarVisibility.Disabled);
+        ComposeExtras.Margin = new Thickness(14, 8, 14, 12);
+        var page = _phonePage = new ScrollViewer
+        {
+            Name = "ComposePage",
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new StackPanel { Children = { ComposeHeader, BodyBox, ComposeExtras } },
+        };
+        Grid.SetRow(page, 1);
+        Grid.SetRowSpan(page, 3);
+        ComposeGrid.Children.Add(page);
+
+        ComposeFooter.Margin = new Thickness(12, 8, 12, 10);
+        SendAndArchiveLabel.IsVisible = false;
+        SaveDraftButton.IsVisible = false;
+        ComposeStatus.IsVisible = false;
+    }
+
     public ComposeView()
     {
         InitializeComponent();
@@ -34,6 +106,10 @@ public sealed partial class ComposeView : UserControl
         }
 
         RecipientList.AddHandler(PointerPressedEvent, OnSuggestionPressed, RoutingStrategies.Tunnel);
+        if (DeviceTraits.IsPhone)
+        {
+            ArrangeForPhone();
+        }
 
         // Files dragged from the explorer onto the message are attached.
         ComposeRoot.AddHandler(DragDrop.DragEnterEvent, OnFilesDragOver);
@@ -82,6 +158,10 @@ public sealed partial class ComposeView : UserControl
         _topLevel = TopLevel.GetTopLevel(this);
         _topLevel?.AddHandler(KeyDownEvent, OnRecipientKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         _topLevel?.AddHandler(KeyDownEvent, OnEscapeKeyDown, RoutingStrategies.Bubble);
+        if (_phonePage is not null && _topLevel?.InputPane is { } keyboard)
+        {
+            keyboard.StateChanged += OnKeyboardChanged;
+        }
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
@@ -89,6 +169,11 @@ public sealed partial class ComposeView : UserControl
         _autoSave.Stop();
         _topLevel?.RemoveHandler(KeyDownEvent, OnRecipientKeyDown);
         _topLevel?.RemoveHandler(KeyDownEvent, OnEscapeKeyDown);
+        if (_topLevel?.InputPane is { } keyboard)
+        {
+            keyboard.StateChanged -= OnKeyboardChanged;
+        }
+
         _topLevel = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -277,13 +362,17 @@ public sealed partial class ComposeView : UserControl
         if (_subscribed is not null)
         {
             _subscribed.TemplateInserted -= OnTemplateInserted;
+            _subscribed.PropertyChanged -= OnComposeChanged;
         }
 
         _subscribed = Compose;
         if (_subscribed is not null)
         {
             _subscribed.TemplateInserted += OnTemplateInserted;
+            _subscribed.PropertyChanged += OnComposeChanged;
         }
+
+        UpdatePhoneLayout();
     }
 
     /// <summary>A template chosen: the list closes; in plain text, the text goes where the caret is.</summary>

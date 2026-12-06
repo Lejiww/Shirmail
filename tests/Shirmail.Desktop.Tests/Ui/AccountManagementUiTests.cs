@@ -3,6 +3,9 @@
 // Based on Shirmail, created by Lejiww
 
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.VisualTree;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Preferences;
@@ -84,6 +87,40 @@ public sealed class AccountManagementUiTests
         UiHarness.Run(() => page.MoveUpCommand.ExecuteAsync(null));
         UiHarness.WaitUntil(() => shell.Accounts[0].Account.Id == work.Id, "new order");
         Assert.Equal(work.Id, page.Items[0].Account.Id);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_account_dragged_by_its_handle_takes_its_new_place_and_stays_selected()
+    {
+        var (harness, shell, window, work) = Open();
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenAccountsCommand.ExecuteAsync(null));
+        var page = Assert.IsType<AccountsSettingsViewModel>(shell.Overlay);
+        UiHarness.Pump();
+        Assert.NotEqual(work.Id, page.Items[0].Account.Id);
+
+        // The arrow keeps the account selected: it can be moved again at once.
+        page.SelectedItem = page.Items.Single(i => i.Account.Id == work.Id);
+        UiHarness.Run(() => page.MoveUpCommand.ExecuteAsync(null));
+        Assert.Equal(work.Id, page.Items[0].Account.Id);
+        Assert.Equal(work.Id, page.SelectedItem?.Account.Id);
+        Assert.True(page.MoveDownCommand.CanExecute(null));
+
+        // Work, now first, dragged by its handle below the other account.
+        var list = UiHarness.Find<ListBox>(window, "AccountsPageList");
+        var handle = list.GetVisualDescendants().OfType<Border>()
+            .First(b => b.Name == "DragHandle" && b.DataContext is AccountSettingsItemViewModel { } item && item.Account.Id == work.Id);
+        var start = handle.TranslatePoint(new Avalonia.Point(handle.Bounds.Width / 2, handle.Bounds.Height / 2), window)!.Value;
+        var row = handle.FindAncestorOfType<ListBoxItem>()!;
+        var end = start + new Avalonia.Point(0, row.Bounds.Height + 10);
+        window.MouseDown(start, Avalonia.Input.MouseButton.Left);
+        window.MouseMove(start + new Avalonia.Point(0, 20));
+        window.MouseMove(end);
+        window.MouseUp(end, Avalonia.Input.MouseButton.Left);
+        UiHarness.WaitUntil(() => page.Items[^1].Account.Id == work.Id, "dragged below");
+        UiHarness.WaitUntil(() => shell.Accounts[^1].Account.Id == work.Id, "new order saved");
+        Assert.Equal(work.Id, page.SelectedItem?.Account.Id);
         window.Close();
     }
 

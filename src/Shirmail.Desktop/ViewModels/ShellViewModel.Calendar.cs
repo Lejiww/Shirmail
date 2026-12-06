@@ -18,10 +18,13 @@ public sealed partial class ShellViewModel : ICalendarHost
     public partial CalendarViewModel? CalendarPage { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMailShown))]
+    [NotifyPropertyChangedFor(nameof(IsMailShown), nameof(IsMailWithAccounts))]
     public partial bool IsCalendarShown { get; set; }
 
     public bool IsMailShown => !IsCalendarShown;
+
+    /// <summary>Mail is shown and there is an account to act on (search, write a message).</summary>
+    public bool IsMailWithAccounts => IsMailShown && HasAccounts;
 
     public bool HasCalendar => _services.Calendar is not null;
 

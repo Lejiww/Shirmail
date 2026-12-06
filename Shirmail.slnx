@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Shirmail.App/Shirmail.App.csproj" />
     <Project Path="src/Shirmail.Application/Shirmail.Application.csproj" />
+    <Project Path="src/Shirmail.Composition/Shirmail.Composition.csproj" />
     <Project Path="src/Shirmail.Desktop/Shirmail.Desktop.csproj" />
     <Project Path="src/Shirmail.Domain/Shirmail.Domain.csproj" />
     <Project Path="src/Shirmail.Infrastructure.Calendar/Shirmail.Infrastructure.Calendar.csproj" />

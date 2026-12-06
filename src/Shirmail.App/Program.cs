@@ -13,6 +13,7 @@ using Shirmail.Application.Compose;
 using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
+using Shirmail.Composition;
 using Shirmail.Desktop;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
@@ -68,126 +69,10 @@ internal static partial class Program
     internal static ServiceProvider ConfigureServices(AppDataPaths paths)
     {
         var services = new ServiceCollection();
-        services.AddLogging(logging =>
-        {
-            logging.SetMinimumLevel(LogLevel.Information);
-            logging.AddDebug();
-            logging.AddProvider(new FileLoggerProvider(paths.LogsDirectory));
-        });
+        services.AddShirmailCore(paths, AppContext.BaseDirectory);
 
-        services.AddSingleton(paths);
-        services.AddSingleton(TimeProvider.System);
-
-        // Infrastructure
-        services.AddSingleton<IPreferencesStore, JsonPreferencesStore>();
+        // Adapters of the desktop systems
         services.AddSingleton(SecretVaultFactory.CreateForCurrentPlatform());
-        services.AddSingleton<LocalDatabaseKey>();
-        // The local database is encrypted with a key kept in the credential store.
-        services.AddSingleton(sp => new SqliteDatabase(
-            paths.DatabaseFile,
-            sp.GetRequiredService<ILogger<SqliteDatabase>>(),
-            sp.GetRequiredService<LocalDatabaseKey>().GetOrCreateAsync));
-        services.AddSingleton<IAccountRepository, SqliteAccountRepository>();
-        services.AddSingleton<SqliteMailStore>();
-        services.AddSingleton<IMailStore>(sp => sp.GetRequiredService<SqliteMailStore>());
-        services.AddSingleton<IMessageSearch, SqliteMessageSearch>();
-        services.AddSingleton<IPendingOperationStore, SqlitePendingOperationStore>();
-        services.AddSingleton<IDraftStore, SqliteDraftStore>();
-        services.AddSingleton<ITemplateStore, SqliteTemplateStore>();
-        // One calendar store, shared by its three interfaces.
-        services.AddSingleton<SqliteCalendarStore>();
-        services.AddSingleton<ICalendarStore>(sp => sp.GetRequiredService<SqliteCalendarStore>());
-        services.AddSingleton<IReminderStateStore>(sp => sp.GetRequiredService<SqliteCalendarStore>());
-        services.AddSingleton<ICalendarSyncStore>(sp => sp.GetRequiredService<SqliteCalendarStore>());
-        services.AddSingleton<IRecurrenceExpander, IcalRecurrenceExpander>();
-        services.AddSingleton<ICalendarCodec, IcalCalendarCodec>();
-        services.AddSingleton<ISenderListStore, SqliteSenderListStore>();
-        services.AddSingleton<IContactStore, SqliteContactStore>();
-        services.AddSingleton<IOutboxStore, SqliteOutboxStore>();
-        services.AddSingleton<IMimeComposer, MimeKitComposer>();
-        services.AddSingleton<ISmtpSender, MailKitSmtpSender>();
-        services.AddSingleton(new MailConnectionOptions());
-        services.AddSingleton<IMailServerProbe, MailKitServerProbe>();
-        services.AddSingleton<IImapSessionFactory, MailKitImapSessionFactory>();
-        services.AddSingleton<IRemoteImages, RemoteImageLoader>();
-        services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
-        services.AddSingleton<IOAuthClient>(sp => new OAuthHttpClient(
-            OAuthClientRegistrations.Load(Path.Combine(AppContext.BaseDirectory, "oauth")),
-            sp.GetRequiredService<HttpClient>(),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<OAuthHttpClient>>()));
-        services.AddSingleton<IAccountPictureStore>(sp => new FileAccountPictureStore(sp.GetRequiredService<AppDataPaths>().PicturesDirectory));
-        services.AddSingleton<IAccountPictureSource, HttpAccountPictureSource>();
-        services.AddSingleton(sp => new CalDavServer(
-            new HttpClient(CalDavServer.CreateHandler()) { Timeout = TimeSpan.FromSeconds(60) },
-            MailSettingsLookup.CreateResolver(),
-            sp.GetRequiredService<ILogger<CalDavServer>>()));
-        services.AddSingleton(sp => new GraphCalendarServer(
-            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
-            sp.GetRequiredService<ICalendarCodec>(),
-            sp.GetRequiredService<ILogger<GraphCalendarServer>>()));
-        services.AddSingleton<ICalendarServer, CalendarServerRouter>();
-        services.AddSingleton<IMailRuleStore, SqliteMailRuleStore>();
-        services.AddSingleton<IOneClickUnsubscriber, HttpOneClickUnsubscriber>();
-        services.AddSingleton<IUnsubscribeQueueStore, SqliteUnsubscribeQueueStore>();
-
-        // Application use cases
-        services.AddSingleton<IMailSettingsLookup>(sp => new MailSettingsLookup(
-            sp.GetRequiredService<HttpClient>(),
-            MailSettingsLookup.CreateResolver(),
-            sp.GetRequiredService<ILogger<MailSettingsLookup>>()));
-        services.AddTransient<DiscoverAccountSettings>();
-        services.AddTransient<TestAccountConnection>();
-        services.AddTransient<AddAccount>();
-        services.AddTransient<ManageAccounts>();
-        services.AddTransient<EditAccountConnection>();
-        services.AddSingleton<AccountPictures>();
-        services.AddSingleton<AccountCredentials>();
-        services.AddTransient<OAuthSignIn>();
-        services.AddSingleton<AccountQueries>();
-        services.AddSingleton<MailAccess>();
-        services.AddSingleton<MailQueries>();
-        services.AddSingleton<AccountLocks>();
-        services.AddSingleton<OperationProcessor>();
-        services.AddSingleton<SynchronizeAccount>();
-        services.AddSingleton<WatchInbox>();
-        services.AddSingleton<MessageActions>();
-        services.AddSingleton<SearchMessages>();
-        services.AddSingleton<AttachmentDownloads>();
-        services.AddSingleton<MessageImages>();
-        services.AddSingleton<Composer>();
-        services.AddSingleton<MessageTemplates>();
-        services.AddSingleton<CalendarQueries>();
-        services.AddSingleton<ManageEvents>();
-        services.AddSingleton<CalendarSetup>();
-        services.AddSingleton<EventReminders>();
-        services.AddSingleton<MeetingInvitations>();
-        services.AddSingleton<CalendarFiles>();
-        services.AddSingleton<CalendarSync>();
-        services.AddSingleton<SenderLists>();
-        services.AddSingleton<MailboxCleanup>();
-        services.AddSingleton<IRuleScriptEngine, Shirmail.Infrastructure.Scripting.JintRuleScriptEngine>();
-        services.AddSingleton<LocalizedQuoteTexts>();
-        services.AddSingleton<IQuoteTexts>(sp => sp.GetRequiredService<LocalizedQuoteTexts>());
-        services.AddSingleton<RuleMail>();
-        services.AddSingleton<MailRules>();
-        services.AddSingleton<SnoozeMessages>();
-        services.AddSingleton<SynchronizeAndSort>();
-        services.AddSingleton<MessageHeaders>();
-        services.AddSingleton<ManageFolders>();
-        services.AddSingleton<Unsubscriber>();
-        services.AddSingleton<UnsubscribeWorker>();
-        services.AddSingleton<OutboxProcessor>();
-        services.AddSingleton<SendMessage>();
-        services.AddSingleton<OutboxActions>();
-        services.AddSingleton(sp => new ContactBook(sp.GetRequiredService<IContactStore>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton(sp => new RecipientSuggestions(sp.GetRequiredService<IMailStore>(), sp.GetRequiredService<IAccountRepository>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ContactBook>()));
-
-        // Presentation
-        services.AddSingleton(sp => new LanguageCatalog(
-            [Path.Combine(AppContext.BaseDirectory, "languages"), paths.LanguagesDirectory],
-            sp.GetRequiredService<ILogger<LanguageCatalog>>()));
-        services.AddSingleton<AppearanceService>();
         services.AddSingleton<IFileDialogs, AvaloniaFileDialogs>();
         services.AddSingleton(Shirmail.Infrastructure.Platform.Notifications.DesktopNotifierFactory.CreateForCurrentPlatform());
         services.AddSingleton<INetworkMonitor, SystemNetworkMonitor>();
@@ -195,8 +80,6 @@ internal static partial class Program
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 
-    /// <summary>
-    /// The formatted editor runs in the system web view. It is offered when the editor page
     /// ships with the application and the platform backend registers; a runtime failure later falls
     /// back to plain text for that message. SHIRMAIL_PLAIN_EDITOR=1 forces plain text.
     /// </summary>
@@ -228,78 +111,9 @@ internal static partial class Program
     [LoggerMessage(Level = LogLevel.Warning, Message = "Formatted editor unavailable: web view platform not registered ({ExceptionType})")]
     private static partial void LogEditorUnavailable(ILogger logger, string exceptionType);
 
-    private static DesktopStartup CreateStartup(IServiceProvider services)
-    {
-        UiTasks.Logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Shirmail.Desktop.UiTasks");
-        StartupTimeline.Logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Shirmail.Startup");
-        StartupTimeline.Mark("services ready");
-        var store = services.GetRequiredService<IPreferencesStore>();
-        // Startup runs before the UI thread exists; blocking once here is intentional.
-        var preferences = store.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
-        var localizer = new Localizer(services.GetRequiredService<LanguageCatalog>().Discover(), preferences.Language);
-        var session = new PreferencesSession(preferences with { Language = localizer.CurrentLanguage });
-        services.GetRequiredService<LocalizedQuoteTexts>().Localizer = localizer;
-        var appearance = services.GetRequiredService<AppearanceService>();
 
-        AddAccountViewModel CreateAddAccount() => new(
-            services.GetRequiredService<DiscoverAccountSettings>(),
-            services.GetRequiredService<TestAccountConnection>(),
-            services.GetRequiredService<AddAccount>(),
-            services.GetRequiredService<OAuthSignIn>(),
-            localizer);
-        SettingsViewModel CreateSettings() => new(
-            session,
-            localizer,
-            appearance,
-            store,
-            services.GetRequiredService<ILogger<SettingsViewModel>>())
-        {
-            Startup = services.GetRequiredService<IStartupRegistration>(),
-        };
-
-        var shellServices = new ShellServices(
-            services.GetRequiredService<AccountQueries>(),
-            services.GetRequiredService<MailQueries>(),
-            services.GetRequiredService<SynchronizeAccount>(),
-            services.GetRequiredService<WatchInbox>(),
-            services.GetRequiredService<MessageActions>(),
-            services.GetRequiredService<SearchMessages>(),
-            services.GetRequiredService<ManageAccounts>(),
-            services.GetRequiredService<OAuthSignIn>(),
-            services.GetRequiredService<AttachmentDownloads>(),
-            services.GetRequiredService<MessageImages>(),
-            services.GetRequiredService<Composer>(),
-            services.GetRequiredService<SendMessage>(),
-            services.GetRequiredService<OutboxActions>(),
-            services.GetRequiredService<OutboxProcessor>(),
-            services.GetRequiredService<IFileDialogs>(),
-            services.GetRequiredService<IDesktopNotifier>(),
-            services.GetRequiredService<INetworkMonitor>(),
-            session,
-            localizer,
-            services.GetRequiredService<TimeProvider>(),
-            CreateAddAccount,
-            CreateSettings)
-        {
-            PreferencesStore = store,
-            ShowsWelcome = true,
-            Recipients = services.GetRequiredService<RecipientSuggestions>(),
-            Contacts = services.GetRequiredService<ContactBook>(),
-            Templates = services.GetRequiredService<MessageTemplates>(),
-            Calendar = new CalendarServices(services.GetRequiredService<CalendarQueries>(), services.GetRequiredService<ManageEvents>(), services.GetRequiredService<CalendarSetup>()) { Reminders = services.GetRequiredService<EventReminders>(), Meetings = services.GetRequiredService<MeetingInvitations>(), Sync = services.GetRequiredService<CalendarSync>(), Recipients = services.GetRequiredService<RecipientSuggestions>(), Files = services.GetRequiredService<CalendarFiles>() },
-            Senders = services.GetRequiredService<SenderLists>(),
-            Cleanup = services.GetRequiredService<MailboxCleanup>(),
-            Rules = services.GetRequiredService<MailRules>(),
-            Snooze = services.GetRequiredService<SnoozeMessages>(),
-            SyncAndSort = services.GetRequiredService<SynchronizeAndSort>(),
-            Headers = services.GetRequiredService<MessageHeaders>(),
-            Folders = services.GetRequiredService<ManageFolders>(),
-            Connection = services.GetRequiredService<EditAccountConnection>(),
-            Pictures = services.GetRequiredService<AccountPictures>(),
-            Unsubscriber = services.GetRequiredService<Unsubscriber>(),
-            UnsubscribeWorker = services.GetRequiredService<UnsubscribeWorker>(),
-            HtmlEditor = CreateHtmlEditorSupport(services.GetRequiredService<AppDataPaths>(), services.GetRequiredService<ILoggerFactory>().CreateLogger("Shirmail.App.HtmlEditor")),
-        };
-        return new DesktopStartup(localizer, session, appearance, () => new ShellViewModel(shellServices), services.GetRequiredService<IDesktopNotifier>() as ISystemTray);
-    }
+    private static DesktopStartup CreateStartup(IServiceProvider services) =>
+        ShirmailComposition.CreateStartup(
+            services,
+            CreateHtmlEditorSupport(services.GetRequiredService<AppDataPaths>(), services.GetRequiredService<ILoggerFactory>().CreateLogger("Shirmail.App.HtmlEditor")));
 }

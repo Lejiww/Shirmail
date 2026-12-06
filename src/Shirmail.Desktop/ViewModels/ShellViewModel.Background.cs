@@ -158,6 +158,20 @@ public sealed partial class ShellViewModel
     /// <summary>The download ahead of INBOX after a synchronization, if one runs (tests).</summary>
     internal Task? InboxPrefetch(AccountId accountId) => _inboxPrefetch.TryGetValue(accountId, out var running) ? running : null;
 
+    /// <summary>
+    /// One pass of the automatic synchronization over every account, asked by the system while the application is
+    /// out of sight (a phone wakes it up from time to time): new mail is notified as in the window.
+    /// </summary>
+    public async Task CheckMailAsync(CancellationToken cancellationToken)
+    {
+        if (SyncNowCommand.CanExecute(null))
+        {
+            await SyncNowCommand.ExecuteAsync(null);
+        }
+
+        await SyncOtherAccountsAsync(cancellationToken);
+    }
+
     /// <summary>Background pass over the accounts that are not displayed (sending and receiving).</summary>
     internal async Task SyncOtherAccountsAsync(CancellationToken cancellationToken)
     {

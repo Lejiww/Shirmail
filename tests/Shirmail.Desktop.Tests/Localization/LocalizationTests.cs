@@ -36,6 +36,33 @@ public sealed partial class LocalizationTests : IDisposable
     }
 
     [Fact]
+    public void The_wording_of_the_device_is_used_when_a_key_has_one()
+    {
+        var localizer = TestLanguages.CreateLocalizer("en");
+        Assert.Equal("Kept on this computer", localizer["welcome.feature.local"]);
+
+        localizer.DeviceVariant = "phone";
+        Assert.Equal("Kept on this phone", localizer["welcome.feature.local"]);
+        Assert.Equal("New message", localizer["nav.compose"]); // no variant: the key itself
+    }
+
+    [Fact]
+    public void Without_a_keyboard_the_shortcuts_named_in_texts_are_left_out()
+    {
+        var localizer = TestLanguages.CreateLocalizer("en");
+        Assert.Equal("Refresh (F5)", localizer["list.refresh"]);
+
+        localizer.HidesKeyboardShortcuts = true;
+        Assert.Equal("Refresh", localizer["list.refresh"]);
+        Assert.Equal("Mark as read / unread", localizer["action.toggleRead"]);
+        Assert.Equal("Star / unstar", localizer["action.toggleStar"]);
+        Assert.Equal("Your name (optional)", localizer["account.field.displayName.optional"]); // not a key
+
+        localizer.SetLanguage("fr");
+        Assert.Equal("Le lire en entier", localizer["triage.open"]);
+    }
+
+    [Fact]
     public void Languages_are_discovered_from_files_not_from_code()
     {
         Directory.CreateDirectory(_temp);

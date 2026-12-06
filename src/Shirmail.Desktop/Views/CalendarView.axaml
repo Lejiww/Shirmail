@@ -208,14 +208,14 @@
     <Grid Name="CalendarToolbar" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,14,16,12">
       <Button Name="CalendarTodayButton" Classes="outline" Content="{l:Tr calendar.today}" Command="{Binding GoTodayCommand}"
               ToolTip.Tip="{l:Tr calendar.today.tip}" Margin="0,0,12,0" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,14,0">
+      <StackPanel Grid.Column="1" Name="CalendarNavigation" Orientation="Horizontal" Spacing="2" Margin="0,0,14,0">
         <Button Name="CalendarPreviousButton" Classes="icon" Command="{Binding PreviousCommand}" Content="{ui:Icon Previous}"
                 AutomationProperties.Name="{l:Tr calendar.previous}" ToolTip.Tip="{l:Tr calendar.previous}" />
         <Button Name="CalendarNextButton" Classes="icon" Command="{Binding NextCommand}" Content="{ui:Icon Next}"
                 AutomationProperties.Name="{l:Tr calendar.next}" ToolTip.Tip="{l:Tr calendar.next}" />
       </StackPanel>
       <TextBlock Grid.Column="2" Name="CalendarTitle" Classes="calendarTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-      <Border Grid.Column="4" Classes="segments">
+      <Border Grid.Column="4" Name="CalendarModes" Classes="segments">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button Name="CalendarDayButton" Classes="segment" Classes.current="{Binding IsDay}" Content="{l:Tr calendar.mode.Day}"
                   Command="{Binding ShowModeCommand}" CommandParameter="{x:Static vm:CalendarPeriod.Day}" />

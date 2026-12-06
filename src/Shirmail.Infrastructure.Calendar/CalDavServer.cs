@@ -54,14 +54,15 @@ public sealed partial class CalDavServer : ICalendarServer
         [.. KnownProviders.Select(p => new Uri(p.Url).Host).Append(GoogleHost).Select(h => string.Join('.', h.Split('.')[^2..])).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private readonly HttpClient _http;
-    private readonly ILookupClient? _dns;
+    private readonly Func<ILookupClient?>? _dns;
 
     /// <summary>Hosts (with their port) that asked for the login: it is sent to them at once from then on, never to the others.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _challenged = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<CalDavServer> _logger;
 
     /// <param name="http">A client that does not follow redirects by itself (they are followed here).</param>
-    public CalDavServer(HttpClient http, ILookupClient? dns, ILogger<CalDavServer> logger)
+    /// <param name="dns">The resolver of the network in use (none: no SRV lookup).</param>
+    public CalDavServer(HttpClient http, Func<ILookupClient?>? dns, ILogger<CalDavServer> logger)
     {
         _http = http;
         _dns = dns;
@@ -236,11 +237,11 @@ public sealed partial class CalDavServer : ICalendarServer
             }
         }
 
-        if (_dns is not null)
+        if (_dns?.Invoke() is { } dns)
         {
             try
             {
-                var answer = await _dns.QueryAsync($"_caldavs._tcp.{domain}", QueryType.SRV, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var answer = await dns.QueryAsync($"_caldavs._tcp.{domain}", QueryType.SRV, cancellationToken: cancellationToken).ConfigureAwait(false);
                 foreach (var record in answer.Answers.SrvRecords().OrderBy(r => r.Priority).ThenByDescending(r => r.Weight))
                 {
                     var target = record.Target.Value.TrimEnd('.');
