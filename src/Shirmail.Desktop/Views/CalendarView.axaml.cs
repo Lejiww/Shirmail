@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -38,60 +39,177 @@ public sealed partial class CalendarView : UserControl
         AddHandler(PointerCaptureLostEvent, (_, _) => EndDrag(), RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Bubble);
         TimeScroller.LayoutUpdated += (_, _) => ScrollToMorning();
+        // Reading down the day's programme folds the month to its week, to give the programme the screen.
+        PhoneAgendaScroller.ScrollChanged += (_, _) =>
+        {
+            if (PhoneAgendaScroller.Offset.Y > AutoFoldOffset && Calendar is { IsMonthFolded: false } calendar)
+            {
+                calendar.ToggleMonthFoldCommand.Execute(null);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => PhoneAgendaScroller.Offset = default);
+            }
+        };
     }
 
     private CalendarViewModel? Calendar => DataContext as CalendarViewModel;
 
+    /// <summary>A sideways slide longer than this turns the page (phone).</summary>
+    private const double SwipeDistance = 70;
+
+    /// <summary>From this width, the month shows the chosen day's programme beside it.</summary>
+    internal const double DayPanelWidth = 960;
+
+    /// <summary>The programme scrolled further than this folds the month.</summary>
+    private const double AutoFoldOffset = 24;
+
+    private Point? _swipeStart;
+
+    /// <summary>+1 or -1 when the finger lifted after a clear sideways slide (next or previous page), else null.</summary>
+    private int? TakeSwipe(Point end)
+    {
+        if (_swipeStart is not { } start)
+        {
+            return null;
+        }
+
+        _swipeStart = null;
+        var (dx, dy) = (end.X - start.X, end.Y - start.Y);
+        return Math.Abs(dx) >= SwipeDistance && Math.Abs(dx) > Math.Abs(dy) * 1.5 ? (dx < 0 ? 1 : -1) : null;
+    }
+
     private bool _narrow;
 
+    /// <summary>Width of the hour ruler on a phone, where every pixel goes to the seven days of a week.</summary>
+    private const double NarrowRulerWidth = 46;
+
     /// <summary>
-    /// Narrow (a phone): the title has a line of its own above the buttons, and the calendar shows a day or a
-    /// month; a week of seven columns is unreadable at that width.
+    /// Narrow (a phone): the title and the arrows on one line, the views below as one segmented control across
+    /// the width; the month becomes a compact grid with the chosen day's programme (PhoneMonthView), and the
+    /// week keeps its seven columns with the essentials in each block. A sideways slide turns the page.
     /// </summary>
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
         var narrow = e.NewSize.Width < WelcomeView.PagedWidth;
+        // The chosen day's programme goes beside the month when the month keeps room for its events.
+        MonthDayPanel.IsVisible = e.NewSize.Width >= DayPanelWidth;
+        if (narrow)
+        {
+            SizeSegments(e.NewSize.Width);
+        }
+
         if (narrow == _narrow)
         {
             return;
         }
 
         _narrow = narrow;
+        Classes.Set("narrow", narrow);
         CalendarToolbar.RowDefinitions = narrow ? new RowDefinitions("Auto,Auto") : new RowDefinitions();
+        // Phone: the title takes what the buttons leave, and is shortened rather than squeezing them.
+        CalendarToolbar.ColumnDefinitions = narrow ? new ColumnDefinitions("*,Auto,Auto") : new ColumnDefinitions("Auto,Auto,Auto,*,Auto");
         Grid.SetColumn(CalendarTitle, narrow ? 0 : 2);
-        Grid.SetColumnSpan(CalendarTitle, narrow ? 5 : 1);
-        CalendarTitle.Margin = narrow ? new Thickness(0, 0, 0, 10) : default;
-        foreach (var control in new Control[] { CalendarTodayButton, CalendarNavigation, CalendarModes })
-        {
-            Grid.SetRow(control, narrow ? 1 : 0);
-        }
-
+        Grid.SetColumnSpan(CalendarTitle, 1);
+        // Phone: the month, Today's square and the arrows on the first line; the three views across the second.
+        Grid.SetColumn(CalendarTodayButton, narrow ? 1 : 0);
+        Grid.SetColumn(CalendarNavigation, narrow ? 2 : 1);
+        Grid.SetColumn(CalendarModes, narrow ? 0 : 4);
+        Grid.SetColumnSpan(CalendarModes, narrow ? 3 : 1);
+        Grid.SetRow(CalendarModes, narrow ? 1 : 0);
+        CalendarTodayButton.Margin = narrow ? new Thickness(8, 0, 6, 0) : new Thickness(0, 0, 12, 0);
+        CalendarNavigation.Margin = narrow ? default : new Thickness(0, 0, 14, 0);
+        CalendarModes.Margin = narrow ? new Thickness(0, 12, 0, 0) : default;
+        CalendarModes.HorizontalAlignment = narrow ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
+        CalendarToolbar.Margin = narrow ? new Thickness(16, 10, 12, 10) : new Thickness(20, 14, 16, 12);
+        CalendarWorkWeekButton.IsVisible = !narrow;
+        ShowTodayButton();
+        MonthView.IsVisible = !narrow;
+        PhoneMonthView.IsVisible = narrow;
         if (narrow)
         {
-            CalendarToolbar.Margin = new Thickness(12, 10, 12, 8);
+            Resources["Width.Calendar.Ruler"] = new GridLength(NarrowRulerWidth);
+            SizeSegments(e.NewSize.Width);
         }
         else
         {
-            CalendarToolbar.Margin = new Thickness(20, 14, 16, 12);
+            Resources.Remove("Width.Calendar.Ruler");
+            foreach (var segment in Segments)
+            {
+                segment.Width = double.NaN;
+            }
         }
 
-        CalendarWorkWeekButton.IsVisible = !narrow;
-        CalendarWeekButton.IsVisible = !narrow;
         ShowNarrowMode();
+    }
+
+    private object? _todayText;
+
+
+    /// <summary>On a phone, Today is a small square with today's day number: the three views keep their names whole.</summary>
+    private void ShowTodayButton()
+    {
+        _todayText ??= CalendarTodayButton.Content;
+        if (!_narrow || Calendar is not { } calendar)
+        {
+            CalendarTodayButton.Content = _todayText;
+            CalendarTodayButton.Classes.Set("todaySquare", false);
+            return;
+        }
+
+        CalendarTodayButton.Classes.Set("todaySquare", true);
+        CalendarTodayButton.Content = new TextBlock { Text = calendar.Today.Day.ToString(System.Globalization.CultureInfo.CurrentCulture) };
+        if (_todayText is string name)
+        {
+            AutomationProperties.SetName(CalendarTodayButton, name);
+        }
+    }
+
+    private Button[] Segments => [CalendarDayButton, CalendarWeekButton, CalendarMonthButton];
+
+    /// <summary>Day, week and month share the width of the phone equally.</summary>
+    private void SizeSegments(double width)
+    {
+        // The views' row: the toolbar's margins, then the control's padding and the gaps between segments.
+        var each = Math.Max(0, (width - 28 - 3 * 2 - 6) / 3);
+        foreach (var segment in Segments)
+        {
+            segment.Width = each;
+        }
+    }
+
+    private CalendarViewModel? _watched;
+
+    /// <summary>Another day chosen: its programme is read from the top.</summary>
+    private void OnCalendarChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CalendarViewModel.SelectedDate))
+        {
+            PhoneAgendaScroller.Offset = default;
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        if (_watched is not null)
+        {
+            _watched.PropertyChanged -= OnCalendarChanged;
+        }
+
+        _watched = Calendar;
+        ShowTodayButton();
+        if (_watched is not null)
+        {
+            _watched.PropertyChanged += OnCalendarChanged;
+        }
+
         ShowNarrowMode();
     }
 
     private void ShowNarrowMode()
     {
-        if (_narrow && Calendar is { IsWorkWeek: true } or { IsWeek: true })
+        if (_narrow && Calendar is { IsWorkWeek: true })
         {
-            UiTasks.Observe(Calendar!.ShowModeCommand.ExecuteAsync(CalendarPeriod.Day));
+            UiTasks.Observe(Calendar!.ShowModeCommand.ExecuteAsync(CalendarPeriod.Week));
         }
     }
 
@@ -136,6 +254,15 @@ public sealed partial class CalendarView : UserControl
             return;
         }
 
+        if (_narrow)
+        {
+            _swipeStart = e.GetPosition(this);
+            if (calendar.IsMonth)
+            {
+                return; // The phone's month is made of buttons only.
+            }
+        }
+
         if (source.FindAncestorOfType<Button>(includeSelf: true) is not null)
         {
             return; // Buttons (toolbar, "+N more") handle their own clicks.
@@ -161,6 +288,11 @@ public sealed partial class CalendarView : UserControl
         {
             Focus();
             calendar.SelectCommand.Execute(block);
+            if (calendar.IsMonth && DayAt(e.GetPosition(this)) is { } eventDay && !eventDay.Day.IsOtherMonth)
+            {
+                UiTasks.Observe(calendar.SelectDateCommand.ExecuteAsync(eventDay.Day.Date));
+            }
+
             eventElement!.Focus(NavigationMethod.Pointer);
             if (e.ClickCount == 2)
             {
@@ -200,6 +332,12 @@ public sealed partial class CalendarView : UserControl
         if (DayAt(e.GetPosition(this)) is not { } free)
         {
             return;
+        }
+
+        if (calendar.IsMonth && e.ClickCount == 1 && !free.Day.IsOtherMonth)
+        {
+            // A click on a day shows its programme beside the month.
+            UiTasks.Observe(calendar.SelectDateCommand.ExecuteAsync(free.Day.Date));
         }
 
         if (calendar.IsMonth || free.InAllDayRow)
@@ -260,6 +398,14 @@ public sealed partial class CalendarView : UserControl
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (TakeSwipe(e.GetPosition(this)) is { } step && Calendar is { } swiped)
+        {
+            _drag = null;
+            e.Handled = true;
+            UiTasks.Observe(step > 0 ? swiped.NextCommand.ExecuteAsync(null) : swiped.PreviousCommand.ExecuteAsync(null));
+            return;
+        }
+
         if (_drag is not { } drag || Calendar is not { } calendar)
         {
             return;

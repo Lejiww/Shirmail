@@ -27,13 +27,32 @@ public sealed class OAuthClientTests
         RedirectHost = redirectHost,
     };
 
-    private static OAuthHttpClient Create(FakeTokenEndpoint endpoint, IBrowserLauncher browser, string redirectHost = "127.0.0.1") => new(
+    private static OAuthHttpClient Create(FakeTokenEndpoint endpoint, IBrowserLauncher browser, string redirectHost = "127.0.0.1", IReadOnlyList<TimeSpan>? retryDelays = null) => new(
         new Dictionary<OAuthProvider, OAuthClientRegistration> { [OAuthProvider.Google] = Registration },
         _ => Definition(redirectHost),
         new HttpClient(endpoint),
         browser,
         TimeProvider.System,
-        NullLogger<OAuthHttpClient>.Instance);
+        NullLogger<OAuthHttpClient>.Instance,
+        retryDelays ?? []);
+
+    [Fact]
+    public async Task An_unreachable_token_endpoint_is_tried_again_while_the_application_comes_back()
+    {
+        var delays = new[] { TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1) };
+        var recovered = new FakeTokenEndpoint(HttpStatusCode.OK, TokenJson(IdToken(new { email = "ada@gmail.com" }))) { NetworkFailures = 2 };
+
+        var result = await Create(recovered, new SimulatedUser(), retryDelays: delays).AuthorizeAsync(OAuthProvider.Google, null, Page, Ct);
+
+        Assert.Equal("ada@gmail.com", result.EmailAddress);
+        Assert.Equal(3, recovered.Forms.Count);
+        Assert.All(recovered.Forms, form => Assert.Equal(recovered.Forms[0]["code"], form["code"]));
+
+        var down = new FakeTokenEndpoint(HttpStatusCode.OK, "{}") { NetworkFailures = 10 };
+        var error = await Assert.ThrowsAsync<OAuthException>(() => Create(down, new NoBrowser(), retryDelays: delays).RefreshAsync(OAuthProvider.Google, "refresh", Ct));
+        Assert.Equal(OAuthError.Unreachable, error.Error);
+        Assert.Equal(3, down.Forms.Count);
+    }
 
     [Fact]
     public async Task Sign_in_uses_pkce_and_state_and_reads_the_address_from_the_id_token()
@@ -371,6 +390,9 @@ public sealed class OAuthClientTests
 
         public List<Dictionary<string, string>> Forms { get; } = [];
 
+        /// <summary>Requests that fail as if the network were cut before an answer is given.</summary>
+        public int NetworkFailures { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal(HttpMethod.Post, request.Method);
@@ -380,6 +402,12 @@ public sealed class OAuthClientTests
             if (_failure is not null)
             {
                 throw _failure;
+            }
+
+            if (NetworkFailures > 0)
+            {
+                NetworkFailures--;
+                throw new HttpRequestException(HttpRequestError.ConnectionError, "network cut");
             }
 
             return new HttpResponseMessage(_status) { Content = new StringContent(_body, Encoding.UTF8, "application/json") };

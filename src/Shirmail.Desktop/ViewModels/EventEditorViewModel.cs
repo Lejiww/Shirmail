@@ -112,6 +112,8 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
         CanChangeRepeat = !readOnly && item.RecurrenceId is null;
 
         IsOrganizer = isOrganizer;
+        // Someone invited shows the people of the event.
+        Attendees.CollectionChanged += (_, _) => ShowPeople |= Attendees.Count > 0;
         foreach (var attendee in item.Attendees.Where(a => item.Organizer is null || !a.Is(item.Organizer.Email)))
         {
             Attendees.Add(new AttendeeItemViewModel(attendee, localizer, this));
@@ -122,9 +124,14 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
             : string.Empty;
 
         ReminderOptions = [.. ReminderMinutes.Select(m => new EditorChoice<int>(m, ReminderLabel(m)))];
-        var reminder = item.Reminders.Count == 0 ? -1 : (int)item.Reminders.Min().TotalMinutes;
-        SelectedReminder = ReminderOptions.FirstOrDefault(o => o.Value == reminder)
-            ?? AddReminderOption(reminder);
+        foreach (var minutes in item.Reminders.Select(r => (int)r.TotalMinutes).Distinct())
+        {
+            _reminders.Add(minutes);
+            if (!ReminderOptions.Any(o => o.Value == minutes))
+            {
+                AddReminderOption(minutes);
+            }
+        }
     }
 
     public string DialogTitle { get; }
@@ -283,8 +290,6 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
     [ObservableProperty]
     public partial decimal? RepeatCount { get; set; }
 
-    [ObservableProperty]
-    public partial EditorChoice<int>? SelectedReminder { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -310,27 +315,35 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
     {
         KeepLength();
         OnPropertyChanged(nameof(WhenSummary));
+        WhenChanged();
     }
 
     partial void OnStartTimeChanged(TimeSlot? value)
     {
         KeepLength();
         OnPropertyChanged(nameof(WhenSummary));
+        WhenChanged();
     }
 
     partial void OnEndDateChanged(DateTime? value)
     {
         RememberLength();
         OnPropertyChanged(nameof(WhenSummary));
+        WhenChanged();
     }
 
     partial void OnEndTimeChanged(TimeSlot? value)
     {
         RememberLength();
         OnPropertyChanged(nameof(WhenSummary));
+        WhenChanged();
     }
 
-    partial void OnIsAllDayChanged(bool value) => OnPropertyChanged(nameof(WhenSummary));
+    partial void OnIsAllDayChanged(bool value)
+    {
+        OnPropertyChanged(nameof(WhenSummary));
+        WhenChanged();
+    }
 
     /// <summary>"Sun, Oct 25 · 3:00 PM – 4:00 PM" (or the dates of a whole-day event), in the header of the editor.</summary>
     public string WhenSummary
@@ -420,7 +433,6 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
             SelectedRepeatEnd?.Value ?? RepeatEnd.Never,
             RepeatUntil is { } until ? DateOnly.FromDateTime(until) : null,
             (int)(RepeatCount ?? 10));
-        var reminder = SelectedReminder?.Value ?? -1;
         return item with
         {
             CalendarId = SelectedCalendar.Calendar.Id,
@@ -431,7 +443,7 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
             Start = start,
             End = end,
             RecurrenceRule = item.RecurrenceId is null ? repeat.ToRule(localStart, IsAllDay, _customRule) : null,
-            Reminders = reminder < 0 ? [] : [TimeSpan.FromMinutes(reminder)],
+            Reminders = [.. _reminders.Select(m => TimeSpan.FromMinutes(m))],
             Attendees = [.. item.Attendees.Where(a => item.Organizer is not null && a.Is(item.Organizer.Email)), .. Attendees.Select(a => a.Attendee)],
         };
     }

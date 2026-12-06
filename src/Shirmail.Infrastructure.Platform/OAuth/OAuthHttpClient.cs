@@ -28,6 +28,14 @@ public sealed partial class OAuthHttpClient : IOAuthClient
     private readonly IBrowserLauncher _browser;
     private readonly TimeProvider _time;
     private readonly ILogger<OAuthHttpClient> _logger;
+    private readonly IReadOnlyList<TimeSpan> _networkRetryDelays;
+
+    /// <summary>
+    /// Waits before a new attempt when the token endpoint could not be reached. A phone cuts the network of an
+    /// application behind the browser tab: the answer of the provider arrives while it is still coming back.
+    /// </summary>
+    private static readonly TimeSpan[] NetworkRetryDelays =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(4)];
 
     public OAuthHttpClient(
         IReadOnlyDictionary<OAuthProvider, OAuthClientRegistration> registrations,
@@ -55,9 +63,11 @@ public sealed partial class OAuthHttpClient : IOAuthClient
         HttpClient http,
         IBrowserLauncher browser,
         TimeProvider time,
-        ILogger<OAuthHttpClient> logger)
+        ILogger<OAuthHttpClient> logger,
+        IReadOnlyList<TimeSpan>? networkRetryDelays = null)
     {
         _registrations = registrations;
+        _networkRetryDelays = networkRetryDelays ?? NetworkRetryDelays;
         _definitions = definitions;
         _http = http;
         _browser = browser;
@@ -284,6 +294,38 @@ public sealed partial class OAuthHttpClient : IOAuthClient
         return tokens;
     }
 
+    private async Task<HttpResponseMessage> SendTokenRequestAsync(
+        OAuthProvider provider,
+        Uri endpoint,
+        Dictionary<string, string> form,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new FormUrlEncodedContent(form) };
+            request.Headers.Accept.ParseAdd("application/json");
+            try
+            {
+                return await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (attempt < _networkRetryDelays.Count)
+            {
+                LogTokenRequestRetried(provider, ex.HttpRequestError, attempt + 1);
+                await Task.Delay(_networkRetryDelays[attempt], _time, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex)
+            {
+                LogTokenRequestFailed(provider, $"network ({ex.HttpRequestError})");
+                throw new OAuthException(OAuthError.Unreachable, "The token endpoint could not be reached.", ex);
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogTokenRequestFailed(provider, "timeout");
+                throw new OAuthException(OAuthError.Unreachable, "The token endpoint did not answer in time.", ex);
+            }
+        }
+    }
+
     private OAuthClientRegistration Registration(OAuthProvider provider) =>
         _registrations.TryGetValue(provider, out var registration)
             ? registration
@@ -303,23 +345,7 @@ public sealed partial class OAuthHttpClient : IOAuthClient
             form["client_secret"] = secret;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, definition.TokenEndpoint) { Content = new FormUrlEncodedContent(form) };
-        request.Headers.Accept.ParseAdd("application/json");
-        HttpResponseMessage response;
-        try
-        {
-            response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException ex)
-        {
-            LogTokenRequestFailed(provider, "network");
-            throw new OAuthException(OAuthError.Unreachable, "The token endpoint could not be reached.", ex);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            LogTokenRequestFailed(provider, "timeout");
-            throw new OAuthException(OAuthError.Unreachable, "The token endpoint did not answer in time.", ex);
-        }
+        var response = await SendTokenRequestAsync(provider, definition.TokenEndpoint, form, cancellationToken).ConfigureAwait(false);
 
         using (response)
         {
@@ -467,4 +493,7 @@ public sealed partial class OAuthHttpClient : IOAuthClient
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Provider} token request failed: {Reason}")]
     private partial void LogTokenRequestFailed(OAuthProvider provider, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Provider} token endpoint unreachable ({Error}), attempt {Attempt} retried")]
+    private partial void LogTokenRequestRetried(OAuthProvider provider, HttpRequestError error, int attempt);
 }

@@ -41,6 +41,7 @@ public sealed partial class OAuthSignIn
     private readonly AccountCredentials _credentials;
     private readonly TimeProvider _time;
     private readonly ILogger<OAuthSignIn> _logger;
+    private readonly IReadOnlyList<TimeSpan> _connectionRetryDelays;
 
     public OAuthSignIn(
         IOAuthClient oauth,
@@ -49,8 +50,10 @@ public sealed partial class OAuthSignIn
         ISecretVault vault,
         AccountCredentials credentials,
         TimeProvider time,
-        ILogger<OAuthSignIn> logger)
+        ILogger<OAuthSignIn> logger,
+        IReadOnlyList<TimeSpan>? connectionRetryDelays = null)
     {
+        _connectionRetryDelays = connectionRetryDelays ?? DefaultConnectionRetryDelays;
         _oauth = oauth;
         _test = test;
         _accounts = accounts;
@@ -61,6 +64,14 @@ public sealed partial class OAuthSignIn
     }
 
     public bool IsAvailable(OAuthProvider provider) => _oauth.IsConfigured(provider);
+
+    /// <summary>Waits before testing the connection again when it failed for a reason that may pass.</summary>
+    private static readonly TimeSpan[] DefaultConnectionRetryDelays = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5)];
+
+    private static bool IsTransient(ConnectionTestReport report) =>
+        report.IsValid
+        && new[] { report.Incoming?.Outcome, report.Outgoing?.Outcome }.All(o =>
+            o is null or ProbeOutcome.Success or ProbeOutcome.TlsUnavailable or ProbeOutcome.Unreachable or ProbeOutcome.Timeout);
 
     /// <param name="loginHint">Address typed by the user, offered to the provider's sign-in page; may be null.</param>
     public async Task<OAuthSignInResult> AddAsync(OAuthProvider provider, OAuthBrowserPage page, CancellationToken cancellationToken, string? loginHint = null)
@@ -77,7 +88,16 @@ public sealed partial class OAuthSignIn
         }
 
         var account = Account.CreateOAuth(provider, authorization.DisplayName ?? string.Empty, authorization.EmailAddress, _time.GetUtcNow());
-        var report = await _test.ExecuteAsync(account, MailCredentials.FromAccessToken(account.UserName, authorization.Tokens.AccessToken), cancellationToken).ConfigureAwait(false);
+        var credentials = MailCredentials.FromAccessToken(account.UserName, authorization.Tokens.AccessToken);
+        var report = await _test.ExecuteAsync(account, credentials, cancellationToken).ConfigureAwait(false);
+        for (var attempt = 0; !report.Succeeded && IsTransient(report) && attempt < _connectionRetryDelays.Count; attempt++)
+        {
+            // Back from the browser, a phone gives the network back to the application a few seconds late.
+            LogConnectionRetried(provider, report.Incoming?.Outcome, report.Outgoing?.Outcome, attempt + 1);
+            await Task.Delay(_connectionRetryDelays[attempt], _time, cancellationToken).ConfigureAwait(false);
+            report = await _test.ExecuteAsync(account, credentials, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!report.Succeeded)
         {
             LogConnectionFailed(provider, report.Incoming?.Outcome, report.Outgoing?.Outcome);
@@ -218,6 +238,9 @@ public sealed partial class OAuthSignIn
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OAuth sign-in with {Provider} failed: {Error}")]
     private partial void LogAuthorizationFailed(OAuthProvider provider, OAuthError error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "OAuth account ({Provider}) connection test failed (incoming={Incoming}, outgoing={Outgoing}), attempt {Attempt} retried")]
+    private partial void LogConnectionRetried(OAuthProvider provider, ProbeOutcome? incoming, ProbeOutcome? outgoing, int attempt);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OAuth account ({Provider}) not added: incoming={Incoming}, outgoing={Outgoing}")]
     private partial void LogConnectionFailed(OAuthProvider provider, ProbeOutcome? incoming, ProbeOutcome? outgoing);

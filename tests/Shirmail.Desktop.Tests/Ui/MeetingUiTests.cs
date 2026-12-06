@@ -48,6 +48,10 @@ public sealed class MeetingUiTests
         UiHarness.Pump();
         var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
         var view = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<Shirmail.Desktop.Views.EventEditorView>().Single();
+        // People are added on demand: the button opens the field, ready to type in.
+        UiHarness.Find<Avalonia.Controls.Button>(window, "EventAddPeople").Command!.Execute(null);
+        UiHarness.Pump();
+        Assert.True(editor.ShowPeople);
         var field = UiHarness.Find<Avalonia.Controls.TextBox>(window, "EventNewAttendee");
         field.Focus();
 
@@ -208,7 +212,7 @@ public sealed class MeetingUiTests
         var opening = page.OpenCommand.ExecuteAsync(block);
         UiHarness.Pump();
         var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
-        editor.SelectedReminder = editor.ReminderOptions.First(o => o.Value == 60);
+        editor.ChooseReminderCommand.Execute(editor.ReminderChips.Single(c => c.Value == 60));
         UiHarness.Run(() => editor.SaveCommand.ExecuteAsync(null));
         UiHarness.Run(() => opening);
         Assert.Null(shell.Overlay);

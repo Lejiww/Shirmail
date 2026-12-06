@@ -26,11 +26,22 @@ public sealed partial class EventEditorView : UserControl
         EventNewAttendee.AddHandler(KeyDownEvent, OnAttendeeKeyDown, RoutingStrategies.Tunnel);
         AttendeeList.AddHandler(PointerPressedEvent, OnSuggestionPressed, RoutingStrategies.Tunnel);
         AttendeeList.AddHandler(PointerMovedEvent, OnSuggestionHovered, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
         if (DeviceTraits.IsPhone)
         {
             // The width of a phone goes to the fields: the row icons stay on wider screens.
             EventFields.Margin = new Avalonia.Thickness(16, 16, 16, 10);
             EventFields.Classes.Add("narrow");
+            // The day on its own line, the two times under it.
+            EventTimeLine.ColumnDefinitions = new ColumnDefinitions("*,Auto,*");
+            EventTimeLine.RowDefinitions = new RowDefinitions("Auto,8,Auto");
+            Grid.SetColumnSpan(EventStartDate, 3);
+            foreach (var (control, column) in new (Control, int)[] { (EventStartTime, 0), (EventTimeArrow, 1), (EventEndTime, 2) })
+            {
+                Grid.SetRow(control, 2);
+                Grid.SetColumn(control, column);
+            }
+
             EventHeaderContent.Margin = new Avalonia.Thickness(16, 12, 8, 14);
             EventFooter.Padding = new Avalonia.Thickness(16, 10);
         }
@@ -190,8 +201,38 @@ public sealed partial class EventEditorView : UserControl
         }
     }
 
+    /// <summary>Ctrl+Enter saves from any field, the notes included.</summary>
+    private void OnEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control && Editor is { IsEditable: true } editor && editor.SaveCommand.CanExecute(null))
+        {
+            e.Handled = true;
+            UiTasks.Observe(editor.SaveCommand.ExecuteAsync(null));
+        }
+    }
+
+    /// <summary>A detail just added: its field takes the focus, ready to be typed in.</summary>
+    private static void FocusWhenShown(Control field) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => field.Focus(NavigationMethod.Tab), Avalonia.Threading.DispatcherPriority.Loaded);
+
     private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_followed is { } shown && IsLoaded)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(EventEditorViewModel.ShowLocation) when shown.ShowLocation:
+                    FocusWhenShown(EventLocation);
+                    break;
+                case nameof(EventEditorViewModel.ShowNotes) when shown.ShowNotes:
+                    FocusWhenShown(EventDescription);
+                    break;
+                case nameof(EventEditorViewModel.ShowPeople) when shown.ShowPeople:
+                    FocusWhenShown(EventNewAttendee);
+                    break;
+            }
+        }
+
         if (e.PropertyName == nameof(EventEditorViewModel.IsSuggesting) && _followed is { IsSuggesting: false } && AttendeePopup.IsOpen)
         {
             CloseSuggestions();

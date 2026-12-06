@@ -1,0 +1,94 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The programme of the chosen day, as a timeline: its events in order with their times, the free time between
+  them, the event going on and the next one. Under the month on a phone, beside it on a wider screen.
+  Its styles come from the calendar page that holds it.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.CalendarAgendaView"
+             x:DataType="vm:CalendarViewModel">
+  <StackPanel Spacing="12">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="2">
+        <TextBlock Name="AgendaTitleText" Classes="agendaTitle" Text="{Binding AgendaTitle}" TextWrapping="Wrap" />
+        <TextBlock Classes="caption" Text="{Binding AgendaSummary}" />
+      </StackPanel>
+      <Button Grid.Column="1" Name="AgendaAddIcon" Classes="icon agendaAddIcon" Command="{Binding NewEventOnSelectedDayCommand}" Content="{ui:Icon Add}"
+              IsVisible="{Binding HasAgenda}" VerticalAlignment="Top" AutomationProperties.Name="{l:Tr calendar.agenda.add}" ToolTip.Tip="{l:Tr calendar.agenda.add}" />
+    </Grid>
+    <!-- A free day -->
+    <Border Classes="agendaEmpty" IsVisible="{Binding !HasAgenda}">
+      <StackPanel Spacing="10" HorizontalAlignment="Center">
+        <Border Classes="agendaEmptyIcon">
+          <ContentControl Content="{ui:Icon Calendar}" />
+        </Border>
+        <TextBlock Classes="caption" Text="{l:Tr calendar.agenda.empty.text}" TextAlignment="Center" TextWrapping="Wrap" />
+        <Button Name="AgendaAdd" Classes="outline" HorizontalAlignment="Center" Command="{Binding NewEventOnSelectedDayCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Tr calendar.agenda.add}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+    <ItemsControl Name="AgendaList" ItemsSource="{Binding Agenda}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Spacing="8" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:CalendarAgendaEntryViewModel">
+          <Panel>
+            <!-- Free time between two events -->
+            <Grid ColumnDefinitions="76,Auto,*" IsVisible="{Binding IsFree}" Margin="0,2">
+              <Border Grid.Column="1" Classes="freeChip">
+                <TextBlock Text="{Binding FreeText}" />
+              </Border>
+              <Border Grid.Column="2" Classes="freeLine" />
+            </Grid>
+            <!-- An event: its times on the left, its card on the right -->
+            <Grid ColumnDefinitions="76,*" IsVisible="{Binding IsEvent}" Classes.past="{Binding IsPast}" Classes="agendaRow">
+              <StackPanel Spacing="2" Margin="0,10,10,0">
+                <TextBlock Classes="agendaStart" Text="{Binding StartText}" />
+                <TextBlock Classes="agendaEnd" Text="{Binding EndText}" IsVisible="{Binding HasEnd}" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="agendaCard" Classes.now="{Binding IsNow}"
+                      Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}"
+                      CommandParameter="{Binding Event}" c:ThemeBrush.Background="{Binding Event.FillKey, FallbackValue=Brush.Surface.App}"
+                      AutomationProperties.Name="{Binding Event.AccessibleName, FallbackValue={x:Null}}">
+                <Grid ColumnDefinitions="4,*">
+                  <Border CornerRadius="2" c:ThemeBrush.Background="{Binding Event.ColorKey, FallbackValue=Brush.Divider}" />
+                  <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                    <Border Classes="statusChip" IsVisible="{Binding HasStatus}">
+                      <TextBlock Text="{Binding StatusText}" />
+                    </Border>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="agendaEventTitle" Text="{Binding Event.Title, FallbackValue={x:Null}}" />
+                      <ContentControl Grid.Column="1" Content="{ui:Icon Repeat, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}"
+                                      IsVisible="{Binding Event.IsRecurring, FallbackValue=False}" VerticalAlignment="Top" Margin="8,3,0,0" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding Event.HasLocation, FallbackValue=False}">
+                      <ContentControl Content="{ui:Icon Location, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Margin="6,0,0,0" Classes="agendaMeta" Text="{Binding Event.Location, FallbackValue={x:Null}}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Border Width="7" Height="7" CornerRadius="4" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding Event.ColorKey, FallbackValue=Brush.Divider}" />
+                      <TextBlock Grid.Column="1" Margin="6,0,0,0" Classes="agendaMeta" Text="{Binding Event.CalendarText, FallbackValue={x:Null}}" />
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </Grid>
+          </Panel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

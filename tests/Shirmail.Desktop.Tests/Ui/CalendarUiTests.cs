@@ -62,6 +62,70 @@ public sealed class CalendarUiTests
     }
 
     [AvaloniaFact]
+    public void On_a_phone_the_month_shows_the_chosen_day_as_a_timeline_and_folds_to_its_week()
+    {
+        var (harness, shell, main) = Open();
+        using var _ = harness;
+        var page = shell.CalendarPage!;
+        Seed(harness, page);
+        // The calendar page alone, as wide as a phone.
+        var window = new Window { Width = 400, Height = 860, Content = new Shirmail.Desktop.Views.CalendarView { DataContext = page } };
+        window.Show();
+        UiHarness.Pump();
+        var calendar = UiHarness.Run(() => harness.CalendarStore.ListCalendarsAsync(CancellationToken.None))[0].Id;
+        UiHarness.Run(() => harness.CalendarEvents.SaveAsync(Event(calendar, page.At(page.Today, 15 * 60), 60, "Retro"), CancellationToken.None));
+        UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Month));
+        UiHarness.Pump();
+
+        Assert.True(UiHarness.Find<Grid>(window, "PhoneMonthView").IsVisible);
+        Assert.False(UiHarness.Find<Grid>(window, "MonthView").IsVisible);
+        Assert.Equal(page.Today, page.SelectedDate);
+        var today = page.Weeks.SelectMany(w => w.Days).Single(d => d.IsToday);
+        Assert.True(today.IsSelectedDay);
+        Assert.Equal(4, today.Load.Count); // five events: the bar is full
+
+        // The programme: the whole day first, then the events in order, the long free time between them.
+        var lines = page.Agenda.Select(e => e.IsFree ? e.FreeText : e.Event!.Title).ToList();
+        Assert.Equal(["Conference", "Stand-up", "Design review", "Call with Sam", "Free · 3 h 30", "Retro"], lines);
+        Assert.Equal("5 events", page.AgendaSummary);
+        Assert.True(page.Agenda[0].IsAllDay);
+        UiHarness.Capture(window, "calendar-phone-month");
+
+        UiHarness.Run(() => page.SelectDateCommand.ExecuteAsync(page.Today.AddDays(1)));
+        if (page.Today.AddDays(1).Month == page.Today.Month)
+        {
+            Assert.Contains(page.Agenda, e => e.Event?.Title == "Workshop");
+        }
+
+        UiHarness.Run(() => page.SelectDateCommand.ExecuteAsync(page.Today));
+        page.ToggleMonthFoldCommand.Execute(null);
+        Assert.Single(page.Weeks, w => w.IsShown);
+        UiHarness.Pump();
+        UiHarness.Capture(window, "calendar-phone-folded");
+
+        var app = Avalonia.Application.Current!;
+        var previous = app.RequestedThemeVariant;
+        try
+        {
+            app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            page.ToggleMonthFoldCommand.Execute(null);
+            UiHarness.Settle(150);
+            UiHarness.Capture(window, "calendar-phone-month-dark");
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previous;
+        }
+
+        // The week keeps its seven columns on a phone.
+        UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Week));
+        UiHarness.Pump();
+        Assert.Equal(7, page.Days.Count);
+        Assert.True(UiHarness.Find<Button>(window, "CalendarWeekButton").IsVisible);
+        UiHarness.Capture(window, "calendar-phone-week");
+    }
+
+    [AvaloniaFact]
     public void The_week_shows_events_side_by_side_and_whole_days_on_top()
     {
         var (harness, shell, window) = Open();
@@ -112,6 +176,11 @@ public sealed class CalendarUiTests
         UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Month));
         Assert.Equal(6, page.Weeks.Count);
         Assert.Contains(page.Weeks.SelectMany(w => w.Days).Single(d => d.Date == page.Today).Events, b => b.Title == "Conference");
+        // Beside the month on a wide screen: the chosen day's programme, today at first.
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<Border>(window, "MonthDayPanel").IsVisible);
+        Assert.Equal(page.Today, page.SelectedDate);
+        Assert.Contains(page.Agenda, e => e.Event?.Title == "Design review");
         UiHarness.Capture(window, "calendar-month");
 
         UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Day));
@@ -156,6 +225,91 @@ public sealed class CalendarUiTests
 
         shell.Undo!.UndoCommand.Execute(null);
         UiHarness.WaitUntil(() => !page.Days.SelectMany(d => d.Events).Any(b => b.Title == "Dentist"), "event created then undone");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_editor_sets_the_length_and_the_reminder_in_one_click_and_says_what_the_time_overlaps()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = shell.CalendarPage!;
+        Seed(harness, page);
+        var start = page.At(page.Today, 10 * 60);
+
+        var creating = page.CreateAsync(start, start.AddMinutes(60), allDay: false);
+        UiHarness.Pump();
+        var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
+        Assert.True(editor.DurationChips.Single(c => c.Value == 60).IsSelected);
+        Assert.Equal("Lasts 1 h", editor.DurationText);
+        Assert.Equal("Overlaps 2 events", editor.ConflictText);
+        Assert.True(editor.UseCalendarPills); // few calendars: pills; more go in a list
+        Assert.False(editor.UseCalendarList);
+
+        // A length in one click: the end follows, and the overlap is told again.
+        editor.SetDurationCommand.Execute(editor.DurationChips.Single(c => c.Value == 15));
+        Assert.Equal(10 * 60 + 15, editor.EndTime!.Minutes);
+        Assert.Equal("Overlaps “Design review” at 10:00 AM", editor.ConflictText);
+        editor.StartTime = editor.TimeSlots.Single(s => s.Minutes == 13 * 60);
+        Assert.False(editor.HasConflict);
+        Assert.Equal(13 * 60 + 15, editor.EndTime!.Minutes);
+
+        // Reminders among chips, as many as wanted, and one's own; "None" takes them all away.
+        Assert.Equal([15], editor.Reminders);
+        editor.ChooseReminderCommand.Execute(editor.ReminderChips.Single(c => c.Text == "1 h"));
+        Assert.Equal([15, 60], editor.Reminders);
+        Assert.True(editor.ReminderChips.Single(c => c.Value == 60).IsSelected);
+        editor.ChooseReminderCommand.Execute(editor.ReminderChips.Single(c => c.Value == 15));
+        Assert.Equal([60], editor.Reminders);
+        editor.ChooseReminderCommand.Execute(editor.ReminderChips.Single(c => c.Value < 0));
+        Assert.Empty(editor.Reminders);
+        Assert.True(editor.ReminderChips.Single(c => c.Value < 0).IsSelected);
+        editor.StartOwnReminderCommand.Execute(null);
+        editor.OwnReminderAmount = 3;
+        editor.OwnReminderUnit = editor.OwnReminderUnits.Single(u => u.Value == 1440);
+        editor.AddOwnReminderCommand.Execute(null);
+        editor.OwnReminderAmount = 40;
+        editor.AddOwnReminderCommand.Execute(null);
+        Assert.True(editor.HasError); // longer than four weeks
+        editor.OwnReminderAmount = 20;
+        editor.OwnReminderUnit = editor.OwnReminderUnits.Single(u => u.Value == 1);
+        editor.AddOwnReminderCommand.Execute(null);
+        Assert.False(editor.HasError);
+        Assert.Contains(editor.ReminderChips, c => c.Text == "3 days" && c.IsSelected);
+        editor.ChooseReminderCommand.Execute(editor.ReminderChips.Single(c => c.Value == 60));
+        Assert.Equal([20, 60, 3 * 1440], editor.Reminders);
+        Assert.False(editor.ShowLocation);
+        Assert.False(editor.ShowEndDate);
+        editor.AddLocationCommand.Execute(null);
+        Assert.True(editor.ShowLocation);
+        Assert.False(editor.CanAddLocation);
+        editor.ToggleEndDateCommand.Execute(null);
+        Assert.True(editor.ShowEndDate);
+        editor.Subject = "Planning";
+        editor.Location = "Room 4";
+        UiHarness.Pump();
+        UiHarness.Capture(window, "calendar-editor-quick");
+
+        var app = Avalonia.Application.Current!;
+        var previous = app.RequestedThemeVariant;
+        try
+        {
+            app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            UiHarness.Settle(150);
+            UiHarness.Capture(window, "calendar-editor-dark");
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previous;
+        }
+
+        UiHarness.Run(() => editor.SaveCommand.ExecuteAsync(null));
+        UiHarness.Run(() => creating);
+        var saved = UiHarness.Run(() => harness.CalendarStore.ListCalendarsAsync(CancellationToken.None));
+        Assert.NotEmpty(saved);
+        Assert.Null(shell.Overlay);
+        var planning = page.Days.SelectMany(d => d.Events).Single(b => b.Title == "Planning").Occurrence.Event;
+        Assert.Equal([TimeSpan.FromMinutes(20), TimeSpan.FromHours(1), TimeSpan.FromDays(3)], planning.Reminders);
         window.Close();
     }
 

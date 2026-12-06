@@ -24,14 +24,28 @@ internal static class MailErrorMapper
     /// </summary>
     public static string Describe(Exception ex)
     {
+        if (ex is SslHandshakeException)
+        {
+            // What broke the TLS handshake: the exceptions beneath it, with their messages (no secret reaches them).
+            var causes = new List<string> { ex.GetType().Name };
+            for (var inner = ex.InnerException; inner is not null && causes.Count < 5; inner = inner.InnerException)
+            {
+                causes.Add(string.IsNullOrWhiteSpace(inner.Message) ? inner.GetType().Name : $"{inner.GetType().Name}: {Printable(inner.Message)}");
+            }
+
+            return string.Join(" <- ", causes);
+        }
+
         if (ex is not AuthenticationException || string.IsNullOrWhiteSpace(ex.Message))
         {
             return ex.GetType().Name;
         }
 
-        var text = new string([.. ex.Message.Take(160).Select(c => c is >= ' ' and <= '~' ? c : ' ')]);
-        return $"{ex.GetType().Name}: {text.Trim()}";
+        return $"{ex.GetType().Name}: {Printable(ex.Message)}";
     }
+
+    private static string Printable(string message) =>
+        new string([.. message.Take(160).Select(c => c is >= ' ' and <= '~' ? c : ' ')]).Trim();
 
     public static ProbeOutcome Classify(Exception ex, SecureConnection tls, bool timedOut)
     {

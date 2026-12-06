@@ -1,8 +1,9 @@
 <!--
   SPDX-License-Identifier: AGPL-3.0-or-later
   Copyright (C) 2026 Lejiww and Shirmail contributors
-  Event editor: a big title field, then one row per subject, each with its icon, as in the
-  sober calendars: when, repetition, reminder, place, notes, calendar.
+  Event editor: the title written on a dark header with the calendar chosen among coloured pills; then the
+  time in one line, its length set in one click and the events it overlaps; the reminder among chips; the place,
+  people and notes added only when wanted. Ctrl+Enter saves.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -13,19 +14,6 @@
              x:Class="Shirmail.Desktop.Views.EventEditorView"
              x:DataType="vm:EventEditorViewModel">
   <UserControl.Styles>
-    <!-- Each row: its icon in a small tinted square, in the accent colour -->
-    <Style Selector="ContentControl.rowIcon">
-      <Setter Property="Width" Value="34" />
-      <Setter Property="Height" Value="34" />
-      <Setter Property="CornerRadius" Value="9" />
-      <Setter Property="Margin" Value="0,3,14,0" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
-    </Style>
-
     <!-- Header in the colours of the navigation (Ardoise design): the title written on it -->
     <Style Selector="TextBox.subject">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.ReadingTitle}" />
@@ -53,29 +41,138 @@
     <Style Selector="TextBox.subject:pointerover, TextBox.subject:focus">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
     </Style>
-    <Style Selector="Border.chip">
-      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
-      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
-      <Setter Property="Padding" Value="10,5" />
-      <Setter Property="Margin" Value="0,0,8,6" />
-    </Style>
-    <Style Selector="Border.chip TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
-      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
     <Style Selector="Button.headerClose">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
     </Style>
-    <Style Selector="Button.save">
-      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
-      <Setter Property="MinWidth" Value="110" />
+
+    <!-- The calendars: coloured pills on the header, the chosen one ringed -->
+    <Style Selector="ListBox.calendarPills">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
     </Style>
+    <Style Selector="ListBox.calendarPills ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="ListBox.calendarPills ListBoxItem /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.calendarPills ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                     ListBox.calendarPills ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.pill">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Padding" Value="10,5" />
+    </Style>
+    <Style Selector="Border.pill TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Border.pill TextBlock, ListBoxItem:selected Border.pill TextBlock, Border.pill.fixed TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.pill">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.pill TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible Border.pill">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+
+    <!-- Body: a short label over each part -->
+    <Style Selector="TextBlock.sectionLabel">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Border.section">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+    <Style Selector="ComboBox.field, CalendarDatePicker.field">
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- Chips: a length or a reminder chosen in one click -->
+    <Style Selector="Button.chip">
+      <Setter Property="Padding" Value="11,5" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+    </Style>
+    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
+    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter, Button.chip.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+    <Style Selector="Button.chip.on">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- "Add" buttons of the details not filled in yet -->
+    <Style Selector="Button.addDetail">
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.addDetail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+
+    <!-- The events the chosen time overlaps -->
+    <Style Selector="Border.conflict">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.conflict TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+    </Style>
+    <Style Selector="Border.conflict ContentControl">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+    </Style>
+
     <!-- A participant's answer: a quiet pill, coloured only when answered -->
     <Style Selector="Border.answer">
       <Setter Property="Padding" Value="8,2" />
       <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
-      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
     </Style>
     <Style Selector="Border.answer TextBlock">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
@@ -93,16 +190,22 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="StackPanel.narrow ContentControl.rowIcon">
-      <Setter Property="IsVisible" Value="False" />
+    <Style Selector="Button.save">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
+      <Setter Property="MinWidth" Value="110" />
     </Style>
-    <Style Selector="ComboBox.field, CalendarDatePicker.field">
-      <Setter Property="MinHeight" Value="40" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
     </Style>
   </UserControl.Styles>
 
-  <Border Name="EventEditorCard" Classes="card dialogCard" Width="600" MaxHeight="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=760}"
+  <Border Name="EventEditorCard" Classes="card dialogCard" Width="640" MaxHeight="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=760}"
           Padding="0" BoxShadow="{DynamicResource Shadow.Dialog.Raised}" AutomationProperties.Name="{Binding DialogTitle}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
@@ -112,7 +215,7 @@
       <Border Name="EventEditorHeader" Background="{DynamicResource Brush.Nav.Background}">
         <Grid RowDefinitions="Auto,Auto">
           <Border Name="EventCalendarStrip" Height="4" c:ThemeBrush.Background="{Binding SelectedCalendar.ColorKey, FallbackValue='Brush.Avatar.0'}" />
-          <StackPanel Grid.Row="1" Name="EventHeaderContent" Margin="28,14,14,18" Spacing="10">
+          <StackPanel Grid.Row="1" Name="EventHeaderContent" Margin="28,14,14,10" Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource Brush.Accent.Gradient}">
@@ -126,158 +229,27 @@
             </Grid>
             <TextBox Name="EventSubject" Classes="subject" Text="{Binding Subject}" PlaceholderText="{l:Tr event.field.title}" Margin="0,0,14,0"
                      IsEnabled="{Binding IsEditable}" AutomationProperties.Name="{l:Tr event.field.title}" MaxLength="500" />
-            <WrapPanel Margin="0,4,0,0">
-              <Border Classes="chip" Name="EventWhenChip">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <ContentControl Content="{ui:Icon Clock, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Selection.Accent}" VerticalAlignment="Center" />
-                  <TextBlock Name="EventWhenSummary" Text="{Binding WhenSummary}" />
-                </StackPanel>
-              </Border>
-              <Border Classes="chip" Name="EventCalendarChip" IsVisible="{Binding SelectedCalendar, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding SelectedCalendar.ColorKey, FallbackValue='Brush.Avatar.0'}" />
-                  <TextBlock Name="EventCalendarLabel" Text="{Binding SelectedCalendar.Label, FallbackValue=''}" TextTrimming="CharacterEllipsis" MaxWidth="360" />
-                </StackPanel>
-              </Border>
-            </WrapPanel>
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Name="EventFields" Margin="28,22,28,10" Spacing="16" IsEnabled="{Binding IsEditable}">
-          <!-- When -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon Clock, SizeKey=Size.Icon.Subtitle}" />
-            <StackPanel Grid.Column="1" Spacing="8">
-              <Grid ColumnDefinitions="*,8,128">
-                <CalendarDatePicker Name="EventStartDate" Classes="field" SelectedDate="{Binding StartDate}" MinWidth="0"
-                                    AutomationProperties.Name="{l:Tr event.field.start}" />
-                <ComboBox Grid.Column="2" Name="EventStartTime" Classes="field" ItemsSource="{Binding TimeSlots}" SelectedItem="{Binding StartTime}"
-                          IsVisible="{Binding ShowTimes}" MaxDropDownHeight="280" AutomationProperties.Name="{l:Tr event.field.startTime}" />
-              </Grid>
-              <Grid ColumnDefinitions="*,8,128">
-                <CalendarDatePicker Name="EventEndDate" Classes="field" SelectedDate="{Binding EndDate}" MinWidth="0"
-                                    AutomationProperties.Name="{l:Tr event.field.end}" />
-                <ComboBox Grid.Column="2" Name="EventEndTime" Classes="field" ItemsSource="{Binding TimeSlots}" SelectedItem="{Binding EndTime}"
-                          IsVisible="{Binding ShowTimes}" MaxDropDownHeight="280" AutomationProperties.Name="{l:Tr event.field.endTime}" />
-              </Grid>
-              <CheckBox Name="EventAllDay" IsChecked="{Binding IsAllDay}" Content="{l:Tr event.field.allDay}" />
-            </StackPanel>
-          </Grid>
-
-          <!-- Repeat -->
-          <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding CanChangeRepeat}">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon Repeat, SizeKey=Size.Icon.Body}" />
-            <StackPanel Grid.Column="1" Spacing="8">
-              <ComboBox Name="EventRepeat" Classes="field" ItemsSource="{Binding RepeatOptions}" SelectedItem="{Binding SelectedRepeat}"
-                        AutomationProperties.Name="{l:Tr event.field.repeat}" />
-              <Grid Classes="reveal" ColumnDefinitions="*,8,*" IsVisible="{Binding Repeats}">
-                <ComboBox Name="EventRepeatEnd" Classes="field" ItemsSource="{Binding RepeatEndOptions}" SelectedItem="{Binding SelectedRepeatEnd}"
-                          AutomationProperties.Name="{l:Tr event.field.repeatEnd}" />
-                <CalendarDatePicker Grid.Column="2" Name="EventRepeatUntil" Classes="field" SelectedDate="{Binding RepeatUntil}" MinWidth="0"
-                                    IsVisible="{Binding EndsOnDate}" AutomationProperties.Name="{l:Tr event.repeat.end.OnDate}" />
-                <NumericUpDown Grid.Column="2" Name="EventRepeatCount" Classes="field" Value="{Binding RepeatCount}" Minimum="1" Maximum="999" Increment="1"
-                               FormatString="0" IsVisible="{Binding EndsAfterCount}" AutomationProperties.Name="{l:Tr event.field.repeatCount}" />
-              </Grid>
-            </StackPanel>
-          </Grid>
-
-          <!-- Reminder -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon Bell, SizeKey=Size.Icon.Body}" />
-            <ComboBox Grid.Column="1" Name="EventReminder" Classes="field" ItemsSource="{Binding ReminderOptions}" SelectedItem="{Binding SelectedReminder}"
-                      AutomationProperties.Name="{l:Tr event.field.reminder}" />
-          </Grid>
-
-          <!-- People: invited by e-mail, whatever their provider -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon People, SizeKey=Size.Icon.Body}" />
-            <StackPanel Grid.Column="1" Spacing="8">
-              <TextBlock Name="EventOrganizer" Classes="caption" Text="{Binding OrganizerText}" IsVisible="{Binding HasOrganizerText}" Margin="0,10,0,0" />
-              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanEditAttendees}">
-                <Panel>
-                  <TextBox Name="EventNewAttendee" Classes="field" Text="{Binding NewAttendee}" PlaceholderText="{l:Tr event.field.attendees}"
-                           AutomationProperties.Name="{l:Tr event.field.attendees}" MaxLength="2000" />
-                  <!-- People offered for the address being typed, as in the message editor -->
-                  <Popup Name="AttendeePopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #EventNewAttendee}" IsLightDismissEnabled="False">
-                    <Border Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                            CornerRadius="{DynamicResource Radius.Control}" Padding="4" MinWidth="320" MaxWidth="520">
-                      <ListBox Name="AttendeeList" Focusable="False" Background="Transparent" AutomationProperties.Name="{l:Tr compose.suggestions}">
-                        <ListBox.Styles>
-                          <Style Selector="ListBox#AttendeeList ListBoxItem" x:DataType="vm:RecipientSuggestionItem">
-                            <Setter Property="Focusable" Value="False" />
-                            <Setter Property="Padding" Value="10,6" />
-                            <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
-                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                          </Style>
-                          <Style Selector="ListBox#AttendeeList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-                            <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
-                          </Style>
-                          <Style Selector="ListBox#AttendeeList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-                            <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
-                          </Style>
-                        </ListBox.Styles>
-                        <ListBox.ItemTemplate>
-                          <DataTemplate x:DataType="vm:RecipientSuggestionItem">
-                            <StackPanel Spacing="1">
-                              <TextBlock Text="{Binding Name}" FontWeight="Medium" />
-                              <TextBlock Classes="caption" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
-                            </StackPanel>
-                          </DataTemplate>
-                        </ListBox.ItemTemplate>
-                      </ListBox>
-                    </Border>
-                  </Popup>
-                </Panel>
-                <Button Grid.Column="1" Name="EventAddAttendee" Classes="outline" Margin="8,0,0,0" MinHeight="40" Content="{l:Tr event.attendee.add}"
-                        Command="{Binding AddAttendeeCommand}" />
-              </Grid>
-              <ItemsControl Name="EventAttendees" ItemsSource="{Binding Attendees}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:AttendeeItemViewModel">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,3">
-                      <Border Width="28" Height="28" CornerRadius="14" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding AvatarBrushKey}">
-                        <TextBlock Text="{Binding Initial}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Avatar.Foreground}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      </Border>
-                      <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="caption" Text="{Binding Address}" IsVisible="{Binding HasAddress}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                      <Border Grid.Column="2" Classes="answer" Classes.accepted="{Binding IsAccepted}" Classes.declined="{Binding IsDeclined}" Classes.tentative="{Binding IsTentative}"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding StatusText}" />
-                      </Border>
-                      <Button Grid.Column="3" Classes="icon" Command="{Binding RemoveCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Caption}" IsVisible="{Binding CanRemove}"
-                              AutomationProperties.Name="{Binding RemoveLabel}" ToolTip.Tip="{Binding RemoveLabel}" Margin="4,0,0,0" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Grid>
-
-          <!-- Place -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon Location, SizeKey=Size.Icon.Body}" />
-            <TextBox Grid.Column="1" Name="EventLocation" Classes="field" Text="{Binding Location}" PlaceholderText="{l:Tr event.field.location}"
-                     AutomationProperties.Name="{l:Tr event.field.location}" MaxLength="500" />
-          </Grid>
-
-          <!-- Notes -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon File, SizeKey=Size.Icon.Body}" />
-            <TextBox Grid.Column="1" Name="EventDescription" Classes="field" Text="{Binding Description}" PlaceholderText="{l:Tr event.field.description}"
-                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220" VerticalContentAlignment="Top"
-                     AutomationProperties.Name="{l:Tr event.field.description}" />
-          </Grid>
-
-          <!-- Calendar -->
-          <Grid ColumnDefinitions="Auto,*">
-            <ContentControl Classes="rowIcon" Content="{ui:Icon Calendar, SizeKey=Size.Icon.Body}" />
-            <ComboBox Grid.Column="1" Name="EventCalendar" Classes="field" ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
-                      IsEnabled="{Binding CanChangeCalendar}" AutomationProperties.Name="{l:Tr event.field.calendar}">
+            <!-- The calendar: chosen among pills, or only shown when it cannot change -->
+            <ListBox Name="EventCalendar" Classes="calendarPills" ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
+                     IsVisible="{Binding UseCalendarPills}" AutomationProperties.Name="{l:Tr event.field.calendar}" Margin="0,2,0,0">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarItemViewModel">
+                  <Border Classes="pill" ToolTip.Tip="{Binding Subtitle}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Border Width="9" Height="9" CornerRadius="5" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding ColorKey}" />
+                      <TextBlock Text="{Binding Owner}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <ComboBox Name="EventCalendarPicker" Classes="field calendarPicker" ItemsSource="{Binding Calendars}" SelectedItem="{Binding SelectedCalendar}"
+                      IsVisible="{Binding UseCalendarList}" Margin="0,2,14,8" AutomationProperties.Name="{l:Tr event.field.calendar}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:CalendarItemViewModel">
                   <StackPanel Orientation="Horizontal" Spacing="10">
@@ -290,15 +262,254 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-          </Grid>
+            <Border Classes="pill fixed" Name="EventCalendarChip" HorizontalAlignment="Left" Margin="0,2,0,8" IsVisible="{Binding !CanChangeCalendar}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Border Width="9" Height="9" CornerRadius="5" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding SelectedCalendar.ColorKey, FallbackValue='Brush.Avatar.0'}" />
+                <TextBlock Name="EventCalendarLabel" Text="{Binding SelectedCalendar.Label, FallbackValue=''}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Name="EventFields" Margin="28,20,28,12" Spacing="18" IsEnabled="{Binding IsEditable}">
+          <!-- When: the day and the two times in one line, the length in one click -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <ContentControl Content="{ui:Icon Clock, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Selection.Accent}" VerticalAlignment="Center" />
+                <TextBlock Classes="sectionLabel" Text="{l:Tr event.section.when}" VerticalAlignment="Center" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="2" Name="EventAllDay" IsChecked="{Binding IsAllDay}" OnContent="{l:Tr event.field.allDay}" OffContent="{l:Tr event.field.allDay}"
+                            AutomationProperties.Name="{l:Tr event.field.allDay}" MinWidth="0" />
+            </Grid>
+            <Border Classes="section">
+              <StackPanel Spacing="10">
+                <Grid Name="EventTimeLine" ColumnDefinitions="*,8,112,Auto,112">
+                  <CalendarDatePicker Name="EventStartDate" Classes="field" SelectedDate="{Binding StartDate}" MinWidth="0"
+                                      AutomationProperties.Name="{l:Tr event.field.start}" />
+                  <ComboBox Grid.Column="2" Name="EventStartTime" Classes="field" ItemsSource="{Binding TimeSlots}" SelectedItem="{Binding StartTime}"
+                            IsVisible="{Binding ShowTimes}" MaxDropDownHeight="280" AutomationProperties.Name="{l:Tr event.field.startTime}" />
+                  <ContentControl Grid.Column="3" Name="EventTimeArrow" Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}"
+                                  IsVisible="{Binding ShowTimes}" VerticalAlignment="Center" Margin="8,0" />
+                  <ComboBox Grid.Column="4" Name="EventEndTime" Classes="field" ItemsSource="{Binding TimeSlots}" SelectedItem="{Binding EndTime}"
+                            IsVisible="{Binding ShowTimes}" MaxDropDownHeight="280" AutomationProperties.Name="{l:Tr event.field.endTime}" />
+                </Grid>
+                <Grid Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowEndDate}">
+                  <TextBlock Classes="caption" Text="{l:Tr event.endsOn}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                  <CalendarDatePicker Grid.Column="1" Name="EventEndDate" Classes="field" SelectedDate="{Binding EndDate}" MinWidth="0"
+                                      AutomationProperties.Name="{l:Tr event.field.end}" />
+                </Grid>
+                <!-- Lengths in one click -->
+                <ItemsControl Name="EventDurations" ItemsSource="{Binding DurationChips}" IsVisible="{Binding ShowTimes}"
+                              AutomationProperties.Name="{l:Tr event.field.duration}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorChip">
+                      <Button Classes="chip" Classes.on="{Binding IsSelected}" Content="{Binding Text}"
+                              Command="{Binding $parent[UserControl].((vm:EventEditorViewModel)DataContext).SetDurationCommand, FallbackValue={x:Null}}"
+                              CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Name="EventDuration" Classes="caption" Text="{Binding DurationText}" IsVisible="{Binding HasDurationText}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Name="EventEndAnotherDay" Classes="link" Command="{Binding ToggleEndDateCommand}">
+                    <Panel>
+                      <TextBlock Text="{l:Tr event.endsAnotherDay}" IsVisible="{Binding !ShowEndDate}" />
+                      <TextBlock Text="{l:Tr event.endsSameDay}" IsVisible="{Binding ShowEndDate}" />
+                    </Panel>
+                  </Button>
+                </Grid>
+                <!-- The events this time overlaps -->
+                <Border Name="EventConflict" Classes="conflict reveal" IsVisible="{Binding HasConflict}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Caption}" VerticalAlignment="Center" />
+                    <TextBlock Name="EventConflictText" Text="{Binding ConflictText}" FontSize="{DynamicResource FontSize.Caption}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Border>
+                <!-- Repeat -->
+                <StackPanel Spacing="8" IsVisible="{Binding CanChangeRepeat}">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <ContentControl Content="{ui:Icon Repeat, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="2,0,10,0" />
+                    <ComboBox Grid.Column="1" Name="EventRepeat" Classes="field" ItemsSource="{Binding RepeatOptions}" SelectedItem="{Binding SelectedRepeat}"
+                              AutomationProperties.Name="{l:Tr event.field.repeat}" />
+                  </Grid>
+                  <Grid Classes="reveal" ColumnDefinitions="*,8,*" IsVisible="{Binding Repeats}" Margin="26,0,0,0">
+                    <ComboBox Name="EventRepeatEnd" Classes="field" ItemsSource="{Binding RepeatEndOptions}" SelectedItem="{Binding SelectedRepeatEnd}"
+                              AutomationProperties.Name="{l:Tr event.field.repeatEnd}" />
+                    <CalendarDatePicker Grid.Column="2" Name="EventRepeatUntil" Classes="field" SelectedDate="{Binding RepeatUntil}" MinWidth="0"
+                                        IsVisible="{Binding EndsOnDate}" AutomationProperties.Name="{l:Tr event.repeat.end.OnDate}" />
+                    <NumericUpDown Grid.Column="2" Name="EventRepeatCount" Classes="field" Value="{Binding RepeatCount}" Minimum="1" Maximum="999" Increment="1"
+                                   FormatString="0" IsVisible="{Binding EndsAfterCount}" AutomationProperties.Name="{l:Tr event.field.repeatCount}" />
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- Reminder: one chip among the usual delays -->
+          <StackPanel Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <ContentControl Content="{ui:Icon Bell, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Selection.Accent}" VerticalAlignment="Center" />
+              <TextBlock Classes="sectionLabel" Text="{l:Tr event.field.reminder}" VerticalAlignment="Center" />
+            </StackPanel>
+            <ItemsControl Name="EventReminder" ItemsSource="{Binding ReminderChips}" AutomationProperties.Name="{l:Tr event.field.reminder}"
+                          ToolTip.Tip="{l:Tr event.reminder.hint}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditorChip">
+                  <Button Classes="chip" Classes.on="{Binding IsSelected}" Content="{Binding Text}"
+                          Command="{Binding $parent[UserControl].((vm:EventEditorViewModel)DataContext).ChooseReminderCommand, FallbackValue={x:Null}}"
+                          CommandParameter="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- A reminder of one's own: a number and a unit -->
+            <Button Name="EventOwnReminder" Classes="addDetail" Command="{Binding StartOwnReminderCommand}" IsVisible="{Binding !IsAddingReminder}" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Caption}" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr event.reminder.own}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Grid Classes="reveal" Name="EventOwnReminderRow" ColumnDefinitions="64,8,*,8,Auto,4,Auto" IsVisible="{Binding IsAddingReminder}">
+              <NumericUpDown Name="EventOwnReminderAmount" Classes="field" Value="{Binding OwnReminderAmount}" Minimum="1" Maximum="999" Increment="1"
+                             FormatString="0" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{l:Tr event.reminder.own.amount}" />
+              <ComboBox Grid.Column="2" Name="EventOwnReminderUnit" Classes="field" ItemsSource="{Binding OwnReminderUnits}" SelectedItem="{Binding OwnReminderUnit}"
+                        AutomationProperties.Name="{l:Tr event.reminder.own.unit}" />
+              <Button Grid.Column="4" Name="EventOwnReminderAdd" Classes="primary" MinHeight="40" Content="{l:Tr event.reminder.own.add}" Command="{Binding AddOwnReminderCommand}" />
+              <Button Grid.Column="6" Classes="icon" Command="{Binding CancelOwnReminderCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Caption}"
+                      AutomationProperties.Name="{l:Tr action.cancel}" ToolTip.Tip="{l:Tr action.cancel}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Name="EventReminderLimit" Classes="caption reveal" Text="{Binding ReminderLimitText}" IsVisible="{Binding HasReminderLimit}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- Details: added only when wanted -->
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <ContentControl Content="{ui:Icon File, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Selection.Accent}" VerticalAlignment="Center" />
+              <TextBlock Classes="sectionLabel" Text="{l:Tr event.section.details}" VerticalAlignment="Center" />
+            </StackPanel>
+            <WrapPanel Name="EventAddDetails" IsVisible="{Binding CanAddDetails}">
+              <Button Name="EventAddPeople" Classes="addDetail" Command="{Binding AddPeopleCommand}" IsVisible="{Binding CanAddPeople}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ContentControl Content="{ui:Icon People, SizeKey=Size.Icon.Caption}" VerticalAlignment="Center" />
+                  <TextBlock Text="{l:Tr event.add.people}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="EventAddLocation" Classes="addDetail" Command="{Binding AddLocationCommand}" IsVisible="{Binding CanAddLocation}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ContentControl Content="{ui:Icon Location, SizeKey=Size.Icon.Caption}" VerticalAlignment="Center" />
+                  <TextBlock Text="{l:Tr event.add.location}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Name="EventAddNotes" Classes="addDetail" Command="{Binding AddNotesCommand}" IsVisible="{Binding CanAddNotes}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <ContentControl Content="{ui:Icon File, SizeKey=Size.Icon.Caption}" VerticalAlignment="Center" />
+                  <TextBlock Text="{l:Tr event.add.notes}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+
+            <!-- People: invited by e-mail, whatever their provider -->
+            <Border Classes="section reveal" Name="EventPeople" IsVisible="{Binding ShowPeople}">
+              <StackPanel Spacing="8">
+                <TextBlock Name="EventOrganizer" Classes="caption" Text="{Binding OrganizerText}" IsVisible="{Binding HasOrganizerText}" />
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanEditAttendees}">
+                  <Panel>
+                    <TextBox Name="EventNewAttendee" Classes="field" Text="{Binding NewAttendee}" PlaceholderText="{l:Tr event.field.attendees}"
+                             AutomationProperties.Name="{l:Tr event.field.attendees}" MaxLength="2000" />
+                    <!-- People offered for the address being typed, as in the message editor -->
+                    <Popup Name="AttendeePopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #EventNewAttendee}" IsLightDismissEnabled="False">
+                      <Border Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                              CornerRadius="{DynamicResource Radius.Control}" Padding="4" MinWidth="320" MaxWidth="520">
+                        <ListBox Name="AttendeeList" Focusable="False" Background="Transparent" AutomationProperties.Name="{l:Tr compose.suggestions}">
+                          <ListBox.Styles>
+                            <Style Selector="ListBox#AttendeeList ListBoxItem" x:DataType="vm:RecipientSuggestionItem">
+                              <Setter Property="Focusable" Value="False" />
+                              <Setter Property="Padding" Value="10,6" />
+                              <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+                              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                            </Style>
+                            <Style Selector="ListBox#AttendeeList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                              <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+                            </Style>
+                            <Style Selector="ListBox#AttendeeList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                              <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+                            </Style>
+                          </ListBox.Styles>
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RecipientSuggestionItem">
+                              <StackPanel Spacing="1">
+                                <TextBlock Text="{Binding Name}" FontWeight="Medium" />
+                                <TextBlock Classes="caption" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </Border>
+                    </Popup>
+                  </Panel>
+                  <Button Grid.Column="1" Name="EventAddAttendee" Classes="outline" Margin="8,0,0,0" MinHeight="40" Content="{l:Tr event.attendee.add}"
+                          Command="{Binding AddAttendeeCommand}" />
+                </Grid>
+                <ItemsControl Name="EventAttendees" ItemsSource="{Binding Attendees}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AttendeeItemViewModel">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,3">
+                        <Border Width="28" Height="28" CornerRadius="14" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding AvatarBrushKey}">
+                          <TextBlock Text="{Binding Initial}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Avatar.Foreground}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Classes="caption" Text="{Binding Address}" IsVisible="{Binding HasAddress}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Classes="answer" Classes.accepted="{Binding IsAccepted}" Classes.declined="{Binding IsDeclined}" Classes.tentative="{Binding IsTentative}"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding StatusText}" />
+                        </Border>
+                        <Button Grid.Column="3" Classes="icon" Command="{Binding RemoveCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Caption}" IsVisible="{Binding CanRemove}"
+                                AutomationProperties.Name="{Binding RemoveLabel}" ToolTip.Tip="{Binding RemoveLabel}" Margin="4,0,0,0" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- Place -->
+            <Grid Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowLocation}">
+              <ContentControl Content="{ui:Icon Location, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="2,0,10,0" />
+              <TextBox Grid.Column="1" Name="EventLocation" Classes="field" Text="{Binding Location}" PlaceholderText="{l:Tr event.field.location}"
+                       AutomationProperties.Name="{l:Tr event.field.location}" MaxLength="500" />
+            </Grid>
+
+            <!-- Notes -->
+            <Grid Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowNotes}">
+              <ContentControl Content="{ui:Icon File, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="2,12,10,0" />
+              <TextBox Grid.Column="1" Name="EventDescription" Classes="field" Text="{Binding Description}" PlaceholderText="{l:Tr event.field.description}"
+                       AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220" VerticalContentAlignment="Top"
+                       AutomationProperties.Name="{l:Tr event.field.description}" />
+            </Grid>
+          </StackPanel>
 
           <TextBlock Name="EventError" Classes="error reveal" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
         </StackPanel>
       </ScrollViewer>
 
-      <Border Grid.Row="2" Name="EventFooter" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="28,14">
+      <Border Grid.Row="2" Name="EventFooter" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="20,12,28,12">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-          <Button Name="EventDeleteButton" Classes="outline" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}">
+          <Button Name="EventDeleteButton" Classes="danger" Command="{Binding DeleteCommand}" IsVisible="{Binding CanDelete}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <ContentControl Content="{ui:Icon Trash, SizeKey=Size.Icon.Inline}" VerticalAlignment="Center" />
               <TextBlock Text="{l:Tr event.delete}" VerticalAlignment="Center" />
@@ -306,7 +517,7 @@
           </Button>
           <Button Grid.Column="2" Name="EventCancelButton" Classes="outline" Content="{l:Tr action.cancel}" Command="{Binding CancelCommand}" IsCancel="True" Margin="0,0,10,0" />
           <Button Grid.Column="3" Name="EventSaveButton" Classes="primary save" Content="{l:Tr event.save}" Command="{Binding SaveCommand}" IsDefault="True"
-                  IsVisible="{Binding IsEditable}" />
+                  IsVisible="{Binding IsEditable}" ToolTip.Tip="{l:Tr event.save.tip}" />
         </Grid>
       </Border>
     </Grid>

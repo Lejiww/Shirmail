@@ -196,6 +196,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
     private void Build(DateOnly first, int count, IReadOnlyList<EventOccurrence> occurrences)
     {
         var today = Today;
+        _occurrences = occurrences;
         var now = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _zone);
         NowMinutes = (int)now.TimeOfDay.TotalMinutes;
         var selectedKey = _pendingSelection is { } pending ? $"{pending.Id.Value}|{pending.Start.UtcTicks}" : Selected?.Key;
@@ -213,6 +214,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
         WeekdayNames.Clear();
         if (Mode == CalendarPeriod.Month)
         {
+            KeepSelectedDateInMonth(today);
             for (var i = 0; i < 7; i++)
             {
                 WeekdayNames.Add(_localizer.Culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)(((int)_firstDayOfWeek + i) % 7)));
@@ -232,6 +234,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
                 Weeks.Add(row);
             }
 
+            ShowSelectedDay();
             return;
         }
 
@@ -239,7 +242,11 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
         for (var i = 0; i < count; i++)
         {
             var date = first.AddDays(i);
-            var day = new CalendarDayViewModel(date, date == today, false, DayHeader(date, false)) { NowMinutes = NowMinutes };
+            var day = new CalendarDayViewModel(date, date == today, false, DayHeader(date, false))
+            {
+                NowMinutes = NowMinutes,
+                Weekday = date.ToString("ddd", _localizer.Culture),
+            };
             FillDay(day, i, occurrences, selectedKey);
             anyAllDay |= day.AllDay.Count > 0;
             Days.Add(day);
@@ -290,6 +297,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
         var dayEnd = CalendarLayout.At(cell.Date.AddDays(1), 0, _zone);
         var items = occurrences.Where(o => IsWholeDay(o) ? OnDate(o, cell.Date) : o.Start < dayEnd && o.End > dayStart)
             .OrderBy(o => IsWholeDay(o) ? 0 : 1).ThenBy(o => o.Start).ToList();
+        FillLoad(cell, items);
         // Three events fit; a fourth turns the third line into "2 more".
         var shown = items.Count > CalendarDayViewModel.MonthVisibleEvents ? CalendarDayViewModel.MonthVisibleEvents - 1 : items.Count;
         foreach (var occurrence in items.Take(shown))
@@ -421,6 +429,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
     private Task GoTodayAsync()
     {
         Anchor = Today;
+        SelectedDate = Today;
         return RefreshAsync(CancellationToken.None);
     }
 
@@ -532,6 +541,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
             readOnly: _calendars.FirstOrDefault(c => c.Id == occurrence.Event.CalendarId) is not { IsReadOnly: false }, isOrganizer: organizer)
         {
             Recipients = _services.Recipients,
+            Others = _occurrences,
         };
         await _host.ShowEditorAsync(editor);
         if (editor.Change is { } change)
@@ -1047,6 +1057,11 @@ public sealed partial class CalendarDayViewModel(DateOnly date, bool isToday, bo
 
     public string Header { get; } = header;
 
+    /// <summary>The weekday, shortened, above the day number in a phone's week.</summary>
+    public string Weekday { get; init; } = string.Empty;
+
+    public string DayNumber => Date.Day.ToString(CultureInfo.CurrentCulture);
+
     public int NowMinutes { get; init; }
 
     public ObservableCollection<CalendarEventBlockViewModel> Events { get; } = [];
@@ -1061,13 +1076,24 @@ public sealed partial class CalendarDayViewModel(DateOnly date, bool isToday, bo
 
     public bool HasMore => MoreCount > 0;
 
+    /// <summary>The load bar of the day in the phone's month: one segment per event.</summary>
+    public ObservableCollection<CalendarLoadSegment> Load { get; } = [];
+
+    /// <summary>The day whose programme is shown under the phone's month.</summary>
+    [ObservableProperty]
+    public partial bool IsSelectedDay { get; set; }
+
     partial void OnMoreCountChanged(int value) => OnPropertyChanged(nameof(HasMore));
 }
 
 /// <summary>A week of the month view.</summary>
-public sealed class CalendarWeekViewModel
+public sealed partial class CalendarWeekViewModel : ObservableObject
 {
     public ObservableCollection<CalendarDayViewModel> Days { get; } = [];
+
+    /// <summary>False when the month is folded down to another week.</summary>
+    [ObservableProperty]
+    public partial bool IsShown { get; set; } = true;
 }
 
 /// <summary>An event as drawn in a day: a block placed by minutes and by column among overlapping events.</summary>

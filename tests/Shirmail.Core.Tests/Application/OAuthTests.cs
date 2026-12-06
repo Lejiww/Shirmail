@@ -184,6 +184,29 @@ public sealed class OAuthTests
     }
 
     [Fact]
+    public async Task A_connection_lost_just_after_the_browser_is_tested_again_before_giving_up()
+    {
+        var repository = new MemoryAccounts();
+        var vault = new MemoryVault();
+        var oauth = new FakeOAuth { NextAuthorization = new OAuthAuthorization(new OAuthTokens("access", Now.AddHours(1), "refresh"), "ada@gmail.com", null) };
+        var time = new ManualTime(Now);
+        var credentials = new AccountCredentials(vault, oauth, time, NullLogger<AccountCredentials>.Instance);
+        var probe = new RecoveringProbe(failures: 2);
+        var test = new TestAccountConnection(probe, NullLogger<TestAccountConnection>.Instance);
+        var signIn = new OAuthSignIn(oauth, test, repository, vault, credentials, TimeProvider.System, NullLogger<OAuthSignIn>.Instance, [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)]);
+
+        var result = await signIn.AddAsync(OAuthProvider.Google, Page, Ct);
+
+        Assert.Equal(OAuthSignInStatus.Added, result.Status);
+        Assert.Single(repository.Items);
+
+        // A refusal by the server is not tried again.
+        var (refusing, _, _, refusingOAuth, _) = Create(ProbeOutcome.AuthenticationFailed);
+        refusingOAuth.NextAuthorization = oauth.NextAuthorization;
+        Assert.Equal(OAuthSignInStatus.ConnectionFailed, (await refusing.AddAsync(OAuthProvider.Google, Page, Ct)).Status);
+    }
+
+    [Fact]
     public async Task Refused_servers_or_locked_vault_save_nothing()
     {
         var (signIn, repository, vault, oauth, _) = Create(ProbeOutcome.AuthenticationFailed);
@@ -331,13 +354,23 @@ public sealed class OAuthTests
         var time = new ManualTime(Now);
         var credentials = new AccountCredentials(vault, oauth, time, NullLogger<AccountCredentials>.Instance);
         var test = new TestAccountConnection(new Probe(probe), NullLogger<TestAccountConnection>.Instance);
-        return (new OAuthSignIn(oauth, test, repository, vault, credentials, time, NullLogger<OAuthSignIn>.Instance), repository, vault, oauth, credentials);
+        return (new OAuthSignIn(oauth, test, repository, vault, credentials, time, NullLogger<OAuthSignIn>.Instance, []), repository, vault, oauth, credentials);
     }
 
     private sealed class Probe(ProbeOutcome outcome) : IMailServerProbe
     {
         public Task<ProbeResult> ProbeImapAsync(ServerEndpoint endpoint, MailCredentials credentials, CancellationToken cancellationToken) =>
             Task.FromResult(credentials.Kind == CredentialKind.AccessToken || outcome != ProbeOutcome.Success ? new ProbeResult(outcome) : new ProbeResult(ProbeOutcome.ProtocolError));
+
+        public Task<ProbeResult> ProbeSmtpAsync(ServerEndpoint endpoint, MailCredentials credentials, CancellationToken cancellationToken) => ProbeImapAsync(endpoint, credentials, cancellationToken);
+    }
+
+    private sealed class RecoveringProbe(int failures) : IMailServerProbe
+    {
+        private int _failures = failures * 2;
+
+        public Task<ProbeResult> ProbeImapAsync(ServerEndpoint endpoint, MailCredentials credentials, CancellationToken cancellationToken) =>
+            Task.FromResult(new ProbeResult(Interlocked.Decrement(ref _failures) >= 0 ? ProbeOutcome.TlsUnavailable : ProbeOutcome.Success));
 
         public Task<ProbeResult> ProbeSmtpAsync(ServerEndpoint endpoint, MailCredentials credentials, CancellationToken cancellationToken) => ProbeImapAsync(endpoint, credentials, cancellationToken);
     }

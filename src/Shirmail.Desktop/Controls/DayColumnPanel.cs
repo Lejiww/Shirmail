@@ -38,9 +38,19 @@ public sealed class DayColumnPanel : Panel
     /// <summary>Room kept on the right of a day, to click the free time next to the events.</summary>
     public const double RightGap = 10;
 
+    /// <summary>The room kept on the right, smaller on a phone where a week's columns are narrow.</summary>
+    public static readonly StyledProperty<double> FreeRoomProperty =
+        AvaloniaProperty.Register<DayColumnPanel, double>(nameof(FreeRoom), RightGap);
+
+    public double FreeRoom
+    {
+        get => GetValue(FreeRoomProperty);
+        set => SetValue(FreeRoomProperty, value);
+    }
+
     static DayColumnPanel()
     {
-        AffectsMeasure<DayColumnPanel>(HourHeightProperty);
+        AffectsMeasure<DayColumnPanel>(HourHeightProperty, FreeRoomProperty);
         AffectsParentArrange<DayColumnPanel>(StartMinuteProperty, EndMinuteProperty, ColumnProperty, ColumnsProperty);
     }
 
@@ -102,7 +112,7 @@ public sealed class DayColumnPanel : Panel
         var end = Math.Clamp(GetEndMinute(child), start, 24 * 60);
         var columns = Math.Max(1, GetColumns(child));
         var column = Math.Clamp(GetColumn(child), 0, columns - 1);
-        var usable = Math.Max(0, width - RightGap);
+        var usable = Math.Max(0, width - FreeRoom);
         var columnWidth = usable / columns;
         var top = TopOf(start);
         var height = Math.Max(MinBlockHeight, TopOf(end) - top);
