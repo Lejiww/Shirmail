@@ -49,6 +49,9 @@ public sealed partial class BackgroundMailCheck
         _logger = logger;
     }
 
+    /// <summary>What pressing a notification does: open the account's new message (or its inbox).</summary>
+    public Action<Domain.Accounts.AccountId, Domain.Mail.FolderId?, Domain.Mail.MessageKey?>? Open { get; init; }
+
     /// <summary>Checks every account once; returns the number of accounts that could not be checked.</summary>
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
@@ -61,7 +64,9 @@ public sealed partial class BackgroundMailCheck
                 var sorted = await _sync.ExecuteAsync(account.Id, cancellationToken).ConfigureAwait(false);
                 if (await NewMailNotification.PrepareAsync(_mail, account, sorted.NewMessagesToNotify, _preferences.Current, _localizer, cancellationToken).ConfigureAwait(false) is { } alert)
                 {
-                    _notifier.Show(alert.Title, alert.Body);
+                    var open = Open;
+                    var accountId = account.Id;
+                    _notifier.Show(alert.Title, alert.Body, open is null ? null : () => open(accountId, alert.Inbox, alert.Opened));
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

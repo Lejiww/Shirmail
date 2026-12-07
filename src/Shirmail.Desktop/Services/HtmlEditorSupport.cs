@@ -48,4 +48,78 @@ public sealed class HtmlEditorSupport
         web.InstanceConfiguration.EnvironmentOptions.UserDataFolder = profile;
         web.InstanceConfiguration.EnvironmentOptions.AdditionalBrowserArguments = BrowserArguments;
     }
+
+    /// <summary>
+    /// Tells the engine of a Windows web view whether it is shown. Hiding the control only hides its host
+    /// window: the engine keeps its own visibility, and its window was seen hidden while its host showed,
+    /// leaving a black area for the rest of the session. Shown, the engine is made visible, and when its
+    /// window is still hidden it is hidden then shown again, which brings its window back. The Windows
+    /// backend hands its engine controller out as a COM handle of the managed <c>CoreWebView2Controller</c>,
+    /// whose <c>IsVisible</c> is set through that object. Elsewhere, or before the engine is ready, nothing happens.
+    /// </summary>
+    public static void SetEngineVisible(NativeWebView.Controls.NativeWebView? web, bool visible)
+    {
+        if (!OperatingSystem.IsWindows() || web is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!web.TryGetControllerHandle(out var handle) || handle.Handle == 0 || handle.Handle == PlaceholderController
+                || !string.Equals(handle.HandleDescriptor, "ICoreWebView2Controller", StringComparison.Ordinal)
+                || System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(handle.Handle) is not { } controller
+                || controller.GetType().GetProperty("IsVisible") is not { CanWrite: true } property || property.PropertyType != typeof(bool))
+            {
+                return;
+            }
+
+            if (visible && IsEngineWindowHidden(web))
+            {
+                property.SetValue(controller, false);
+            }
+
+            property.SetValue(controller, visible);
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or ArgumentException
+            or System.Reflection.TargetInvocationException or System.Runtime.InteropServices.COMException)
+        {
+            // The web view is closing: there is nothing left to show.
+        }
+    }
+
+    /// <summary>The engine's own window, inside the web view's host window, lacks its visible style.</summary>
+    private static bool IsEngineWindowHidden(NativeWebView.Controls.NativeWebView web)
+    {
+        if (!web.TryGetPlatformHandle(out var host) || host.Handle == 0 || host.Handle == PlaceholderWindow
+            || !string.Equals(host.HandleDescriptor, "HWND", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var engine = NativeMethods.FindWindowEx(host.Handle, 0, "Chrome_WidgetWin_0", null);
+        return engine != 0 && (NativeMethods.GetWindowLongPtr(engine, NativeMethods.WindowStyle) & NativeMethods.Visible) == 0;
+    }
+
+    /// <summary>Values the Windows backend gives before its window and its engine exist; not real handles.</summary>
+    private const nint PlaceholderWindow = 4097;
+    private const nint PlaceholderController = 4099;
+
+    private static class NativeMethods
+    {
+        public const int WindowStyle = -16;
+        public const long Visible = 0x10000000;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "FindWindowExW")]
+        public static extern nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern nint GetWindowLongPtr64(nint window, int index);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong32(nint window, int index);
+
+        public static long GetWindowLongPtr(nint window, int index) =>
+            IntPtr.Size == 8 ? GetWindowLongPtr64(window, index) : GetWindowLong32(window, index);
+    }
 }

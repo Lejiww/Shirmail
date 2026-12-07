@@ -222,6 +222,17 @@
   "settings.density.text": "Compact affiche plus de messages dans la liste ; confortable laisse plus d’espace.",
   "settings.accent": "Couleur d’accent",
   "settings.accent.text": "La couleur du bouton Nouveau message, des liens, de la sélection, des survols du menu et du liseré des fenêtres. Ses nuances en sont tirées pour rester lisibles dans les deux thèmes.",
+  "settings.mailCheck.title": "Relever le courrier",
+  "settings.mailCheck.text": "La fréquence à laquelle chaque compte est relevé. Les serveurs qui annoncent eux-mêmes un nouveau message sont entendus aussitôt.",
+  "settings.mailCheck.every": {
+    "one": "Toutes les minutes",
+    "other": "Toutes les {count} minutes"
+  },
+  "phone.watch.channel": "Relève du courrier",
+  "phone.watch.text": {
+    "one": "Relève du courrier toutes les minutes",
+    "other": "Relève du courrier toutes les {count} minutes"
+  },
   "settings.notifications.enabled.title": "Notifications de nouveau courrier",
   "settings.notifications.enabled.text": "Une notification quand un message arrive alors que Shirmail est en arrière-plan.",
   "settings.notifications.content.title": "Ce qu'affichent les notifications de nouveau message",

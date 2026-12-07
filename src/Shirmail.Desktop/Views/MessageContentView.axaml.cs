@@ -48,6 +48,7 @@ public sealed partial class MessageContentView : UserControl
 
     private ReadingViewModel? _reading;
     private ShellViewModel? _shell;
+    private Window? _window;
     private NativeWebView.Controls.NativeWebView? _web;
     private string? _readerDirectory;
     private Uri? _readerPage;
@@ -168,6 +169,12 @@ public sealed partial class MessageContentView : UserControl
             _shell.PropertyChanged += OnShellChanged;
         }
 
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            _window = window;
+            window.Activated += OnWindowActivated;
+        }
+
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged += OnThemeChanged;
@@ -175,6 +182,9 @@ public sealed partial class MessageContentView : UserControl
 
         StartWebIfNeeded();
     }
+
+    /// <summary>A window brought back (restored, shown again from the tray…): the web view's engine is told it shows.</summary>
+    private void OnWindowActivated(object? sender, EventArgs e) => UpdateNativeVisibility();
 
     /// <summary>The conversation page follows the theme of the window (its cards, not the messages).</summary>
     private void OnThemeChanged(object? sender, EventArgs e)
@@ -193,12 +203,40 @@ public sealed partial class MessageContentView : UserControl
             _shell = null;
         }
 
+        if (_window is not null)
+        {
+            _window.Activated -= OnWindowActivated;
+            _window = null;
+        }
+
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged -= OnThemeChanged;
         }
 
         base.OnDetachedFromVisualTree(e);
+        CloseWebViews();
+    }
+
+    /// <summary>
+    /// A view taken out of its window (window closed, page left) closes its web views: kept, each one would
+    /// stay alive, hidden, with its own engine process, until the application quits. Shown again, the view
+    /// starts a new one.
+    /// </summary>
+    private void CloseWebViews()
+    {
+        var web = _web;
+        var preview = _previewWeb;
+        ReaderHost.Child = null;
+        PreviewHost.Child = null;
+        _web = null;
+        _previewWeb = null;
+        _previewStarting = null;
+        _webReady = false;
+        _webWasShown = false;
+        _shownConversation = null;
+        web?.Dispose();
+        preview?.Dispose();
     }
 
     private void ApplyPart()
@@ -311,6 +349,7 @@ public sealed partial class MessageContentView : UserControl
         var shown = _web?.IsEffectivelyVisible == true;
         if (shown && !_webWasShown)
         {
+            HtmlEditorSupport.SetEngineVisible(_web, true);
             SchedulePost();
         }
 
@@ -341,11 +380,13 @@ public sealed partial class MessageContentView : UserControl
         if (_web is not null)
         {
             _web.IsVisible = !overlay && !previewing;
+            HtmlEditorSupport.SetEngineVisible(_web, _web.IsEffectivelyVisible);
         }
 
         if (_previewWeb is not null)
         {
             _previewWeb.IsVisible = !overlay && previewing;
+            HtmlEditorSupport.SetEngineVisible(_previewWeb, _previewWeb.IsEffectivelyVisible);
         }
     }
 
@@ -406,6 +447,7 @@ public sealed partial class MessageContentView : UserControl
         PreviewHost.Child = web;
         _previewWeb = web;
         await web.InitializeAsync();
+        HtmlEditorSupport.SetEngineVisible(web, web.IsEffectivelyVisible);
     }
 
     /// <summary>The preview goes to its file, or to a blank page when it closes; nowhere else (a link of a PDF…).</summary>
@@ -454,6 +496,11 @@ public sealed partial class MessageContentView : UserControl
             _readerPage = new Uri(page);
             await web.InitializeAsync();
             web.Navigate(_readerPage);
+            HtmlEditorSupport.SetEngineVisible(web, web.IsEffectivelyVisible);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && !ReferenceEquals(_web, web))
+        {
+            // Closed while it started (the view left its window): nothing to fall back to.
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -647,6 +694,7 @@ public sealed partial class MessageContentView : UserControl
         {
             case "ready":
                 _webReady = true;
+                HtmlEditorSupport.SetEngineVisible(_web, _web?.IsEffectivelyVisible == true);
                 ShowInWeb();
                 break;
             case "link":

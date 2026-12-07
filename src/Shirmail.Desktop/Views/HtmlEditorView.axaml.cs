@@ -64,6 +64,7 @@ public sealed partial class HtmlEditorView : UserControl
             if (_web is not null)
             {
                 _web.IsVisible = !value;
+                Services.HtmlEditorSupport.SetEngineVisible(_web, !value);
             }
         }
     }

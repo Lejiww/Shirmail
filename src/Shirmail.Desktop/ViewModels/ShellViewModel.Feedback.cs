@@ -315,7 +315,7 @@ public sealed partial class ShellViewModel
     /// What pressing a new-mail notification does: the window comes back on the mail view, on the account's inbox,
     /// with the message selected and shown as if it had been clicked in the list.
     /// </summary>
-    internal async Task OpenNotifiedMailAsync(AccountId accountId, Domain.Mail.FolderId? inboxId, Domain.Mail.MessageKey? message)
+    public async Task OpenNotifiedMailAsync(AccountId accountId, Domain.Mail.FolderId? inboxId, Domain.Mail.MessageKey? message)
     {
         ActivateRequested?.Invoke(this, EventArgs.Empty);
         if (Accounts.FirstOrDefault(a => a.Account.Id == accountId) is not { } item)

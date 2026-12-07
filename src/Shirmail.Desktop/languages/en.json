@@ -222,6 +222,17 @@
   "settings.density.text": "Compact shows more messages in the list; comfortable leaves more room.",
   "settings.accent": "Accent colour",
   "settings.accent.text": "The colour of the New message button, links, selection, hovers of the menu and the line around dialogs. Shades are drawn from it so that it stays readable in both themes.",
+  "settings.mailCheck.title": "Check for new mail",
+  "settings.mailCheck.text": "How often every account is checked. Servers that announce new mail themselves are heard at once.",
+  "settings.mailCheck.every": {
+    "one": "Every minute",
+    "other": "Every {count} minutes"
+  },
+  "phone.watch.channel": "Mail check",
+  "phone.watch.text": {
+    "one": "Checking for new mail every minute",
+    "other": "Checking for new mail every {count} minutes"
+  },
   "settings.notifications.enabled.title": "New mail notifications",
   "settings.notifications.enabled.text": "A notification when a message arrives while Shirmail is in the background.",
   "settings.notifications.content.title": "What new-mail notifications show",

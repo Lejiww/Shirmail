@@ -204,6 +204,29 @@ public sealed class NotificationsUiTests
     }
 
     [AvaloniaFact]
+    public void The_mail_is_checked_at_the_interval_chosen_in_the_settings()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
+        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        Assert.Equal(["Every minute", "Every 2 minutes", "Every 5 minutes", "Every 10 minutes", "Every 15 minutes", "Every 30 minutes"],
+            settings.MailCheckOptions.Select(o => o.Label));
+        Assert.Equal(5, settings.SelectedMailCheck!.Value);
+
+        settings.SelectedMailCheck = settings.MailCheckOptions.Single(o => o.Value == 1);
+        Assert.Equal(TimeSpan.FromMinutes(1), shell.NextSyncDelay());
+
+        // A failure retries sooner, never later than the interval chosen.
+        harness.Server.FailWith = ProbeOutcome.Unreachable;
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        Assert.Equal(TimeSpan.FromMinutes(1), shell.NextSyncDelay());
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Quick_changes_in_the_settings_are_saved_once_with_the_latest_values()
     {
         var (harness, shell, window) = Open();

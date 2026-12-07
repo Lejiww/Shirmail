@@ -508,6 +508,22 @@
                 <TextBlock Classes="groupTitle" Text="{l:Tr settings.notifications.newMail}" />
                 <Border Classes="group">
                   <StackPanel>
+                    <!-- How often the mail is checked -->
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.mailCheck.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.mailCheck.text}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="MailCheckBox" Classes="field" ItemsSource="{Binding MailCheckOptions}" SelectedItem="{Binding SelectedMailCheck}"
+                                AutomationProperties.Name="{l:Tr settings.mailCheck.title}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LocalizedOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <Border Classes="rowDivider" />
                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.enabled.title}" />

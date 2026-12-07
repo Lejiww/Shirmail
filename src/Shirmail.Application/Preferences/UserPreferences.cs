@@ -167,6 +167,17 @@ public sealed record UserPreferences
     /// <summary>Seconds a rule's notification stays on screen (0: until it is closed).</summary>
     public int RuleNotificationSeconds { get; init; } = 10;
 
+    /// <summary>Minutes between two checks of every account (a server that announces new mail itself is heard at once).</summary>
+    public int MailCheckMinutes { get; init; } = DefaultMailCheckMinutes;
+
+    public const int DefaultMailCheckMinutes = 5;
+
+    /// <summary>The intervals offered between two checks of the mail, in minutes.</summary>
+    public static IReadOnlyList<int> MailCheckIntervals { get; } = [1, 2, 5, 10, 15, 30];
+
+    /// <summary>The time between two checks of the mail.</summary>
+    public TimeSpan MailCheckInterval() => TimeSpan.FromMinutes(MailCheckMinutes);
+
     /// <summary>The durations offered for a notification, in seconds; 0 means until it is closed.</summary>
     public static IReadOnlyList<int> NotificationDurations { get; } = [5, 10, 20, 30, 60, 0];
 
@@ -264,5 +275,6 @@ public sealed record UserPreferences
         NewMailNotificationSeconds = Duration(NewMailNotificationSeconds, 10),
         ReminderNotificationSeconds = Duration(ReminderNotificationSeconds, 0),
         RuleNotificationSeconds = Duration(RuleNotificationSeconds, 10),
+        MailCheckMinutes = MailCheckIntervals.Contains(MailCheckMinutes) ? MailCheckMinutes : DefaultMailCheckMinutes,
     };
 }

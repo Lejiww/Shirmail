@@ -204,14 +204,16 @@ public sealed partial class ShellViewModel
     /// <summary>Delay before the next automatic pass: regular interval, shorter retries after failures.</summary>
     internal TimeSpan NextSyncDelay()
     {
+        // The interval chosen in the settings (every few minutes by default).
+        var interval = _services.Preferences.Current.MailCheckInterval();
         var failures = Volatile.Read(ref _consecutiveFailures);
         if (failures == 0)
         {
-            return AutoSyncInterval;
+            return interval;
         }
 
         var seconds = 30 * Math.Pow(2, Math.Min(failures - 1, 4));
-        return TimeSpan.FromSeconds(Math.Min(seconds, AutoSyncInterval.TotalSeconds));
+        return TimeSpan.FromSeconds(Math.Min(seconds, interval.TotalSeconds));
     }
 
     private void OnNetworkAvailable(object? sender, EventArgs e)

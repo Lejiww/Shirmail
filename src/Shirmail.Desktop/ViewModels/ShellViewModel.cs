@@ -138,7 +138,7 @@ public enum SyncIndicator
 /// <summary>Main window state: accounts, current mailbox, synchronization status and dialogs.</summary>
 public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, IDisposable
 {
-    public static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan AutoSyncInterval = TimeSpan.FromMinutes(UserPreferences.DefaultMailCheckMinutes);
 
     private readonly ShellServices _services;
     private CancellationTokenSource? _autoSync;

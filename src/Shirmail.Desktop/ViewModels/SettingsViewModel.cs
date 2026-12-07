@@ -56,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             Icon = v == NotificationStyle.Shirmail ? IconKind.Bell : IconKind.ThemeSystem,
         })];
         NewMailDurationOptions = Durations(localizer);
+        MailCheckOptions = [.. UserPreferences.MailCheckIntervals.Select(m => new OptionItem<int>(m, "settings.mailCheck.title", localizer, l => l.Plural("settings.mailCheck.every", m)))];
         ReminderDurationOptions = Durations(localizer);
         RuleDurationOptions = Durations(localizer);
         Languages = localizer.AvailableLanguages;
@@ -81,6 +82,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         SelectedReminderDetail = ReminderDetailOptions.First(o => o.Value == Preferences.ReminderDetail);
         RuleNotificationsEnabled = Preferences.RuleNotificationsEnabled;
         SelectedNewMailDuration = NewMailDurationOptions.First(o => o.Value == Preferences.NewMailNotificationSeconds);
+        SelectedMailCheck = MailCheckOptions.FirstOrDefault(o => o.Value == Preferences.MailCheckMinutes) ?? MailCheckOptions.First(o => o.Value == UserPreferences.DefaultMailCheckMinutes);
         SelectedReminderDuration = ReminderDurationOptions.First(o => o.Value == Preferences.ReminderNotificationSeconds);
         SelectedRuleDuration = RuleDurationOptions.First(o => o.Value == Preferences.RuleNotificationSeconds);
         CloseToTray = Preferences.CloseToTray;
@@ -416,6 +418,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     /// <summary>Shirmail shows its own notifications: their duration can be chosen (the system decides for its own).</summary>
     public bool UsesOwnNotifications => SelectedNotificationStyle?.Value != NotificationStyle.System;
 
+    /// <summary>How often every account is checked: from every minute to every half hour.</summary>
+    public IReadOnlyList<OptionItem<int>> MailCheckOptions { get; }
+
+    [ObservableProperty]
+    public partial OptionItem<int>? SelectedMailCheck { get; set; }
+
+    partial void OnSelectedMailCheckChanged(OptionItem<int>? value) =>
+        Update(p => value is null ? p : p with { MailCheckMinutes = value.Value });
+
     /// <summary>The durations offered, the same for every kind: a few seconds, a minute, or until closed.</summary>
     public IReadOnlyList<OptionItem<int>> NewMailDurationOptions { get; }
 
@@ -684,7 +695,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             option.Dispose();
         }
 
-        foreach (var option in NotificationStyleOptions.Cast<LocalizedOption>().Concat(NewMailDurationOptions).Concat(ReminderDurationOptions).Concat(RuleDurationOptions))
+        foreach (var option in NotificationStyleOptions.Cast<LocalizedOption>().Concat(NewMailDurationOptions).Concat(ReminderDurationOptions).Concat(RuleDurationOptions).Concat(MailCheckOptions))
         {
             option.Dispose();
         }
