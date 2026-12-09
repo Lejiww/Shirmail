@@ -157,12 +157,6 @@ def macos(published: Path, release: Path, ver: str, rid: str, icon: bytes) -> Pa
     return target
 
 
-def version_code(ver: str) -> int:
-    """Android's increasing version number: 0.1.7 is 107, 1.2.3 is 10203."""
-    major, minor, patch = (int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", ver).groups())
-    return major * 10000 + minor * 100 + patch
-
-
 def android(release: Path, ver: str) -> Path:
     keystore = Path(os.environ.get("SHIRMAIL_ANDROID_KEYSTORE", SIGNING / "shirmail-release.jks"))
     password = Path(os.environ.get("SHIRMAIL_ANDROID_KEYSTORE_PASS", SIGNING / "shirmail-release.pass"))
@@ -177,7 +171,6 @@ def android(release: Path, ver: str) -> Path:
     print("publish android", flush=True)
     subprocess.run(["dotnet", "publish", str(ROOT / "src" / "Shirmail.Android"), "-c", "Release", "-r", "android-arm64",
                     "-o", str(out), "-nologo", "-v", "quiet",
-                    f"-p:ApplicationVersion={version_code(ver)}",
                     "-p:AndroidKeyStore=true", f"-p:AndroidSigningKeyStore={keystore}",
                     "-p:AndroidSigningKeyAlias=shirmail",
                     # The password reaches the signing tool through the environment, never on a command line.

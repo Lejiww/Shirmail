@@ -5,7 +5,8 @@
     <RootNamespace>Shirmail.Android</RootNamespace>
     <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <ApplicationId>io.github.lejiww.shirmail</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
+    <!-- Android's increasing version number, from the version: 0.1.7 is 107, 1.2.3 is 10203. -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Major), 10000)), $([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Minor), 100)))), $([System.Version]::Parse($(Version)).Build)))</ApplicationVersion>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
