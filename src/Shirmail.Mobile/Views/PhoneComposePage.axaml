@@ -1,0 +1,44 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  A message being written: a full-screen page with the editor of the compose window, its dialogs
+  and confirmations over it.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
+             xmlns:m="clr-namespace:Shirmail.Mobile.Views"
+             x:Class="Shirmail.Mobile.Views.PhoneComposePage"
+             x:DataType="vm:ComposeWindowViewModel"
+             Background="{DynamicResource Brush.Surface.Card}">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:ConfirmViewModel">
+      <v:ConfirmView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ScheduleSendViewModel">
+      <v:ScheduleSendView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TemplatesViewModel">
+      <v:TemplatesView />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <Panel>
+    <DockPanel>
+      <!-- Back closes the editor as the window's close button does: the draft is saved -->
+      <Border DockPanel.Dock="Top" Classes="topBar">
+        <Button Name="BackButton" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}" Command="{Binding Compose.CloseCommand}"
+                AutomationProperties.Name="{l:Tr phone.compose.close}" ToolTip.Tip="{l:Tr phone.compose.close}" />
+      </Border>
+      <v:ComposeView Name="Editor" DataContext="{Binding Compose}" />
+    </DockPanel>
+    <Border Name="ComposeDialog" Classes="page" IsVisible="{Binding HasDialog}">
+      <ContentControl Classes="dialogHost phonePage" Content="{Binding Dialog}" />
+    </Border>
+    <Border Name="ComposeOverlay" Classes="page" IsVisible="{Binding HasOverlay}">
+      <ContentControl Classes="dialogHost phonePage" Content="{Binding Overlay}" />
+    </Border>
+  </Panel>
+</UserControl>

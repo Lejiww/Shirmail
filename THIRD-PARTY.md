@@ -5,6 +5,9 @@ All the licenses below are compatible with the AGPL-3.0-or-later. Any new depend
 | Component | Version | License | Use | Shipped |
 |---|---|---|---|---|
 | Avalonia (+ Desktop, Themes.Fluent, Controls.ColorPicker, Skia, Headless.XUnit) | 12.1.4 | MIT | Cross-platform interface, headless UI tests | yes (Headless: tests only) |
+| Avalonia.Android | 12.1.4 | MIT | The interface on Android | yes (Android app) |
+| .NET for Android (runtime and Mono.Android bindings) | 10.0 | MIT | Android runtime of the app | yes (Android app) |
+| AndroidX libraries, Kotlin standard library and coroutines, Guava ListenableFuture, JSpecify, JetBrains annotations (Xamarin.* bindings) | as resolved by Avalonia.Android | Apache-2.0 (bindings: MIT) | Android support libraries pulled in by Avalonia.Android | yes (Android app) |
 | Avalonia.Fonts.Inter (Inter font) | 12.1.4 | MIT (package) / SIL OFL 1.1 (font) | Typography | yes |
 | Font Awesome Free (Solid/Regular fonts) | 7.3.1 | SIL OFL 1.1 (fonts), CC BY 4.0 (icons), MIT (code) | Icons through `IconFactory` | yes: `src/Shirmail.Desktop/Assets/Fonts/` + `FontAwesome-LICENSE.txt` |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT | MVVM (observables, commands) | yes |

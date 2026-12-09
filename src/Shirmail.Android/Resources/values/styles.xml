@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="ShirmailTheme" parent="@style/Theme.AppCompat.DayNight.NoActionBar">
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowBackground">@color/shirmail_background</item>
+    <item name="android:statusBarColor">@color/shirmail_background</item>
+    <item name="android:navigationBarColor">@color/shirmail_background</item>
+  </style>
+  <!-- Background of the application (Ardoise, Brush.Surface.App) -->
+  <color name="shirmail_background">#1C1D20</color>
+  <color name="shirmail_icon_background">#1C1D20</color>
+</resources>

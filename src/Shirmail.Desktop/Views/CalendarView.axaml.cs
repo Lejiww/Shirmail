@@ -124,6 +124,10 @@ public sealed partial class CalendarView : UserControl
         ShowTodayButton();
         MonthView.IsVisible = !narrow;
         PhoneMonthView.IsVisible = narrow;
+        if (Calendar is { } page)
+        {
+            page.ListsWeek = narrow;
+        }
         if (narrow)
         {
             Resources["Width.Calendar.Ruler"] = new GridLength(NarrowRulerWidth);
@@ -193,6 +197,7 @@ public sealed partial class CalendarView : UserControl
         if (_watched is not null)
         {
             _watched.PropertyChanged -= OnCalendarChanged;
+            _watched.Days.CollectionChanged -= OnDaysChanged;
         }
 
         _watched = Calendar;
@@ -200,9 +205,41 @@ public sealed partial class CalendarView : UserControl
         if (_watched is not null)
         {
             _watched.PropertyChanged += OnCalendarChanged;
+            _watched.Days.CollectionChanged += OnDaysChanged;
+            _watched.ListsWeek = _narrow;
         }
 
         ShowNarrowMode();
+    }
+
+    private bool _weekScrollPending;
+
+    /// <summary>The week list opens on today when today is in it, else on its first day.</summary>
+    private void OnDaysChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_weekScrollPending)
+        {
+            return;
+        }
+
+        _weekScrollPending = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _weekScrollPending = false;
+            if (Calendar is not { ShowsWeekList: true } calendar)
+            {
+                return;
+            }
+
+            var today = calendar.Days.ToList().FindIndex(d => d.IsToday);
+            var top = 0.0;
+            if (today > 0 && WeekListDays.ContainerFromIndex(today) is { } day && day.TranslatePoint(default, WeekListDays) is { } at)
+            {
+                top = at.Y;
+            }
+
+            PhoneWeekList.Offset = new Vector(0, top);
+        }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void ShowNarrowMode()

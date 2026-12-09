@@ -9,14 +9,19 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
+  /* The application's font, when the pages come with it (a phone); otherwise the system's. */
+  @font-face { font-family: "Shirmail Inter"; font-weight: 400; src: url("../fonts/Inter-Regular.ttf"); }
+  @font-face { font-family: "Shirmail Inter"; font-weight: 500; src: url("../fonts/Inter-Medium.ttf"); }
+  @font-face { font-family: "Shirmail Inter"; font-weight: 600; src: url("../fonts/Inter-SemiBold.ttf"); }
+  @font-face { font-family: "Shirmail Inter"; font-weight: 700; src: url("../fonts/Inter-Bold.ttf"); }
   /* Until the host sends the theme's colours: the system's own. */
   :root { color-scheme: light; --text: CanvasText; --muted: GrayText; --surface: Canvas; --border: GrayText; --link: LinkText; --quote: GrayText; --selection: Highlight; --html-background: #FFFFFF; --html-text: #000000; }
   body.dark { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: var(--surface); color: var(--text); }
-  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.55; }
+  body { font-family: "Shirmail Inter", Inter, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.55; }
   body.no-quote #editor { min-height: 100%; }
   .ProseMirror { min-height: 120px; padding: 12px 20px; outline: none; word-wrap: break-word; }
   .ProseMirror p { margin: 0 0 0.6em 0; }

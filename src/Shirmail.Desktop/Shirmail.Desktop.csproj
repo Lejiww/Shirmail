@@ -26,5 +26,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Shirmail.Desktop.Tests" />
+    <InternalsVisibleTo Include="Shirmail.Mobile" />
   </ItemGroup>
 </Project>

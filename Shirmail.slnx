@@ -10,6 +10,7 @@
     <Project Path="src/Shirmail.Infrastructure.Platform/Shirmail.Infrastructure.Platform.csproj" />
     <Project Path="src/Shirmail.Infrastructure.Scripting/Shirmail.Infrastructure.Scripting.csproj" />
     <Project Path="src/Shirmail.Infrastructure.Storage/Shirmail.Infrastructure.Storage.csproj" />
+    <Project Path="src/Shirmail.Mobile/Shirmail.Mobile.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Shirmail.Architecture.Tests/Shirmail.Architecture.Tests.csproj" />

@@ -148,7 +148,37 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
 
     public bool CanChangeRepeat { get; }
 
-    public IReadOnlyList<TimeSlot> TimeSlots { get; }
+    /// <summary>The times offered: every quarter of an hour, and the time of the event when it falls between two.</summary>
+    public ObservableCollection<TimeSlot> TimeSlots { get; }
+
+    /// <summary>The start time as a time of day (the time picker of a phone, to the minute).</summary>
+    public TimeSpan? StartClock
+    {
+        get => StartTime is { } slot ? TimeSpan.FromMinutes(slot.Minutes) : null;
+        set
+        {
+            if (value is { } time)
+            {
+                StartTime = SlotFor((int)time.TotalMinutes);
+            }
+        }
+    }
+
+    /// <summary>The end time as a time of day (the time picker of a phone, to the minute).</summary>
+    public TimeSpan? EndClock
+    {
+        get => EndTime is { } slot ? TimeSpan.FromMinutes(slot.Minutes) : null;
+        set
+        {
+            if (value is { } time)
+            {
+                EndTime = SlotFor((int)time.TotalMinutes);
+            }
+        }
+    }
+
+    /// <summary>Times are shown on a 24-hour clock in the language of the interface (no AM/PM).</summary>
+    public bool Uses24HourClock => !_localizer.Culture.DateTimeFormat.ShortTimePattern.Contains('h', StringComparison.Ordinal);
 
     /// <summary>Whether the user organizes this event (only the organizer chooses the participants).</summary>
     public bool IsOrganizer { get; }
@@ -320,6 +350,7 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
 
     partial void OnStartTimeChanged(TimeSlot? value)
     {
+        OnPropertyChanged(nameof(StartClock));
         KeepLength();
         OnPropertyChanged(nameof(WhenSummary));
         WhenChanged();
@@ -334,6 +365,7 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
 
     partial void OnEndTimeChanged(TimeSlot? value)
     {
+        OnPropertyChanged(nameof(EndClock));
         RememberLength();
         OnPropertyChanged(nameof(WhenSummary));
         WhenChanged();
@@ -552,7 +584,21 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
     private TimeSlot SlotFor(int minutes)
     {
         minutes = Math.Clamp(minutes, 0, CalendarLayout.MinutesPerDay - 1);
-        return TimeSlots.FirstOrDefault(s => s.Minutes == minutes) ?? Slot(minutes);
+        if (TimeSlots.FirstOrDefault(s => s.Minutes == minutes) is { } found)
+        {
+            return found;
+        }
+
+        // In the list, so that a list of times can show it as chosen.
+        var slot = Slot(minutes);
+        var index = 0;
+        while (index < TimeSlots.Count && TimeSlots[index].Minutes < minutes)
+        {
+            index++;
+        }
+
+        TimeSlots.Insert(index, slot);
+        return slot;
     }
 
     private string RepeatLabel(RepeatKind kind, DateTimeOffset localStart) => kind switch

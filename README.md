@@ -5,15 +5,15 @@
 <h1 align="center">Shirmail</h1>
 
 <p align="center">
-  <strong>A calm, fast and private e-mail client for Windows, macOS and Linux.</strong><br>
-  Your accounts, your computer, your mail. No account with us, no cloud, no subscription.
+  <strong>A calm, fast and private e-mail client for Windows, macOS, Linux and Android.</strong><br>
+  Your accounts, your devices, your mail. No account with us, no cloud, no subscription.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-0f766e"></a>
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512bd4">
   <img alt="Avalonia 12" src="https://img.shields.io/badge/UI-Avalonia%2012-8b44ac">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-3f3f46">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-3f3f46">
   <img alt="Status" src="https://img.shields.io/badge/status-preview-f59e0b">
 </p>
 
@@ -26,7 +26,7 @@
 ## Why Shirmail
 
 Most mail apps now want something from you: an account on their servers, your data in their cloud, a monthly fee, or your attention.
-Shirmail is a native desktop client that talks **directly** to the mail servers you already use (Gmail, Outlook, your provider, your own server) and keeps everything else on your computer.
+Shirmail is a native client for your computer and your Android phone that talks **directly** to the mail servers you already use (Gmail, Outlook, your provider, your own server) and keeps everything else on your device.
 
 - **Private by design.** No telemetry, no tracking, no server of ours in the middle. Remote images and tracking pixels are blocked until you decide.
 - **Instant.** Every action (archive, delete, move, flag) happens immediately on screen; the server follows in the background, even offline.
@@ -76,6 +76,8 @@ Shirmail is a native desktop client that talks **directly** to the mail servers 
 </tr>
 </table>
 
+**On Android:** the same application, laid out for the phone: a list and a message one at a time, the folders in a side menu, a week shown as a list of days, notifications for new mail and reminders, and the mail checked in the background.
+
 **Everywhere:** light and dark themes, accent colour of your choice, adjustable text size, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance, fast start-up.
 
 ## Screenshots
@@ -91,6 +93,13 @@ Shirmail is a native desktop client that talks **directly** to the mail servers 
 | ![Meeting invitation](.github/assets/invitation-light.png) | ![Unified inbox](.github/assets/unified-dark.png) |
 | **Meeting invitations** answered from the message | **Unified inbox** across all accounts |
 
+<p align="center">
+  <img src=".github/assets/phone-inbox-light.png" alt="Shirmail on a phone: the inbox" width="260">
+  <img src=".github/assets/phone-message-dark.png" alt="Shirmail on a phone: a message, dark theme" width="260">
+  <img src=".github/assets/phone-calendar-light.png" alt="Shirmail on a phone: the week as a list of days" width="260">
+</p>
+<p align="center"><strong>On Android</strong>: the inbox, a message in the dark theme, the week as a list of days</p>
+
 <sub>Screenshots of the real application, taken by its automated interface tests with fictional data.</sub>
 
 ## Install
@@ -102,8 +111,10 @@ Ready-made packages are published on the [Releases](../../releases) page:
 | Windows 10 / 11 (x64) | `Shirmail-Setup-<version>-win-x64.exe` (no admin rights needed) or a portable `.zip` |
 | macOS 12+ | `Shirmail-<version>-osx-arm64.zip` (Apple Silicon) or `osx-x64.zip` (Intel) |
 | Linux (x64) | `Shirmail-<version>-linux-x64.tar.gz`, then `./shirmail/install.sh` |
+| Android 8+ (arm64) | `Shirmail-<version>-android.apk`, opened on the phone |
 
 > **Preview builds are not code-signed yet.** Windows SmartScreen and macOS Gatekeeper will warn you on first launch.
+> On Android, the phone asks once to allow installing apps from the browser or file manager used, and Play Protect may ask you to confirm: the APK is not published on Google Play. Every version is signed with the same key, so a new APK installs over the previous one and keeps your accounts.
 > Each release lists the SHA-256 checksum of every package in `SHA256SUMS.txt`.
 
 <details>
@@ -129,7 +140,7 @@ You can continue safely (the connection goes from your computer straight to Goog
 | What | Where | |
 |---|---|---|
 | Messages cache, drafts, outbox | local SQLite database | **encrypted**, never contains a password |
-| Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service) | never on disk in clear |
+| Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service, Android Keystore) | never on disk in clear |
 | Logs | local, kept 7 days | technical events only: no address, no content, no secret |
 
 Shirmail sends **no telemetry** and only connects to the mail, calendar and sign-in servers of the accounts you add.
@@ -157,18 +168,26 @@ Build a self-contained executable:
 dotnet publish src/Shirmail.App -c Release -r <win-x64|linux-x64|osx-arm64|osx-x64> --self-contained -o publish
 ```
 
-Packages (installer, archives, checksums) are made with `python build/make-packages.py` (Python 3.10+, Pillow; Inno Setup 6 for the Windows installer).
+Build the Android app (needs the Android workload, `dotnet workload install android`, and a phone with USB debugging):
+
+```bash
+dotnet build src/Shirmail.Android -c Debug -r android-arm64 -t:Install
+```
+
+Packages (installer, archives, APK, checksums) are made with `python build/make-packages.py` (Python 3.10+, Pillow; Inno Setup 6 for the Windows installer; for the APK, the Android workload and a release key, see the script).
 
 > **Google and Microsoft sign-in** need OAuth client registrations in `config/oauth/` (`google-client.json` as downloaded from the Google Cloud console, `microsoft-client.json` as `{ "client_id": "…" }`).
 > Without them, the application builds and runs, and those accounts can still be added with a password or an app password.
 
 ## Architecture
 
-A modular desktop monolith with strict boundaries, checked by tests on the compiled assemblies:
+A modular monolith with strict boundaries, checked by tests on the compiled assemblies:
 
 ```
 Shirmail.App            composition root, platform start-up
 Shirmail.Desktop        Avalonia views and view models (MVVM)
+Shirmail.Mobile         the phone layout of the same view models
+Shirmail.Android        Android start-up: web view, notifications, Keystore vault, background checks
 Shirmail.Application    use cases and ports
 Shirmail.Domain         pure model, no infrastructure
 Shirmail.Infrastructure.*

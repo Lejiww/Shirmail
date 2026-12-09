@@ -229,6 +229,90 @@ public sealed class CalendarUiTests
     }
 
     [AvaloniaFact]
+    public void A_narrow_week_is_a_list_of_days_with_their_events()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = shell.CalendarPage!;
+        // The width of a phone (the window of a computer does not go that narrow).
+        window.MinWidth = 0;
+        window.Width = 400;
+        shell.OnWidthChanged(400);
+        Seed(harness, page);
+        UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Week));
+        UiHarness.Pump();
+
+        Assert.True(page.ShowsWeekList);
+        Assert.False(UiHarness.Find<Grid>(window, "TimeGridView").IsVisible);
+        Assert.True(UiHarness.Find<ScrollViewer>(window, "PhoneWeekList").IsVisible);
+        var today = page.Days.Single(d => d.IsToday);
+        Assert.Equal(["Conference", "Stand-up", "Design review", "Call with Sam"], today.Listed.Select(b => b.Title).ToArray()[..4]);
+        UiHarness.Capture(window, "calendar-week-narrow");
+
+        // A free day adds an event on that day.
+        var free = page.Days.First(d => !d.HasListed);
+        var creating = page.NewEventOnDateCommand.ExecuteAsync(free.Date);
+        UiHarness.Pump();
+        var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
+        Assert.Equal(free.Date.ToDateTime(TimeOnly.MinValue), editor.StartDate);
+        editor.CancelCommand.Execute(null);
+        UiHarness.Run(() => creating);
+
+        window.Width = 1500;
+        UiHarness.Pump();
+        Assert.False(page.ShowsWeekList);
+        Assert.True(UiHarness.Find<Grid>(window, "TimeGridView").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_new_event_from_the_month_is_on_the_day_chosen()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = shell.CalendarPage!;
+        UiHarness.Run(() => page.ShowModeCommand.ExecuteAsync(CalendarPeriod.Month));
+        var chosen = page.Today.Day < 20 ? page.Today.AddDays(3) : page.Today.AddDays(-3);
+        UiHarness.Run(() => page.SelectDateCommand.ExecuteAsync(chosen));
+
+        var creating = page.NewEventCommand.ExecuteAsync(null);
+        UiHarness.Pump();
+        var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
+        Assert.Equal(chosen.ToDateTime(TimeOnly.MinValue), editor.StartDate);
+        Assert.Equal(9 * 60, editor.StartTime!.Minutes);
+        editor.CancelCommand.Execute(null);
+        UiHarness.Run(() => creating);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_time_to_the_minute_is_kept_and_saved()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = shell.CalendarPage!;
+        var start = page.At(page.Today, 15 * 60);
+        var creating = page.CreateAsync(start, start.AddMinutes(30), allDay: false);
+        UiHarness.Pump();
+        var editor = Assert.IsType<EventEditorViewModel>(shell.Overlay);
+
+        editor.StartClock = new TimeSpan(10, 37, 0);
+        Assert.Equal(10 * 60 + 37, editor.StartTime!.Minutes);
+        Assert.Contains(editor.StartTime, editor.TimeSlots);
+        Assert.Equal(new TimeSpan(11, 7, 0), editor.EndClock);
+        editor.StartClock = null; // a picker cleared: the time stays
+        Assert.Equal(10 * 60 + 37, editor.StartTime!.Minutes);
+
+        editor.Subject = "Odd time";
+        UiHarness.Run(() => editor.SaveCommand.ExecuteAsync(null));
+        UiHarness.Run(() => creating);
+        UiHarness.Pump();
+        var block = page.Days.SelectMany(d => d.Events).Single(b => b.Title == "Odd time");
+        Assert.Equal(page.At(page.Today, 10 * 60 + 37), block.Occurrence.Start);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_editor_sets_the_length_and_the_reminder_in_one_click_and_says_what_the_time_overlaps()
     {
         var (harness, shell, window) = Open();

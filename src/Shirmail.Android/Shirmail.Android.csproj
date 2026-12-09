@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Shirmail.Android</RootNamespace>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <ApplicationId>io.github.lejiww.shirmail</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shirmail.Mobile\Shirmail.Mobile.csproj" />
+    <ProjectReference Include="..\Shirmail.Composition\Shirmail.Composition.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" />
+    <!-- [Export] on the object the web pages call (bridge window.chrome.webview) -->
+    <Reference Include="Mono.Android.Export" />
+  </ItemGroup>
+  <!-- Files shipped with Shirmail, copied to the private folder at the first launch of each version (BundleFiles). -->
+  <ItemGroup>
+    <AndroidAsset Include="..\Shirmail.Desktop\languages\*.json" Link="Assets\bundle\languages\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\Shirmail.Desktop\editor\editor.html;..\Shirmail.Desktop\editor\editor.js;..\Shirmail.Desktop\editor\THIRD-PARTY-LICENSES.txt" Link="Assets\bundle\editor\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\Shirmail.Desktop\reader\reader.html;..\Shirmail.Desktop\reader\reader.js" Link="Assets\bundle\reader\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\..\config\oauth\*.json" Link="Assets\bundle\oauth\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

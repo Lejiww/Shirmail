@@ -66,7 +66,16 @@ public sealed partial class SenderRowViewModel : ObservableObject
     public partial string StatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAct))]
     public partial bool IsDone { get; set; }
+
+    /// <summary>An action of this sender waits its turn or runs in the background.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAct))]
+    public partial bool IsBusy { get; set; }
+
+    /// <summary>Another action can be chosen for this sender.</summary>
+    public bool CanAct => !IsDone && !IsBusy;
 
     public string AccessibleName { get; }
 }
@@ -489,82 +498,197 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
 
     private CleanupTarget SenderTarget(SenderRowViewModel row) => new(SelectedAccount.Id, _receivedFolders, new MailSearch { From = row.Address });
 
-    [RelayCommand]
+    // The actions on senders are queued: each one is chosen in a moment and runs in the background while the next is
+    // chosen; nothing waits for them. The server takes the work of one account in turn (its lock, shared with the
+    // synchronization), the accounts side by side. They go on when the page is closed.
+
+    /// <summary>
+    /// A sender's action is confirmed in a dialog with its count on the server (a computer, where it is a single
+    /// click). On a phone, the action is chosen in a list and Apply confirms it: it goes to the queue at once.
+    /// </summary>
+    public bool AsksBeforeSenderActions { get; set; } = !DeviceTraits.IsPhone;
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TrashSenderAsync(SenderRowViewModel? row) => SenderActionAsync(row, CleanupAction.Trash, block: false);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ArchiveSenderAsync(SenderRowViewModel? row) => SenderActionAsync(row, CleanupAction.Archive, block: false);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task MarkSenderReadAsync(SenderRowViewModel? row) => SenderActionAsync(row, CleanupAction.MarkRead, block: false);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task BlockSenderAsync(SenderRowViewModel? row) => SenderActionAsync(row, CleanupAction.Trash, block: true);
 
+    /// <summary>Queues an action on every message of a sender; the task ends when it has run (the page does not wait for it).</summary>
     private async Task SenderActionAsync(SenderRowViewModel? row, CleanupAction action, bool block)
     {
-        if (row is null || IsWorking)
+        if (row is not { CanAct: true })
         {
             return;
         }
 
-        var done = await RunAsync(SenderTarget(row), action, _localizer.Format("cleanup.what.sender", ("sender", row.Address)));
-        if (done is null)
+        var target = SenderTarget(row);
+        row.IsBusy = true;
+        try
         {
+            if (AsksBeforeSenderActions && !await ConfirmSenderActionAsync(row, target, action))
+            {
+                return;
+            }
+
+            row.StatusText = _localizer["cleanup.sender.queued"];
+            var result = await RunQueuedAsync(row, target, action);
+            if (result is null)
+            {
+                return;
+            }
+
+            if (block && _senders is not null)
+            {
+                await _senders.AddAsync(row.Address, SenderListKind.Blocked, CancellationToken.None);
+            }
+
+            if (action != CleanupAction.MarkRead && result.Succeeded)
+            {
+                row.IsDone = true;
+            }
+
+            row.StatusText = result.MissingFolder ? _localizer[$"cleanup.missing.{action}"]
+                : !result.Succeeded ? _localizer.Format("cleanup.partial", ("done", result.Done.ToString("N0", _localizer.Culture)), ("reason", _localizer[$"cleanup.failed.{result.Status}"]))
+                : _localizer.Plural(block ? "cleanup.sender.blocked" : $"cleanup.done.{action}", result.Done);
+        }
+        finally
+        {
+            row.IsBusy = false;
+        }
+    }
+
+    /// <summary>Counts the sender's messages on the server (on its row, the page stays free) and asks with that number.</summary>
+    private async Task<bool> ConfirmSenderActionAsync(SenderRowViewModel row, CleanupTarget target, CleanupAction action)
+    {
+        row.StatusText = _localizer["cleanup.counting"];
+        var (status, count) = await Task.Run(() => _cleanup.CountAsync(target, CancellationToken.None));
+        row.StatusText = string.Empty;
+        if (status != SyncStatus.Success)
+        {
+            row.StatusText = _localizer[$"cleanup.failed.{status}"];
+            return false;
+        }
+
+        if (count == 0)
+        {
+            row.StatusText = _localizer["cleanup.nothing"];
+            return false;
+        }
+
+        return await _feedback.ConfirmAsync(
+            _localizer[$"cleanup.confirm.title.{action}"],
+            _localizer.Format($"cleanup.confirm.{action}", ("count", _localizer.Plural("cleanup.messages", count)), ("what", _localizer.Format("cleanup.what.sender", ("sender", row.Address)))),
+            _localizer[$"cleanup.confirm.button.{action}"],
+            destructive: action == CleanupAction.Trash);
+    }
+
+    /// <summary>Runs an action in the background, its progress on the row; null when it could not run at all.</summary>
+    private async Task<CleanupResult?> RunQueuedAsync(SenderRowViewModel row, CleanupTarget target, CleanupAction action)
+    {
+        var progress = new Progress<int>(done => row.StatusText = _localizer.Format("cleanup.sender.progress", ("done", done.ToString("N0", _localizer.Culture))));
+        try
+        {
+            return await Task.Run(() => _cleanup.ApplyAsync(target, action, progress, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            row.StatusText = _localizer["cleanup.failed.ServerError"];
+            return null;
+        }
+        finally
+        {
+            // What was done shows in the mailbox (once for several actions ending together).
+            await RefreshMailboxAsync();
+        }
+    }
+
+    private Task? _refresh;
+    private bool _refreshAgain;
+
+    private async Task RefreshMailboxAsync()
+    {
+        if (_refresh is { IsCompleted: false })
+        {
+            _refreshAgain = true;
+            await _refresh;
             return;
         }
 
-        if (block && _senders is not null)
-        {
-            await _senders.AddAsync(row.Address, SenderListKind.Blocked, CancellationToken.None);
-        }
+        _refresh = RefreshUntilQuietAsync();
+        await _refresh;
+    }
 
-        if (action != CleanupAction.MarkRead)
+    private async Task RefreshUntilQuietAsync()
+    {
+        do
         {
-            row.IsDone = true;
+            _refreshAgain = false;
+            await _afterChange();
         }
-
-        row.StatusText = _localizer.Plural(block ? "cleanup.sender.blocked" : $"cleanup.done.{action}", done.Value);
+        while (_refreshAgain);
     }
 
     /// <summary>Leaves a mailing list the best way it offers; an email or a web page only once confirmed.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task UnsubscribeAsync(SenderRowViewModel? row)
     {
-        if (row is null || _unsubscriber is null || IsWorking)
+        if (row is not { CanAct: true } || _unsubscriber is null)
         {
             return;
         }
 
         var options = row.Unsubscribe;
-        switch (options.Best)
+        row.IsBusy = true;
+        try
         {
-            case UnsubscribeWay.OneClick:
-                if (!await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.oneClick", ("sender", row.Address)), _localizer["cleanup.unsubscribe.confirm"], destructive: false))
-                {
-                    return;
-                }
+            switch (options.Best)
+            {
+                case UnsubscribeWay.OneClick:
+                    if (AsksBeforeSenderActions && !await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.oneClick", ("sender", row.Address)), _localizer["cleanup.unsubscribe.confirm"], destructive: false))
+                    {
+                        return;
+                    }
 
-                var oneClick = await _unsubscriber.OneClickAsync(options, CancellationToken.None);
-                row.StatusText = _localizer[oneClick.Done ? "cleanup.unsubscribe.done" : "cleanup.unsubscribe.failed"];
-                break;
-            case UnsubscribeWay.Mail:
-                if (!await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.mail", ("address", options.MailTo ?? string.Empty), ("account", SelectedAccount.EmailAddress)), _localizer["cleanup.unsubscribe.send"], destructive: false))
-                {
-                    return;
-                }
+                    row.StatusText = _localizer["cleanup.sender.queued"];
+                    var oneClick = await Task.Run(() => _unsubscriber.OneClickAsync(options, CancellationToken.None));
+                    row.StatusText = _localizer[oneClick.Done ? "cleanup.unsubscribe.done" : "cleanup.unsubscribe.failed"];
+                    break;
+                case UnsubscribeWay.Mail:
+                    // An email goes out in the user's name: always said and confirmed first.
+                    if (!await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.mail", ("address", options.MailTo ?? string.Empty), ("account", SelectedAccount.EmailAddress)), _localizer["cleanup.unsubscribe.send"], destructive: false))
+                    {
+                        return;
+                    }
 
-                var mail = await _unsubscriber.SendMailAsync(SelectedAccount, options, _localizer["cleanup.unsubscribe.subject"], CancellationToken.None);
-                row.StatusText = _localizer[mail.Done ? "cleanup.unsubscribe.sent" : "cleanup.unsubscribe.failed"];
-                break;
-            case UnsubscribeWay.Web when options.Web is { } page:
-                if (await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.web", ("address", page.AbsoluteUri)), _localizer["reading.link.open"], destructive: false))
-                {
-                    OpenWebRequested?.Invoke(this, page);
-                    row.StatusText = _localizer["cleanup.unsubscribe.opened"];
-                }
+                    row.StatusText = _localizer["cleanup.sender.queued"];
+                    var account = SelectedAccount;
+                    var mail = await Task.Run(() => _unsubscriber.SendMailAsync(account, options, _localizer["cleanup.unsubscribe.subject"], CancellationToken.None));
+                    row.StatusText = _localizer[mail.Done ? "cleanup.unsubscribe.sent" : "cleanup.unsubscribe.failed"];
+                    break;
+                case UnsubscribeWay.Web when options.Web is { } page:
+                    if (await _feedback.ConfirmAsync(_localizer["cleanup.unsubscribe.title"], _localizer.Format("cleanup.unsubscribe.web", ("address", page.AbsoluteUri)), _localizer["reading.link.open"], destructive: false))
+                    {
+                        OpenWebRequested?.Invoke(this, page);
+                        row.StatusText = _localizer["cleanup.unsubscribe.opened"];
+                    }
 
-                break;
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            row.StatusText = _localizer["cleanup.unsubscribe.failed"];
+        }
+        finally
+        {
+            row.IsBusy = false;
         }
     }
 

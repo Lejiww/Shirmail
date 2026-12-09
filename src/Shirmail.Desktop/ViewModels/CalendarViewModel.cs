@@ -116,7 +116,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
     public MiniMonthViewModel MiniMonth { get; } = new();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMonth), nameof(IsTimeGrid), nameof(IsDay), nameof(IsWorkWeek), nameof(IsWeek))]
+    [NotifyPropertyChangedFor(nameof(IsMonth), nameof(IsTimeGrid), nameof(IsDay), nameof(IsWorkWeek), nameof(IsWeek), nameof(ShowsTimeGrid), nameof(ShowsWeekList))]
     public partial CalendarPeriod Mode { get; set; } = CalendarPeriod.Week;
 
     [ObservableProperty]
@@ -147,6 +147,15 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
     public bool IsWorkWeek => Mode == CalendarPeriod.WorkWeek;
 
     public bool IsWeek => Mode == CalendarPeriod.Week;
+
+    /// <summary>The week as a list of days, one under the other (a narrow screen), instead of seven columns.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsTimeGrid), nameof(ShowsWeekList))]
+    public partial bool ListsWeek { get; set; }
+
+    public bool ShowsWeekList => IsWeek && ListsWeek;
+
+    public bool ShowsTimeGrid => IsTimeGrid && !ShowsWeekList;
 
     public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _zone).DateTime);
 
@@ -246,6 +255,7 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
             {
                 NowMinutes = NowMinutes,
                 Weekday = date.ToString("ddd", _localizer.Culture),
+                IsPast = date < today,
             };
             FillDay(day, i, occurrences, selectedKey);
             anyAllDay |= day.AllDay.Count > 0;
@@ -495,15 +505,30 @@ public sealed partial class CalendarViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>New event at the next half hour, for an hour; or on the day shown in the day view.</summary>
+    /// <summary>
+    /// New event at the next half hour; on another day at 9 o'clock: the day chosen in the month, the day shown in
+    /// the day view, or the first day of the week shown.
+    /// </summary>
     [RelayCommand]
     private Task NewEventAsync()
     {
         var now = LocalTime(_time.GetUtcNow());
-        var date = Mode == CalendarPeriod.Day || Anchor != Today ? Anchor : Today;
+        var date = Mode switch
+        {
+            CalendarPeriod.Month when SelectedDate != default => SelectedDate,
+            _ => Mode == CalendarPeriod.Day || Anchor != Today ? Anchor : Today,
+        };
         var minutes = date == Today ? ((int)now.TimeOfDay.TotalMinutes / 30 + 1) * 30 : 9 * 60;
         var start = CalendarLayout.At(date, Math.Min(minutes, CalendarLayout.MinutesPerDay - 30), _zone);
         return CreateAsync(start, start.AddMinutes(30), allDay: false);
+    }
+
+    /// <summary>A new event on a day of the week list: at the next half hour today, at 9 o'clock on another day.</summary>
+    [RelayCommand]
+    private Task NewEventOnDateAsync(DateOnly date)
+    {
+        SelectedDate = date;
+        return NewEventOnSelectedDayAsync();
     }
 
     /// <summary>Creates an event over a period chosen with the mouse (time grid or month day).</summary>
@@ -1054,6 +1079,14 @@ public sealed partial class CalendarDayViewModel(DateOnly date, bool isToday, bo
     public bool IsToday { get; } = isToday;
 
     public bool IsOtherMonth { get; } = isOtherMonth;
+
+    /// <summary>A day before today, dimmed in the week list.</summary>
+    public bool IsPast { get; init; }
+
+    /// <summary>The events of the day in order for the week list: whole-day ones first, then by start.</summary>
+    public IReadOnlyList<CalendarEventBlockViewModel> Listed => [.. AllDay, .. Events.OrderBy(e => e.StartMinute).ThenBy(e => e.EndMinute)];
+
+    public bool HasListed => AllDay.Count + Events.Count > 0;
 
     public string Header { get; } = header;
 

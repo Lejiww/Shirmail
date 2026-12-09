@@ -114,6 +114,41 @@ public sealed class CleanupUiTests
     }
 
     [AvaloniaFact]
+    public void Actions_on_several_senders_are_queued_one_after_the_other_without_holding_the_page()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        for (var i = 0; i < 3; i++)
+        {
+            harness.Server["INBOX"].Add("Paper News", "news@paper.test", $"Issue {i}", "Read.", UiHarness.Now.AddDays(-10 - i), seen: false);
+        }
+
+        UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
+        var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
+        // As on a phone: the action chosen in its list, Apply confirms it.
+        page.AsksBeforeSenderActions = false;
+        UiHarness.Run(() => page.AnalyseCommand.ExecuteAsync(null));
+        var deals = page.Senders.Single(s => s.Address == "offers@deals.test");
+        var news = page.Senders.Single(s => s.Address == "news@paper.test");
+
+        var first = page.TrashSenderCommand.ExecuteAsync(deals);
+        Assert.False(deals.CanAct);
+        Assert.True(page.MarkSenderReadCommand.CanExecute(news), "the next action is chosen at once");
+        var second = page.MarkSenderReadCommand.ExecuteAsync(news);
+        Assert.False(page.IsWorking);
+        Assert.Same(page, shell.Overlay);
+        UiHarness.Run(() => Task.WhenAll(first, second));
+
+        Assert.True(deals.IsDone);
+        Assert.Equal(harness.Localizer.Plural("cleanup.done.Trash", 12), deals.StatusText);
+        Assert.Equal(12, harness.Server["Trash"].Messages.Count);
+        Assert.True(news.CanAct, "marking read leaves the sender's other actions");
+        Assert.Equal(harness.Localizer.Plural("cleanup.done.MarkRead", 3), news.StatusText);
+        Assert.All(harness.Server["INBOX"].Messages.Values.Where(m => m.Message.From?.Address == "news@paper.test"), m => Assert.True(m.Message.Flags.HasFlag(Shirmail.Domain.Mail.MessageMarks.Seen)));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void A_mailing_list_is_left_in_one_click_after_confirmation()
     {
         var (harness, shell, window) = Open();

@@ -28,6 +28,7 @@ body:
         - macOS (Apple Silicon)
         - macOS (Intel)
         - Linux
+        - Android
     validations:
       required: true
 
@@ -35,8 +36,8 @@ body:
     id: os-details
     attributes:
       label: OS details
-      description: Version, and for Linux the distribution and desktop environment.
-      placeholder: "e.g. Ubuntu 24.04, GNOME"
+      description: Version, for Linux the distribution and desktop environment, for Android the phone model.
+      placeholder: "e.g. Ubuntu 24.04, GNOME; Android 15, Pixel 8"
 
   - type: dropdown
     id: provider

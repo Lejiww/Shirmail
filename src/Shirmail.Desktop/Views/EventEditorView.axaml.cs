@@ -36,11 +36,28 @@ public sealed partial class EventEditorView : UserControl
             EventTimeLine.ColumnDefinitions = new ColumnDefinitions("*,Auto,*");
             EventTimeLine.RowDefinitions = new RowDefinitions("Auto,8,Auto");
             Grid.SetColumnSpan(EventStartDate, 3);
-            foreach (var (control, column) in new (Control, int)[] { (EventStartTime, 0), (EventTimeArrow, 1), (EventEndTime, 2) })
+            // Times to the minute with a picker made for a finger. The lists of quarters of an hour leave the page:
+            // they would still be bound to the times, and could clear them.
+            EventTimeLine.Children.Remove(EventStartTime);
+            EventTimeLine.Children.Remove(EventEndTime);
+            foreach (var (control, column) in new (Control, int)[] { (EventStartClock, 0), (EventTimeArrow, 1), (EventEndClock, 2) })
             {
                 Grid.SetRow(control, 2);
                 Grid.SetColumn(control, column);
+                control.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(EventEditorViewModel.ShowTimes)));
             }
+
+            foreach (var picker in new[] { EventStartClock, EventEndClock })
+            {
+                picker.TemplateApplied += (_, e) => FitClockOver(picker, e.NameScope.Find<Avalonia.Controls.Primitives.Popup>("PART_Popup"));
+            }
+
+            DataContextChanged += (_, _) =>
+            {
+                var clock = Editor?.Uses24HourClock != false ? "24HourClock" : "12HourClock";
+                EventStartClock.ClockIdentifier = clock;
+                EventEndClock.ClockIdentifier = clock;
+            };
 
             EventHeaderContent.Margin = new Avalonia.Thickness(16, 12, 8, 14);
             EventFooter.Padding = new Avalonia.Thickness(16, 10);
@@ -48,6 +65,23 @@ public sealed partial class EventEditorView : UserControl
     }
 
     private EventEditorViewModel? Editor => DataContext as EventEditorViewModel;
+
+    /// <summary>The wheels of a time picker open over the field itself, as wide as it, never past the screen.</summary>
+    private static void FitClockOver(TimePicker picker, Avalonia.Controls.Primitives.Popup? popup)
+    {
+        if (popup is null)
+        {
+            return;
+        }
+
+        popup.Opened += (_, _) =>
+        {
+            if (popup.Child is Control wheels)
+            {
+                wheels.Width = picker.Bounds.Width;
+            }
+        };
+    }
 
     /// <summary>People offered under the participants field (tests).</summary>
     internal IReadOnlyList<RecipientSuggestionItem> Suggestions =>

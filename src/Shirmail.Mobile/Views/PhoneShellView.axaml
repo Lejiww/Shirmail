@@ -1,0 +1,1618 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Ardoise design on a phone: one page at a time. The navigation slides in from the left, the reading
+  page and the pages of the shell cover the list, the bottom bar switches between mail and calendar.
+  The navigation, the list and their menus are those of the main window, with the same bindings.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls;assembly=Shirmail.Desktop"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
+             xmlns:app="clr-namespace:Shirmail.Application.Mail;assembly=Shirmail.Application"
+             xmlns:mail="clr-namespace:Shirmail.Domain.Mail;assembly=Shirmail.Domain"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
+             xmlns:m="clr-namespace:Shirmail.Mobile.Views"
+             x:Class="Shirmail.Mobile.Views.PhoneShellView"
+             x:DataType="vm:ShellViewModel"
+             Background="{DynamicResource Brush.Surface.App}"
+             Foreground="{DynamicResource Brush.Text.Primary}">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:WelcomeViewModel">
+      <v:WelcomeView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AddAccountViewModel">
+      <v:AddAccountView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:EventEditorViewModel">
+      <v:EventEditorView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:NotifyPeopleViewModel">
+      <v:NotifyPeopleView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SeriesScopeViewModel">
+      <v:SeriesScopeView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TemplatesViewModel">
+      <v:TemplatesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SendersViewModel">
+      <v:SendersView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AccountSettingsViewModel">
+      <v:AccountSettingsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SubscriptionsViewModel">
+      <v:SubscriptionsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:CleanupViewModel">
+      <v:CleanupView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:RulesViewModel">
+      <v:RulesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:MessageDetailsViewModel">
+      <v:MessageDetailsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SnoozedViewModel">
+      <v:SnoozedView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TriageViewModel">
+      <v:TriageView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ScheduleSendViewModel">
+      <v:ScheduleSendView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel">
+      <v:SettingsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AccountsSettingsViewModel">
+      <v:AccountsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:FolderDialogViewModel">
+      <v:FolderDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ConfirmViewModel">
+      <v:ConfirmView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ComposeViewModel">
+      <v:ComposeView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ComposeWindowViewModel">
+      <m:PhoneComposePage />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <UserControl.Resources>
+    <c:LengthConverter x:Key="FolderIndent" Unit="14" />
+    <!-- A folder in the navigation: indent, chevron of its subfolders, icon (in its colour for a user folder), name, badge. -->
+    <DataTemplate x:Key="FolderRow" x:DataType="vm:FolderItemViewModel">
+      <DockPanel Background="Transparent">
+        <!-- The menu of a folder, the same in every list of folders -->
+        <DockPanel.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{l:Tr folder.menu.markRead}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}" IsVisible="{Binding HasUnread}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).MarkFolderReadCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <Separator IsVisible="{Binding HasUnread}" />
+            <MenuItem Header="{l:Tr folder.menu.newSubfolder}" Icon="{ui:Icon Add, SizeKey=Size.Icon.Small}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).NewFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <MenuItem Header="{l:Tr folder.menu.newFolder}" Icon="{ui:Icon Folder, SizeKey=Size.Icon.Small}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).NewTopFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <Separator IsVisible="{Binding !IsSystem}" />
+            <MenuItem Header="{l:Tr folder.menu.rename}" Icon="{ui:Icon Compose, SizeKey=Size.Icon.Small}" IsVisible="{Binding !IsSystem}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).RenameFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <MenuItem Header="{l:Tr folder.menu.move}" Icon="{ui:Icon Move, SizeKey=Size.Icon.Small}" IsVisible="{Binding !IsSystem}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).MoveFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <MenuItem Header="{l:Tr folder.menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" IsVisible="{Binding !IsSystem}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).DeleteFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+          </ContextMenu>
+        </DockPanel.ContextMenu>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Border Width="{Binding Depth, Converter={StaticResource FolderIndent}}" />
+          <Canvas Width="0" Height="16" VerticalAlignment="Center" IsVisible="{Binding HasChildren}">
+            <!-- The pointer's way to fold; from the keyboard, Left and Right do it on the row. -->
+            <Button Canvas.Left="-12" Classes="icon folderChevron" Width="12" Height="16" Padding="0" Command="{Binding ToggleExpandedCommand}" Focusable="False"
+                    AutomationProperties.Name="{Binding ToggleName}" ToolTip.Tip="{Binding ToggleName}">
+              <Panel>
+                <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsExpanded}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsExpanded}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </Button>
+          </Canvas>
+        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent">
+          <ui:IconView Classes="navIcon" Kind="{Binding Icon}" c:ThemeBrush.Foreground="{Binding Converter={x:Static c:FolderIconBrush.InNavigation}}" />
+          <TextBlock Grid.Column="1" Classes="navLabel" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          <Panel Grid.Column="2" Classes="navBadge">
+            <Border Classes="badge" Classes.neutral="{Binding !IsPrimaryBadge}" Classes.primary="{Binding IsPrimaryBadge}" IsVisible="{Binding HasBadge}">
+              <TextBlock Text="{Binding BadgeText}" />
+            </Border>
+          </Panel>
+        </Grid>
+      </DockPanel>
+    </DataTemplate>
+
+    <!-- A folder of an account other than the one shown: a click opens that account on it. -->
+    <DataTemplate x:Key="NavFolder" x:DataType="vm:FolderItemViewModel">
+      <Button Classes="icon navButton otherFolder" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0" IsVisible="{Binding IsShown}"
+              Margin="0,0,0,1" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenAccountFolderCommand}" CommandParameter="{Binding}"
+              AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Folder.Path}" ToolTip.Placement="Right" ToolTip.ShowDelay="350"
+              Content="{Binding}" ContentTemplate="{StaticResource FolderRow}" />
+    </DataTemplate>
+
+    <!-- The menu of a message row: one menu for the whole list, opened on the row that was pressed. -->
+    <ContextMenu x:Key="MessageMenu" x:DataType="vm:MessageItemViewModel">
+      <MenuItem Header="{l:Tr menu.openWindow}" Icon="{ui:Icon OpenWindow, SizeKey=Size.Icon.Small}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenMessageWindowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+      <Separator />
+      <MenuItem Header="{l:Tr reading.reply}" Icon="{ui:Icon Reply, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+R"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ReplyCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr reading.replyAll}" Icon="{ui:Icon ReplyAll, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+Shift+R"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ReplyAllCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr reading.forward}" Icon="{ui:Icon Forward, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+Shift+F"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ForwardCommand, FallbackValue={x:Null}}" />
+      <Separator />
+      <MenuItem Header="{l:Tr menu.toggleRead}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+U"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ToggleReadCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr menu.toggleStar}" Icon="{ui:Icon StarOutline, SizeKey=Size.Icon.Small}" InputGesture="S"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+      <Separator />
+      <MenuItem Header="{l:Tr menu.archive}" Icon="{ui:Icon Archive, SizeKey=Size.Icon.Small}" InputGesture="E"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ArchiveCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr action.spam}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.IsJunkShown, Converter={x:Static BoolConverters.Not}, FallbackValue=True}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Small}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.SpamCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr action.notSpam}" Icon="{ui:Icon Inbox, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.IsJunkShown, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.NotSpamCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr action.move}" Icon="{ui:Icon Move, SizeKey=Size.Icon.Small}"
+                ItemsSource="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.MoveTargets, FallbackValue={x:Null}}">
+        <MenuItem.Styles>
+          <Style Selector="MenuItem MenuItem" x:DataType="vm:FolderItemViewModel">
+            <Setter Property="Header" Value="{Binding FullName}" />
+            <Setter Property="Command" Value="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.MoveToCommand, FallbackValue={x:Null}}" />
+            <Setter Property="CommandParameter" Value="{Binding}" />
+          </Style>
+        </MenuItem.Styles>
+      </MenuItem>
+      <Separator />
+      <MenuItem Header="{l:Tr rules.fromMessage}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasRules, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).CreateRuleFromMessageCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr snooze.action}" Icon="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="Delete"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.DeleteCommand, FallbackValue={x:Null}}" />
+    </ContextMenu>
+
+    <!-- An account other than the one shown: its header folds its folders away. -->
+    <DataTemplate x:Key="AccountSection" x:DataType="vm:AccountItemViewModel">
+      <StackPanel Spacing="2" Margin="0,8,0,0">
+        <Grid ColumnDefinitions="*,Auto">
+        <Button Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenAccountHeaderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Address}">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem Name="AccountMenuSettings" Header="{l:Tr accountSettings.menu}" Icon="{ui:Icon Settings, SizeKey=Size.Icon.Small}"
+                        Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenAccountSettingsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+              <Separator IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}" />
+              <MenuItem Name="AccountMenuSubscriptions" Header="{l:Tr subscriptions.menu}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}"
+                        Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenSubscriptionsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+            <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+              <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsExpanded}" />
+              <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsExpanded}" />
+            </Panel>
+            <c:AccountAvatar Grid.Column="1" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center" BrushKey="{Binding AvatarBrushKey}" Initial="{Binding Initial}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+            <TextBlock Grid.Column="2" Classes="navLabel" Text="{Binding Address}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <Panel Grid.Column="3" Classes="navBadge">
+              <Border Classes="badge" IsVisible="{Binding HasUnread}">
+                <TextBlock Text="{Binding UnreadText}" />
+              </Border>
+            </Panel>
+          </Grid>
+        </Button>
+        <Button Grid.Column="1" Classes="icon small accountHealth" IsVisible="{Binding HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).FixAccountCommand}" CommandParameter="{Binding}"
+                ToolTip.Tip="{Binding HealthText, FallbackValue=''}" AutomationProperties.Name="{Binding HealthText, FallbackValue=''}">
+          <Panel>
+            <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsOffline, FallbackValue=False}" />
+            <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding !IsOffline, FallbackValue=False}" />
+          </Panel>
+        </Button>
+        </Grid>
+        <StackPanel IsVisible="{Binding IsExpanded}" Spacing="2">
+          <ItemsControl ItemsSource="{Binding SystemFolders}" ItemTemplate="{StaticResource NavFolder}" />
+          <Button Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0,10,0"
+                  Command="{Binding ToggleUserFoldersCommand}" IsVisible="{Binding HasUserFolders}" AutomationProperties.Name="{Binding UserFoldersTitle}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Panel Width="14">
+                <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding ShowUserFolders}" />
+                <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !ShowUserFolders}" />
+              </Panel>
+              <TextBlock Classes="navLabel" Text="{Binding UserFoldersTitle}" />
+            </StackPanel>
+          </Button>
+          <ItemsControl ItemsSource="{Binding UserFolders}" ItemTemplate="{StaticResource NavFolder}" IsVisible="{Binding ShowUserFolders}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Border#NavigationPane">
+      <Setter Property="Width" Value="{DynamicResource Width.Navigation}" />
+    </Style>
+    <Style Selector="Border#ReadingPane">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="Border#MessageListPane">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <!-- Narrow window: one pane at a time -->
+    <Style Selector="Grid#ContentGrid.narrow Border#MessageListPane">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid#ContentGrid.narrow.reading Border#MessageListPane">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid#ContentGrid.narrow Border#ReadingPane">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid#ContentGrid.narrow GridSplitter#ListSplitter">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="GridSplitter#ListSplitter:pointerover, GridSplitter#ListSplitter:focus-visible">
+      <Setter Property="Background" Value="{DynamicResource Brush.Divider}" />
+    </Style>
+    <Style Selector="Grid#ContentGrid.narrow.reading Border#ReadingPane">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- Navigation items: fixed icon column, so every icon and label lines up -->
+    <Style Selector="TextBlock.navIcon">
+      <Setter Property="Margin" Value="0,0,12,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.navLabel">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed">
+      <Setter Property="Width" Value="{DynamicResource Width.Navigation.Collapsed}" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed StackPanel#NavigationTop">
+      <Setter Property="Margin" Value="10,12,10,0" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed StackPanel#NavigationContent, Border#NavigationPane.collapsed StackPanel#AccountActions">
+      <Setter Property="Margin" Value="10,0,10,12" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed TextBlock.navLabel">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed TextBlock.navIcon">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed Border.badge, Border#NavigationPane.collapsed Panel.navBadge">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed TextBlock.section">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed UniformGrid#ModeSwitch">
+      <Setter Property="Columns" Value="1" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed Button#NewEventButton">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed ListBox.nav ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed Button.navButton">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed Border.divider">
+      <Setter Property="Margin" Value="4,4,4,8" />
+    </Style>
+    <Style Selector="Border#HeaderTitle">
+      <Setter Property="Width" Value="{DynamicResource Width.Navigation}" />
+      <Setter Property="Padding" Value="6,0,0,0" />
+    </Style>
+    <Style Selector="Border#HeaderTitle.collapsed Image#AppLogo">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#HeaderTitle.collapsed">
+      <Setter Property="Width" Value="{DynamicResource Width.Navigation.Collapsed}" />
+    </Style>
+    <Style Selector="Border#HeaderTitle.collapsed TextBlock#AppTitle">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- Every navigation item names itself on hover (essential when the navigation is collapsed) -->
+    <Style Selector="ListBox#SystemFolderList ListBoxItem" x:DataType="vm:FolderItemViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+      <Setter Property="ToolTip.Tip" Value="{Binding Name}" />
+      <Setter Property="ToolTip.Placement" Value="Right" />
+      <Setter Property="ToolTip.ShowDelay" Value="350" />
+    </Style>
+    <Style Selector="ListBox#UserFolderList ListBoxItem" x:DataType="vm:FolderItemViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+      <Setter Property="ToolTip.Tip" Value="{Binding Folder.Path}" />
+      <Setter Property="ToolTip.Placement" Value="Right" />
+      <Setter Property="ToolTip.ShowDelay" Value="350" />
+    </Style>
+    <Style Selector="Border#NavigationPane Button">
+      <Setter Property="ToolTip.Placement" Value="Right" />
+    </Style>
+
+    <!-- Rows of the lists name themselves for screen readers (otherwise the item type would be read) -->
+    <Style Selector="ListBox#MessageList ListBoxItem" x:DataType="vm:MessageItemViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+    </Style>
+    <Style Selector="ListBox#UnsentList ListBoxItem" x:DataType="vm:UnsentItemViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+    </Style>
+    <Style Selector="ListBox#AccountSwitcher ListBoxItem" x:DataType="vm:AccountItemViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+    </Style>
+
+    <!-- Message rows (Ardoise): inset, rounded, no separator line; the preview is left to the reading pane. -->
+    <Style Selector="ListBox.messages">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8,0,8,8" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="MinHeight" Value="{DynamicResource Size.MessageRow}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Idle}" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Hover}" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Pressed}" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem Border.accentBar">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:selected Border.accentBar">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- Read messages stay discreet; unread ones stand out -->
+    <Style Selector="TextBlock.sender">
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.sender.unread">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.subject">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.time">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="ListBox.messages ListBoxItem:selected TextBlock.time">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="StackPanel.rowMeta TextBlock.icon">
+      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Small}" />
+    </Style>
+    <Style Selector="ContentControl.emptyIcon TextBlock.icon">
+      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Large}" />
+    </Style>
+    <Style Selector="TextBlock.subject.unread">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <Style Selector="ListBox#MessageList TextBlock.subject">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox#MessageList TextBlock.subject.unread">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="ListBox#MessageList ListBoxItem:selected TextBlock.time, ListBox#MessageList ListBoxItem TextBlock.time.unread">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <!-- The star appears on hover, on the selected row, or when it is set -->
+    <Style Selector="ListBox#MessageList Button#StarButton">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="ListBox#MessageList ListBoxItem:pointerover Button#StarButton, ListBox#MessageList ListBoxItem:selected Button#StarButton, ListBox#MessageList ListBoxItem:focus-within Button#StarButton, ListBox#MessageList Button#StarButton.flagged">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.preview">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Border.avatar">
+      <Setter Property="Width" Value="{DynamicResource Size.Avatar}" />
+      <Setter Property="Height" Value="{DynamicResource Size.Avatar}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+    </Style>
+    <Style Selector="Border.avatar > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Avatar.Foreground}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Avatar}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.rowCheck">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.rowCheck /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rowCheck Border.checkCircle">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.rowCheck ContentControl.checkMark">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <!-- A finger has no hover: the circles show once a row is ticked -->
+    <Style Selector="Button.rowCheck.checking Border.checkCircle">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.rowCheck.checking.checked Border.checkCircle">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.rowCheck.checking.checked ContentControl.checkMark">
+      <Setter Property="IsVisible" Value="True" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+    <Style Selector="Border.badge.neutral">
+      <Setter Property="Background" Value="{DynamicResource Brush.Badge.Neutral}" />
+    </Style>
+    <Style Selector="Button.header.active">
+      <Setter Property="Background" Value="{DynamicResource Brush.Header.Hover}" />
+    </Style>
+    <Style Selector="Button.navButton.modeButton.current /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
+    </Style>
+
+    <!-- Navigation colours -->
+    <Style Selector="Border#NavigationPane TextBlock.navLabel">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Button.navButton">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Foreground}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Button.navButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Hover}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Button.navButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Pressed}" />
+    </Style>
+    <Style Selector="Border#NavigationPane TextBlock.section">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.divider">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Divider}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Badge}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Badge.Foreground}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge.neutral">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge.neutral > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Nav.Muted}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge.attention">
+      <Setter Property="Background" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge.attention > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+
+    <!-- Selected folder (the list rows take theirs from Controls.axaml) -->
+    <Style Selector="Border#NavigationPane Button.navButton.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
+    </Style>
+    <!-- The counter of the Inbox wears the gradient of the logo -->
+    <Style Selector="Border#NavigationPane Border.badge.primary">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.badge.primary > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+    <!-- The title of the list, a button that looks like a title -->
+    <Style Selector="Button.listSwitch">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="Margin" Value="-4,0,0,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Button.listSwitch:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    </Style>
+    <StyleInclude Source="avares://Shirmail.Mobile/Themes/Phone.axaml" />
+  </UserControl.Styles>
+
+  <Panel Name="Root">
+    <!-- Hidden under a full-screen page: a web view of the system would otherwise show through it -->
+    <Panel Name="BaseLayer">
+    <!-- The page under everything: the list of a folder, or the calendar -->
+    <DockPanel Name="MainPage">
+      <!-- Bottom bar: mail and calendar, where the thumb is; with rows ticked, what to do with all of them -->
+      <Border DockPanel.Dock="Bottom" Name="BottomBar" Classes="bottomBar">
+        <Panel>
+        <UniformGrid Name="PickBottomBar" Columns="4" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}">
+          <Button Name="BottomPickDelete" Classes="bottomTab" Command="{Binding Mailbox.DeleteCommand, FallbackValue={x:Null}}"
+                  AutomationProperties.Name="{l:Tr reading.bar.delete}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Trash" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr reading.bar.delete}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="BottomPickMove" Classes="bottomTab" Click="OnBottomMoveClick"
+                  AutomationProperties.Name="{l:Tr action.move}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Move" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr reading.bar.move}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="BottomPickArchive" Classes="bottomTab" Command="{Binding Mailbox.ArchiveCommand, FallbackValue={x:Null}}"
+                  IsVisible="{Binding !Mailbox.IsJunkShown, FallbackValue=True}" AutomationProperties.Name="{l:Tr reading.bar.archive}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Archive" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr reading.bar.archive}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <!-- In the spam folder, the rows ticked are more often good mail caught by mistake -->
+          <Button Name="BottomPickNotSpam" Classes="bottomTab" Command="{Binding Mailbox.NotSpamCommand, FallbackValue={x:Null}}"
+                  IsVisible="{Binding Mailbox.IsJunkShown, FallbackValue=False}" AutomationProperties.Name="{l:Tr action.notSpam}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Inbox" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr reading.bar.notSpam}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="BottomPickRead" Classes="bottomTab" Command="{Binding Mailbox.ToggleReadCommand, FallbackValue={x:Null}}"
+                  AutomationProperties.Name="{l:Tr action.toggleRead}">
+            <StackPanel Spacing="2">
+              <Panel HorizontalAlignment="Center">
+                <!-- Read: the open envelope, unread: the closed one -->
+                <ui:IconView Kind="MarkUnread" IsVisible="{Binding Mailbox.SelectionHasUnread, FallbackValue=True}" />
+                <ui:IconView Kind="MarkRead" IsVisible="{Binding !Mailbox.SelectionHasUnread, FallbackValue=False}" />
+              </Panel>
+              <Panel HorizontalAlignment="Center">
+                <TextBlock Text="{l:Tr reading.bar.markRead}" IsVisible="{Binding Mailbox.SelectionHasUnread, FallbackValue=True}" />
+                <TextBlock Text="{l:Tr reading.bar.markUnread}" IsVisible="{Binding !Mailbox.SelectionHasUnread, FallbackValue=False}" />
+              </Panel>
+            </StackPanel>
+          </Button>
+        </UniformGrid>
+        <UniformGrid Name="TabBar" Columns="3" IsVisible="{Binding !Mailbox.IsPicking, FallbackValue=True}">
+          <Button Name="BottomMail" Classes="bottomTab" Classes.current="{Binding IsMailShown}" Command="{Binding ShowMailCommand}"
+                  AutomationProperties.Name="{l:Tr nav.mail}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Mail" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr nav.mail}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="BottomCalendar" Classes="bottomTab" Classes.current="{Binding IsCalendarShown}" Command="{Binding ShowCalendarCommand}"
+                  IsEnabled="{Binding HasCalendar}" AutomationProperties.Name="{l:Tr nav.calendar}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Calendar" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr nav.calendar}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Name="BottomSettings" Classes="bottomTab" Command="{Binding OpenSettingsCommand}"
+                  AutomationProperties.Name="{l:Tr settings.title}">
+            <StackPanel Spacing="2">
+              <ui:IconView Kind="Settings" HorizontalAlignment="Center" />
+              <TextBlock Text="{l:Tr settings.title}" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </UniformGrid>
+        </Panel>
+      </Border>
+
+      <!-- Top bar: the navigation, then search -->
+      <Border DockPanel.Dock="Top" Name="TopBar" Classes="topBar">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button Name="MenuButton" Classes="icon touch" Content="{ui:Icon Menu}" Click="OnMenuClick"
+                  AutomationProperties.Name="{l:Tr phone.menu}" ToolTip.Tip="{l:Tr phone.menu}" />
+          <TextBlock Grid.Column="1" Name="AppTitle" Classes="listTitle" Margin="8,0" VerticalAlignment="Center" Text="{l:Tr app.name}" IsVisible="{Binding !HasAccounts}" />
+          <TextBox Grid.Column="1" Name="SearchBox" Classes="search" Margin="8,0" IsVisible="{Binding IsMailWithAccounts}"
+                   PlaceholderText="{l:Tr header.search.placeholder}" AutomationProperties.Name="{l:Tr header.search.placeholder}"
+                   Text="{Binding Mailbox.SearchText, FallbackValue=''}" />
+          <TextBox Grid.Column="1" Name="CalendarSearchBox" Classes="search" Margin="8,0" IsVisible="{Binding IsCalendarShown}"
+                   PlaceholderText="{l:Tr calendar.search.placeholder}" AutomationProperties.Name="{l:Tr calendar.search.placeholder}"
+                   Text="{Binding CalendarPage.SearchText, FallbackValue=''}" />
+          <Button Grid.Column="2" Name="SearchClearButton" Classes="icon touch" Content="{ui:Icon Close}"
+                  Command="{Binding Mailbox.ClearSearchCommand, FallbackValue={x:Null}}" IsVisible="{Binding Mailbox.IsSearchActive, FallbackValue=False}"
+                  AutomationProperties.Name="{l:Tr search.clear}" ToolTip.Tip="{l:Tr search.clear}" />
+        </Grid>
+      </Border>
+
+      <Panel>
+        <Grid Name="ContentGrid" IsVisible="{Binding IsMailShown}">
+          <Border Name="MessageListPane" Classes="card" CornerRadius="0">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <!-- List header -->
+              <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="16,2,4,8" IsVisible="{Binding HasAccounts}">
+                <!-- The folder's name and, under it, the mailbox it belongs to (the account's address, every address in
+                     a unified view): together as tall as the folder's icon beside them -->
+                <!-- The folder and its mailbox, touched: a short way to the inbox of another address (or of all) -->
+                <Button Name="ListSwitchButton" Classes="listSwitch" HorizontalAlignment="Left" Click="OnListSwitchClick"
+                        AutomationProperties.Name="{l:Tr list.switch.name}">
+                  <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                    <!-- A touch of colour: the folder icon on the gradient of the logo -->
+                    <Border Name="ListTitleChip" Width="44" Height="44" CornerRadius="10" VerticalAlignment="Center" Margin="0,0,12,0"
+                            Background="{DynamicResource Brush.Accent.Gradient}" IsVisible="{Binding Mailbox.ShowMessages, FallbackValue=False}">
+                      <ui:IconView Kind="{Binding Mailbox.TitleIcon, FallbackValue=Inbox}" FontSize="{DynamicResource Size.Icon.Status}"
+                                   Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+                        <!-- The folder's name fits its room: a smaller font, then two lines, an ellipsis only past them -->
+                        <c:FitTextBlock Name="ListTitle" Classes="listTitle" Text="{Binding Mailbox.Title}" TextTrimming="CharacterEllipsis" LineHeight="26"
+                                        PreferredFontSize="{DynamicResource FontSize.ListTitle}" VerticalAlignment="Center"
+                                        IsVisible="{Binding !Mailbox.ShowUnsent, FallbackValue=False}" />
+                        <c:FitTextBlock Name="UnsentTitle" Classes="listTitle" Text="{l:Tr nav.unsent}" LineHeight="26" TextTrimming="CharacterEllipsis"
+                                        PreferredFontSize="{DynamicResource FontSize.ListTitle}" VerticalAlignment="Center"
+                                        IsVisible="{Binding Mailbox.ShowUnsent, FallbackValue=False}" />
+                        <!-- Says the title can be touched: another inbox -->
+                        <ui:IconView Grid.Column="1" Kind="Expand" Margin="8,2,0,0" VerticalAlignment="Center" FontSize="{DynamicResource Size.Icon.Caption}"
+                                     Foreground="{DynamicResource Brush.Text.Secondary}" />
+                      </Grid>
+                      <TextBlock Name="ListSubtitle" Classes="caption" Text="{Binding Mailbox.Subtitle, FallbackValue=''}" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding HasAccounts}" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <!-- Rows ticked: the header says how many, clears the ticks, and offers what can be done with them -->
+                <Grid Name="PickBar" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto,Auto" Background="{DynamicResource Brush.Surface.Card}"
+                      ZIndex="1" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}">
+                  <Button Name="PickCloseButton" Classes="icon touch" Content="{ui:Icon Close}" Margin="-12,0,4,0"
+                          Command="{Binding Mailbox.StopPickingCommand, FallbackValue={x:Null}}"
+                          AutomationProperties.Name="{l:Tr list.pick.clear}" ToolTip.Tip="{l:Tr list.pick.clear}" />
+                  <TextBlock Grid.Column="1" Name="PickCountText" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             Text="{Binding Mailbox.SelectionText, FallbackValue=''}" />
+                  <Button Grid.Column="2" Name="PickAllButton" Classes="icon touch" Content="{ui:Icon SelectAll}"
+                          Command="{Binding Mailbox.PickAllCommand, FallbackValue={x:Null}}"
+                          AutomationProperties.Name="{l:Tr list.pick.all}" ToolTip.Tip="{l:Tr list.pick.all}" />
+                  <Button Grid.Column="3" Name="PickMoreButton" Classes="icon touch" Content="{ui:Icon More}" Click="OnListMoreClick"
+                          AutomationProperties.Name="{l:Tr action.more}" ToolTip.Tip="{l:Tr action.more}" />
+                </Grid>
+                <!-- Sort, triage and mark all read: named in a sheet, not three icons to guess -->
+                <Button Grid.Column="1" Name="ListMoreButton" Classes="icon touch" Content="{ui:Icon More}" Click="OnListMoreClick"
+                        IsVisible="{Binding Mailbox.ShowMessages, FallbackValue=False}"
+                        AutomationProperties.Name="{l:Tr action.more}" ToolTip.Tip="{l:Tr action.more}" />
+                <Button Grid.Column="2" Name="RefreshButton" Classes="icon touch" Command="{Binding RefreshCommand}" IsVisible="{Binding HasAccounts}"
+                        AutomationProperties.Name="{l:Tr list.refresh}" ToolTip.Tip="{l:Tr list.refresh}">
+                  <!-- While the list is refreshed, the icon turns into a spinning wheel -->
+                  <Panel>
+                    <ContentControl Content="{ui:Icon Refresh}" IsVisible="{Binding !Mailbox.IsRefreshing, FallbackValue=True}" />
+                    <ContentControl Name="RefreshSpinner" Classes="spin" Content="{ui:Icon Spinner}" Foreground="{DynamicResource Brush.Primary}"
+                                    IsVisible="{Binding Mailbox.IsRefreshing, FallbackValue=False}" />
+                  </Panel>
+                </Button>
+
+                <!-- Quick filters of the list: every message, or the unread ones only -->
+                <!-- Third line: how many messages are unread, then the filters -->
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Name="ListFilters" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0"
+                            IsVisible="{Binding Mailbox.ShowMessages, FallbackValue=False}">
+                  <Border Name="UnreadPill" VerticalAlignment="Center" Margin="0,0,4,0" Padding="8,2" CornerRadius="{DynamicResource Radius.Pill}"
+                          Background="{DynamicResource Brush.Primary}">
+                    <Border.IsVisible>
+                      <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="Mailbox.ShowMessages" FallbackValue="False" />
+                        <Binding Path="!Mailbox.IsCountPending" FallbackValue="False" />
+                      </MultiBinding>
+                    </Border.IsVisible>
+                    <TextBlock Name="UnreadText" Text="{Binding Mailbox.UnreadText}" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" Foreground="{DynamicResource Brush.Primary.Foreground}" />
+                  </Border>
+                  <Button Name="FilterAllChip" Classes="chip" Classes.active="{Binding Mailbox.ShowAllMessages, FallbackValue=True}"
+                          Command="{Binding Mailbox.ShowAllCommand, FallbackValue={x:Null}}" Content="{l:Tr list.filter.all}"
+                          AutomationProperties.Name="{l:Tr list.filter.all.name}" />
+                  <Button Name="FilterUnreadChip" Classes="chip" Classes.active="{Binding Mailbox.UnreadOnly, FallbackValue=False}"
+                          Command="{Binding Mailbox.ShowUnreadCommand, FallbackValue={x:Null}}" Content="{l:Tr list.filter.unread}"
+                          AutomationProperties.Name="{l:Tr list.filter.unread.name}" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Sync status (offline / error), non blocking -->
+              <Border Grid.Row="1" Name="StatusBanner" IsVisible="{Binding HasStatusMessage}" Margin="12,0,12,8" Padding="10,8"
+                      CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Brush.Surface.App}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Panel Margin="0,2,8,0" VerticalAlignment="Top">
+                    <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsOffline}" />
+                    <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsError}" />
+                    <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" IsVisible="{Binding IsInformation}" />
+                  </Panel>
+                  <TextBlock Grid.Column="1" Name="StatusMessageText" Classes="secondary" Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+
+              <!-- Welcome (no account) -->
+              <!-- No account yet: what to do, in the middle of the screen -->
+              <StackPanel Grid.Row="0" Grid.RowSpan="3" Name="WelcomePanel" Margin="32,0" Spacing="14" IsVisible="{Binding !HasAccounts}"
+                          VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="360">
+                <Image Source="avares://Shirmail.Desktop/Assets/Icons/shirmail-256.png" Width="88" Height="88" HorizontalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{l:Tr app.name}" />
+                <TextBlock Name="WelcomeTitle" Classes="listTitle" Text="{l:Tr empty.noAccount.title}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" />
+                <TextBlock Classes="secondary" TextWrapping="Wrap" LineHeight="21" TextAlignment="Center" Text="{l:Tr empty.noAccount.body}" />
+                <Button Name="WelcomeAddAccountButton" Classes="primary" Command="{Binding AddAccountCommand}" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center" MinHeight="48" Margin="0,10,0,0" AutomationProperties.Name="{l:Tr nav.addAccount}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ContentControl Content="{ui:Icon Add}" />
+                    <TextBlock Text="{l:Tr nav.addAccount}" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <!-- Drafts and outbox -->
+              <ListBox Grid.Row="2" Name="UnsentList" Classes="messages" ItemsSource="{Binding Mailbox.Unsent.Items, FallbackValue={x:Null}}"
+                       IsVisible="{Binding Mailbox.ShowUnsent, FallbackValue=False}" AutomationProperties.Name="{l:Tr nav.unsent}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:UnsentItemViewModel">
+                    <Grid>
+                      <Grid ColumnDefinitions="Auto,*,Auto" Margin="20,12,16,12">
+                        <ui:IconView Kind="{Binding Icon}" Width="{DynamicResource Size.Avatar}" VerticalAlignment="Top" Margin="0,2,14,0" c:ThemeBrush.Foreground="{Binding IconBrushKey}" />
+                        <StackPanel Grid.Column="1" Spacing="1">
+                          <TextBlock Classes="sender" Text="{Binding Recipients}" />
+                          <TextBlock Classes="subject" Text="{Binding Subject}" />
+                          <TextBlock Classes="preview" Text="{Binding StatusText}" />
+                          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                            <Button Classes="outline" Content="{l:Tr unsent.edit}" IsVisible="{Binding CanEdit}"
+                                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.Unsent.EditCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                            <Button Classes="outline" Content="{l:Tr unsent.sendNow}" IsVisible="{Binding CanSendNow}"
+                                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.Unsent.SendNowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                            <Button Classes="outline" Content="{l:Tr unsent.retry}" IsVisible="{Binding CanRetry}"
+                                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.Unsent.RetryCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                            <Button Classes="outline" Content="{l:Tr unsent.delivered}" IsVisible="{Binding CanConfirmDelivered}"
+                                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.Unsent.ConfirmDeliveredCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                            <Button Classes="icon" Content="{ui:Icon Trash}" IsVisible="{Binding CanDiscard}"
+                                    Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.Unsent.DiscardCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                    AutomationProperties.Name="{l:Tr compose.discard}" ToolTip.Tip="{l:Tr compose.discard}" />
+                          </StackPanel>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Classes="time" Text="{Binding TimeText}" />
+                      </Grid>
+                      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Divider}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+
+              <!-- Messages -->
+              <Panel Grid.Row="2" IsVisible="{Binding Mailbox.ShowMessages, FallbackValue=False}" Name="MessagesPanel">
+                <!-- A search also looks on the server, on demand: the list keeps what is here, the bar what is there -->
+                <DockPanel>
+                <Border DockPanel.Dock="Bottom" Name="ServerSearchBar" IsVisible="{Binding Mailbox.IsSearchActive, FallbackValue=False}"
+                        BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="16,10,92,10">
+                  <!-- Its right side is left to the New message button floating over it -->
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                    <Panel VerticalAlignment="Top" Margin="0,2,10,0">
+                      <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsSearchingServer, FallbackValue=False}" />
+                      <ContentControl Content="{ui:Icon Server, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !Mailbox.IsSearchingServer, FallbackValue=True}" />
+                    </Panel>
+                    <TextBlock Grid.Column="1" Name="ServerSearchText" Classes="secondary" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="{Binding Mailbox.ServerSearchText, FallbackValue={x:Null}}" />
+                    <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="8" LineSpacing="8" Margin="0,8,0,0">
+                      <Button Name="SearchServerButton" Classes="outline" Command="{Binding Mailbox.SearchServerCommand, FallbackValue={x:Null}}"
+                              IsVisible="{Binding !Mailbox.IsSearchingServer, FallbackValue=True}" Content="{l:Tr search.server}" ToolTip.Tip="{l:Tr search.server.tip}" />
+                      <Button Name="AllMatchesButton" Classes="outline" IsVisible="{Binding Mailbox.CanActOnAllMatches, FallbackValue=False}" IsEnabled="{Binding !Mailbox.IsSearchingServer, FallbackValue=True}"
+                              Content="{l:Tr search.all}" ToolTip.Tip="{l:Tr search.all.tip}">
+                        <Button.Flyout>
+                          <MenuFlyout>
+                            <MenuItem Header="{l:Tr search.all.archive}" Icon="{ui:Icon Archive, SizeKey=Size.Icon.Small}" Command="{Binding Mailbox.ArchiveAllMatchesCommand, FallbackValue={x:Null}}" />
+                            <MenuItem Header="{l:Tr search.all.read}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}" Command="{Binding Mailbox.ReadAllMatchesCommand, FallbackValue={x:Null}}" />
+                            <MenuItem Header="{l:Tr search.all.trash}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" Command="{Binding Mailbox.TrashAllMatchesCommand, FallbackValue={x:Null}}" />
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                      <Button Name="CancelServerSearchButton" Classes="outline" Command="{Binding Mailbox.SearchServerCancelCommand, FallbackValue={x:Null}}"
+                              IsVisible="{Binding Mailbox.IsSearchingServer, FallbackValue=False}" Content="{l:Tr action.cancel}" />
+                    </WrapPanel>
+                  </Grid>
+                </Border>
+                <!-- Older messages being read (from here or from the server) at the end of the list -->
+                <StackPanel DockPanel.Dock="Bottom" Name="LoadingMore" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8"
+                            IsVisible="{Binding Mailbox.IsLoadingMore, FallbackValue=False}">
+                  <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}"
+                                  IsVisible="{Binding Mailbox.IsLoadingMore, FallbackValue=False}" />
+                  <TextBlock Classes="secondary" Text="{l:Tr list.loadingMore}" VerticalAlignment="Center" />
+                </StackPanel>
+                <ListBox Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
+                         SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
+                         AutomationProperties.Name="{l:Tr list.name}">
+                  <ListBox.KeyBindings>
+                    <KeyBinding Gesture="Delete" Command="{Binding Mailbox.DeleteCommand}" />
+                    <KeyBinding Gesture="Ctrl+U" Command="{Binding Mailbox.ToggleReadCommand}" />
+                    <KeyBinding Gesture="S" Command="{Binding Mailbox.ToggleStarCommand}" />
+                    <KeyBinding Gesture="E" Command="{Binding Mailbox.ArchiveCommand}" />
+                  </ListBox.KeyBindings>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MessageItemViewModel">
+                      <DockPanel>
+                      <!-- A heading when this row starts a group (a period, a sender, a size, unread or read) -->
+                      <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding GroupHeader}" IsVisible="{Binding HasGroupHeader}" Margin="0,8,0,6" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                      <Grid Background="Transparent" ContextMenu="{StaticResource MessageMenu}">
+                        <!-- All inboxes: a stripe in the colour of the account that received the message -->
+                        <Border Name="AccountStripe" Width="3" HorizontalAlignment="Left" Margin="-10,4,0,4" CornerRadius="2"
+                                c:ThemeBrush.Background="{Binding AccountBrushKey}" IsVisible="{Binding ShowAccount}" />
+                        <Border Classes="accentBar" Width="3" HorizontalAlignment="Left" Margin="0,10" CornerRadius="2" Background="{DynamicResource Brush.Accent.Gradient}" />
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,9,8,9">
+                          <!-- The round avatar ticks the row: hovered, it turns into a check circle; once several rows are
+                               ticked, every row shows its circle (ticked or not) -->
+                          <Button Name="RowCheck" Classes="rowCheck" VerticalAlignment="Top" Margin="0,1,11,0" Focusable="False"
+                                  Command="{Binding $parent[ListBox].((vm:ShellViewModel)DataContext).Mailbox.TogglePickCommand, FallbackValue={x:Null}}"
+                                  CommandParameter="{Binding}"
+                                  Classes.checking="{Binding $parent[ListBox].((vm:ShellViewModel)DataContext).Mailbox.IsPicking, FallbackValue=False}"
+                                  Classes.checked="{Binding IsPicked}"
+                                  AutomationProperties.Name="{l:Tr list.row.select}" ToolTip.Tip="{l:Tr list.row.select}" ToolTip.ShowDelay="600">
+                            <Panel>
+                              <Border Classes="avatar" c:ThemeBrush.Background="{Binding AvatarBrushKey}">
+                                <TextBlock Text="{Binding Initial}" c:ThemeBrush.Foreground="{Binding AvatarBrushKey, StringFormat='{}{0}.Foreground'}" />
+                              </Border>
+                              <Border Classes="avatar checkCircle">
+                                <ContentControl Classes="checkMark" Content="{ui:Icon Check, SizeKey=Size.Icon.Small}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                            </Panel>
+                          </Button>
+                          <StackPanel Grid.Column="1" Spacing="1">
+                            <!-- A left-aligned grid (not a StackPanel): the name is bounded by the column, so it is
+                                 trimmed instead of running under the time, and the dot stays right after it -->
+                            <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
+                              <TextBlock Classes="sender" Classes.unread="{Binding IsUnread}">
+                                <Run Text="{Binding Sender}" />
+                                <Run Text="{Binding CountSuffix}" FontWeight="Normal" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                              </TextBlock>
+                              <!-- Unread: a small dot in the colours of the logo -->
+                              <Ellipse Grid.Column="1" Name="UnreadDot" Width="7" Height="7" Margin="6,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent.Gradient}" IsVisible="{Binding IsUnread}" />
+                            </Grid>
+                            <TextBlock Classes="subject" Classes.unread="{Binding IsUnread}" Text="{Binding Subject}" />
+                          </StackPanel>
+                          <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="10,0,0,0">
+                            <TextBlock Classes="time" Classes.unread="{Binding IsUnread}" Text="{Binding TimeText}" Margin="0,1,2,0" />
+                            <StackPanel Grid.Row="1" Classes="rowMeta" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                              <!-- Unified inbox: which account received the message (same colour as its avatar) -->
+                              <Border Name="AccountDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,4,0" VerticalAlignment="Center"
+                                      c:ThemeBrush.Background="{Binding AccountBrushKey}" IsVisible="{Binding ShowAccount}"
+                                      ToolTip.Tip="{Binding AccountLabel}" />
+                              <ContentControl Content="{ui:Icon Attachment}" Foreground="{DynamicResource Brush.Icon}" IsVisible="{Binding HasAttachments}" VerticalAlignment="Center" />
+                              <Button Classes="icon small" Name="StarButton" Classes.flagged="{Binding IsFlagged}"
+                                      Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}"
+                                      CommandParameter="{Binding}"
+                                      AutomationProperties.Name="{l:Tr action.toggleStar}" ToolTip.Tip="{l:Tr action.toggleStar}">
+                                <Panel>
+                                  <ContentControl Content="{ui:Icon StarOutline}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsFlagged}" />
+                                  <ContentControl Content="{ui:Icon Star}" Foreground="{DynamicResource Brush.Star}" IsVisible="{Binding IsFlagged}" />
+                                </Panel>
+                              </Button>
+                            </StackPanel>
+                          </Grid>
+                        </Grid>
+                      </Grid>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                </DockPanel>
+                <TextBlock Name="EmptyFolderText" Classes="secondary" Text="{l:Tr list.empty}" HorizontalAlignment="Center" Margin="0,48,0,0">
+                  <TextBlock.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="Mailbox.IsEmpty" FallbackValue="False" />
+                      <Binding Path="Mailbox.ShowAllMessages" FallbackValue="False" />
+                    </MultiBinding>
+                  </TextBlock.IsVisible>
+                </TextBlock>
+                <!-- A folder opened for the first time: a loading animation until its first messages are saved,
+                     then a thin bar while the rest arrives. -->
+                <StackPanel Name="FolderLoader" IsVisible="{Binding Mailbox.ShowsFolderLoader, FallbackValue=False}"
+                            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,48,0,0" Spacing="12">
+                  <ContentControl Name="FolderLoaderSpinner" Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Feature}" HorizontalAlignment="Center" IsVisible="{Binding Mailbox.ShowsFolderLoader, FallbackValue=False}"
+                                  Foreground="{DynamicResource Brush.Primary}" />
+                  <TextBlock Name="FolderLoaderText" Classes="secondary" Text="{l:Tr list.downloading}" HorizontalAlignment="Center" />
+                </StackPanel>
+                <ProgressBar Name="FolderProgress" IsVisible="{Binding Mailbox.ShowsFolderProgress, FallbackValue=False}" IsIndeterminate="True"
+                             VerticalAlignment="Top" Height="3" MinHeight="3" CornerRadius="0"
+                             Foreground="{DynamicResource Brush.Primary}" Background="Transparent"
+                             AutomationProperties.Name="{l:Tr list.downloading}" />
+                <TextBlock Name="EmptyUnreadText" Classes="secondary" Text="{l:Tr list.emptyUnread}" HorizontalAlignment="Center" Margin="0,48,0,0">
+                  <TextBlock.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="Mailbox.IsEmpty" FallbackValue="False" />
+                      <Binding Path="Mailbox.UnreadOnly" FallbackValue="False" />
+                    </MultiBinding>
+                  </TextBlock.IsVisible>
+                </TextBlock>
+
+                <!-- What was just moved, archived or deleted can be undone for a few seconds (Ctrl+Z). In the list column:
+                   the native web view of the reading pane would paint over it anywhere else. -->
+                <Border Name="UndoBar" IsVisible="{Binding HasUndo}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="12,0,12,12"
+                        Padding="16,8,8,8" MaxWidth="560" CornerRadius="{DynamicResource Radius.Control}"
+                        Background="{DynamicResource Brush.Toast}" BoxShadow="{DynamicResource Shadow.Toast}">
+                  <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
+                    <TextBlock Name="UndoText" Text="{Binding Undo.Text, FallbackValue={x:Null}}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Toast.Foreground}" />
+                    <Button Grid.Column="1" Name="UndoButton" Classes="icon" Width="NaN" Padding="12,0" Margin="16,0,0,0"
+                            Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}"
+                            AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{l:Tr undo.action.tip}">
+                      <TextBlock Text="{l:Tr undo.action}" Foreground="{DynamicResource Brush.Toast.Action}" FontWeight="SemiBold" />
+                    </Button>
+                    <Button Grid.Column="2" Name="UndoDismissButton" Classes="icon small" Content="{ui:Icon Close}" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Toast.Foreground}"
+                            Command="{Binding Mailbox.ApplyPendingRemovalCommand, FallbackValue={x:Null}}"
+                            AutomationProperties.Name="{l:Tr undo.dismiss}" ToolTip.Tip="{l:Tr undo.dismiss}" />
+                  </Grid>
+                </Border>
+
+                <!-- First download of an account: its progress, in a small card that blocks nothing. -->
+                <Border Name="FirstDownloadCard" IsVisible="{Binding Mailbox.IsFirstDownload, FallbackValue=False}"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="12" Padding="16,14"
+                        CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.Card}"
+                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" BoxShadow="{DynamicResource Shadow.Toast}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Name="FirstDownloadTitle" Text="{l:Tr firstSync.title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
+                    <TextBlock Name="FirstDownloadText" Classes="secondary" TextWrapping="Wrap" Text="{Binding Mailbox.FirstDownloadText, FallbackValue={x:Null}}" />
+                    <ProgressBar Name="FirstDownloadProgress" Minimum="0" Maximum="100" MinHeight="4" Height="4" CornerRadius="2"
+                                 Value="{Binding Mailbox.FirstDownloadPercent, FallbackValue=0}"
+                                 IsIndeterminate="{Binding !Mailbox.IsFirstDownloadMeasured, FallbackValue=True}"
+                                 Foreground="{DynamicResource Brush.Primary}" Background="{DynamicResource Brush.Divider}"
+                                 AutomationProperties.Name="{l:Tr firstSync.title}" />
+                    <TextBlock Name="FirstDownloadHint" Classes="secondary" TextWrapping="Wrap" Text="{l:Tr firstSync.hint}"
+                               IsVisible="{Binding Mailbox.IsFirstDownloadMeasured, FallbackValue=False}" />
+                  </StackPanel>
+                </Border>
+              </Panel>
+            </Grid>
+          </Border>
+        </Grid>
+        <v:CalendarView Name="CalendarPageView" DataContext="{Binding CalendarPage}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).IsCalendarShown, FallbackValue=False}" />
+
+        <!-- New message (mail) or new event (calendar): the floating button -->
+        <Button Name="ComposeFab" Classes="fab" Command="{Binding NewMessageCommand}"
+                AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
+          <!-- Hidden while rows are ticked: the bar below then holds what to do with them -->
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="IsMailWithAccounts" />
+              <Binding Path="!Mailbox.IsPicking" FallbackValue="True" />
+            </MultiBinding>
+          </Button.IsVisible>
+          <ui:IconView Kind="Compose" />
+        </Button>
+        <Button Name="NewEventFab" Classes="fab" Command="{Binding NewEventCommand}" IsVisible="{Binding IsCalendarShown}"
+                AutomationProperties.Name="{l:Tr calendar.newEvent}" ToolTip.Tip="{l:Tr calendar.newEvent}">
+          <ui:IconView Kind="Add" />
+        </Button>
+      </Panel>
+    </DockPanel>
+
+    <!-- Options of the list: a page of their own -->
+    <Panel Name="ListSheet" IsVisible="False">
+      <Border Name="ListSheetCard" Background="{DynamicResource Brush.Surface.Card}" AutomationProperties.Name="{l:Tr action.more}">
+        <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="pageBar">
+          <Button Name="ListSheetBack" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}" Click="OnListSheetBackClick"
+                  AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
+        </Border>
+        <!-- What the sheet acts on: the messages ticked, or the folder shown -->
+        <StackPanel DockPanel.Dock="Top" Name="ListSheetHeader">
+          <Grid ColumnDefinitions="Auto,*" Margin="20,4,20,12">
+            <Border Width="44" Height="44" CornerRadius="10" Margin="0,0,14,0" VerticalAlignment="Center" Background="{DynamicResource Brush.Accent.Gradient}">
+              <Panel>
+                <ui:IconView Kind="{Binding Mailbox.TitleIcon, FallbackValue=Inbox}" FontSize="{DynamicResource Size.Icon.Status}" IsVisible="{Binding !Mailbox.IsPicking, FallbackValue=True}"
+                             Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ui:IconView Kind="SelectAll" FontSize="{DynamicResource Size.Icon.Status}" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}"
+                             Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Panel>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+              <TextBlock Name="ListSheetTitle" Text="{Binding Mailbox.Title, FallbackValue=''}" IsVisible="{Binding !Mailbox.IsPicking, FallbackValue=True}"
+                         FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Subtitle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Name="ListSheetSelection" Text="{Binding Mailbox.SelectionText, FallbackValue=''}" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}"
+                         FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Subtitle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="secondary" Text="{Binding Mailbox.Subtitle, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="caption" Text="{Binding Mailbox.UnreadText, FallbackValue=''}" IsVisible="{Binding !Mailbox.IsPicking, FallbackValue=True}" />
+            </StackPanel>
+          </Grid>
+          <Border Classes="divider" />
+        </StackPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,0,16">
+          <!-- Ticked rows: what can be done with all of them at once -->
+          <StackPanel Name="PickActions" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}">
+            <!-- Opened from Move in the bottom bar: only the folders -->
+            <TextBlock Name="PickMoveCaption" Classes="caption" Text="{l:Tr action.move}" Margin="20,8,20,4" FontWeight="SemiBold" IsVisible="False" />
+            <StackPanel Name="PickQuickActions">
+            <Button Name="PickArchive" Classes="sheetRow" Command="{Binding Mailbox.ArchiveCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="Archive" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.archive}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <Button Name="PickDelete" Classes="sheetRow" Command="{Binding Mailbox.DeleteCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="Trash" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.delete}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <Button Name="PickRead" Classes="sheetRow" Command="{Binding Mailbox.ToggleReadCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="MarkRead" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.toggleRead}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <Button Name="PickStar" Classes="sheetRow" Command="{Binding Mailbox.ToggleStarCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="Star" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.toggleStar}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <Button Name="PickSpam" Classes="sheetRow" Command="{Binding Mailbox.SpamCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice" IsVisible="{Binding !Mailbox.IsJunkShown, FallbackValue=True}">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="Spam" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.spam}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <Button Name="PickNotSpam" Classes="sheetRow" Command="{Binding Mailbox.NotSpamCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice" IsVisible="{Binding Mailbox.IsJunkShown, FallbackValue=False}">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="Inbox" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.notSpam}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            </StackPanel>
+            <Button Name="PickMove" Classes="sheetRow" Click="OnPickMoveClick">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <ui:IconView Kind="Move" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr action.move}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="2" Name="PickMoveChevron" Kind="Expand" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+            <ItemsControl Name="PickMoveTargets" IsVisible="False" ItemsSource="{Binding Mailbox.MoveTargets, FallbackValue={x:Null}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FolderItemViewModel">
+                  <Button Classes="sheetRow" Padding="56,2,20,2" Click="OnListSheetChoice"
+                          Command="{Binding $parent[UserControl].((vm:ShellViewModel)DataContext).Mailbox.MoveToCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel Name="ListOptions" IsVisible="{Binding !Mailbox.IsPicking, FallbackValue=True}">
+            <TextBlock Classes="caption" Text="{l:Tr list.sort}" Margin="20,8,20,4" FontWeight="SemiBold" />
+            <Button Name="ListSortNewest" Classes="sheetRow" Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Newest}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{l:Tr list.sort.Newest}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="Check" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsOrderNewest, FallbackValue=False}" />
+              </Grid>
+            </Button>
+            <Button Name="ListSortOldest" Classes="sheetRow" Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Oldest}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{l:Tr list.sort.Oldest}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="Check" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsOrderOldest, FallbackValue=False}" />
+              </Grid>
+            </Button>
+            <Button Name="ListSortSender" Classes="sheetRow" Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Sender}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{l:Tr list.sort.Sender}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="Check" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsOrderSender, FallbackValue=False}" />
+              </Grid>
+            </Button>
+            <Button Name="ListSortLargest" Classes="sheetRow" Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Largest}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{l:Tr list.sort.Largest}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="Check" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsOrderLargest, FallbackValue=False}" />
+              </Grid>
+            </Button>
+            <Button Name="ListSortUnreadFirst" Classes="sheetRow" Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.UnreadFirst}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{l:Tr list.sort.UnreadFirst}" VerticalAlignment="Center" />
+                <ui:IconView Grid.Column="1" Kind="Check" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding Mailbox.IsOrderUnreadFirst, FallbackValue=False}" />
+              </Grid>
+            </Button>
+            <Grid Classes="sheetSwitch" ColumnDefinitions="*,Auto" Margin="20,4,12,4" MinHeight="52">
+              <TextBlock Text="{l:Tr list.sort.periods}" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" Name="ListGroupSwitch" IsChecked="{Binding Mailbox.GroupByPeriod, FallbackValue=False}"
+                            OnContent="{x:Null}" OffContent="{x:Null}" AutomationProperties.Name="{l:Tr list.sort.periods}" />
+            </Grid>
+            <Border Height="1" Background="{DynamicResource Brush.Divider}" Margin="0,6" />
+            <Button Name="ListTriage" Classes="sheetRow" Command="{Binding OpenTriageCommand}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="SelectAll" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock Text="{l:Tr triage.title}" />
+                  <TextBlock Classes="caption" Text="{l:Tr triage.tip}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+            </Button>
+            <Button Name="ListMarkAllRead" Classes="sheetRow" Command="{Binding Mailbox.MarkAllReadCommand, FallbackValue={x:Null}}" Click="OnListSheetChoice">
+              <Grid ColumnDefinitions="Auto,*">
+                <ui:IconView Kind="MarkRead" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <TextBlock Grid.Column="1" Text="{l:Tr list.markAllRead}" VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+          </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Panel>
+
+    <!-- Main menu: accounts, folders and their actions, as a full-screen page -->
+    <Panel Name="Drawer" IsVisible="False">
+      <Panel Name="DrawerSheet">
+        <DockPanel>
+        <!-- The menu is a page of its own: the Back arrow on top, like every page -->
+        <!-- The menu is a page of its own: Back on the left and the account actions on the right, each named,
+             like the bar of a message; the whole page below is left to the folders -->
+        <Border DockPanel.Dock="Top" Name="DrawerBar" Classes="pageBar" Background="{DynamicResource Brush.Nav.Background}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Button Name="DrawerBack" Classes="icon barAction" Click="OnDrawerBackClick"
+                    AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="Back" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.back}" />
+              </StackPanel>
+            </Button>
+            <StackPanel Grid.Column="2" Name="DrawerActions" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasAccounts}">
+            <!-- New message, in the colours of the logo: the first thing offered -->
+            <Button Name="DrawerCompose" Classes="icon barAction" Command="{Binding NewMessageCommand}" IsVisible="{Binding IsMailShown}"
+                    AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <Border Width="44" Height="26" CornerRadius="13" Margin="0,-4,0,-3" HorizontalAlignment="Center" Background="{DynamicResource Brush.Accent.Gradient.Horizontal}">
+                  <ui:IconView Kind="Compose" Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Classes="barLabel" Text="{l:Tr nav.bar.compose}" />
+              </StackPanel>
+            </Button>
+            <!-- The flagged messages, of every account, in one list -->
+            <Button Name="DrawerFlagged" Classes="icon barAction" Command="{Binding ShowFlaggedEverywhereCommand}" Click="OnDrawerBackClick"
+                    AutomationProperties.Name="{l:Tr nav.flaggedEverywhere.tip}" ToolTip.Tip="{l:Tr nav.flaggedEverywhere.tip}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="Star" HorizontalAlignment="Center" c:ThemeBrush.Foreground="Brush.Star" />
+                <TextBlock Classes="barLabel" Text="{l:Tr nav.flaggedEverywhere}" />
+              </StackPanel>
+            </Button>
+            <Button Name="DrawerCleanup" Classes="icon barAction" Command="{Binding OpenCleanupCommand}" IsVisible="{Binding HasCleanup}"
+                    AutomationProperties.Name="{l:Tr cleanup.title}" ToolTip.Tip="{l:Tr cleanup.title}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="Trash" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr nav.bar.cleanup}" />
+              </StackPanel>
+            </Button>
+            <Button Name="DrawerAccounts" Classes="icon barAction" Command="{Binding OpenAccountsCommand}"
+                    AutomationProperties.Name="{l:Tr nav.manageAccounts}" ToolTip.Tip="{l:Tr nav.manageAccounts}">
+              <StackPanel Spacing="2" HorizontalAlignment="Center">
+                <ui:IconView Kind="User" HorizontalAlignment="Center" />
+                <TextBlock Classes="barLabel" Text="{l:Tr nav.bar.accounts}" />
+              </StackPanel>
+            </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Name="NavigationPane" Classes.collapsed="{Binding IsNavigationCollapsed}"
+                Background="{DynamicResource Brush.Nav.Background}">
+          <!-- Three bands: New message pinned at the top, the accounts scroll, account actions pinned at the bottom -->
+          <Grid Name="NavigationLayout" RowDefinitions="Auto,*,Auto">
+            <StackPanel Name="NavigationTop" Margin="12,12,12,0" Spacing="2">
+              <!-- Mail or Calendar (Ctrl+1, Ctrl+2) -->
+              <!-- Mail and Calendar are the tabs at the bottom of the phone: no second switch in the drawer -->
+              <UniformGrid Name="ModeSwitch" Columns="2" Margin="0,0,0,10" IsVisible="False">
+                <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMailCommand}"
+                        AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{l:Tr nav.mail.tip}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Mail" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr nav.mail}" />
+                  </StackPanel>
+                </Button>
+                <Button Name="CalendarModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsCalendarShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowCalendarCommand}"
+                        AutomationProperties.Name="{l:Tr nav.calendar}" ToolTip.Tip="{l:Tr nav.calendar.tip}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Calendar" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr nav.calendar}" />
+                  </StackPanel>
+                </Button>
+              </UniformGrid>
+              <Button Name="NewEventButton" Classes="primary" Margin="0,0,0,10" HorizontalAlignment="Stretch"
+                      Background="{DynamicResource Brush.Accent.Gradient.Horizontal}" IsVisible="{Binding IsCalendarShown}"
+                      Command="{Binding NewEventCommand}"
+                      AutomationProperties.Name="{l:Tr calendar.newEvent}" ToolTip.Tip="{l:Tr calendar.newEvent}">
+                <StackPanel Orientation="Horizontal">
+                  <ui:IconView Classes="navIcon" Kind="Add" FontSize="{DynamicResource Size.Icon.Small}" />
+                  <TextBlock Classes="navLabel" Text="{l:Tr calendar.newEvent}" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+
+              <Button Name="AddAccountNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                      Command="{Binding AddAccountCommand}" IsVisible="{Binding !HasAccounts}"
+                      AutomationProperties.Name="{l:Tr nav.addAccount}" ToolTip.Tip="{l:Tr nav.addAccount}">
+                <StackPanel Orientation="Horizontal">
+                  <ui:IconView Classes="navIcon" Kind="Add" />
+                  <TextBlock Classes="navLabel" Text="{l:Tr nav.addAccount}" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1" Name="CalendarSidebarScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsCalendarShown}">
+              <v:CalendarSidebarView Name="CalendarSidebar" DataContext="{Binding CalendarPage}" Margin="12,4,12,12" IsVisible="{Binding !$parent[TopLevel].((vm:ShellViewModel)DataContext).IsNavigationCollapsed, FallbackValue=True}" />
+            </ScrollViewer>
+            <ScrollViewer Grid.Row="1" Name="NavigationScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsMailShown}">
+            <StackPanel Name="NavigationContent" Margin="12,0,12,12" Spacing="2">
+              <!-- Views over every account at once (unified): a section of its own, folded like an account -->
+              <StackPanel Name="ViewsSection" Spacing="2" IsVisible="{Binding HasSeveralAccounts}">
+                <Button Name="UnifiedHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+                        Command="{Binding ToggleUnifiedCommand}" ToolTip.Tip="{Binding UnifiedTip}" AutomationProperties.Name="{Binding UnifiedAccessibleName}">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                    <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+                      <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsUnifiedExpanded}" />
+                      <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsUnifiedExpanded}" />
+                    </Panel>
+                    <!-- The colours of the accounts, side by side: these views gather all of them -->
+                    <ItemsControl Grid.Column="1" Name="UnifiedAccountDots" ItemsSource="{Binding Accounts}" VerticalAlignment="Center" Margin="0,0,8,0">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="-4" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AccountItemViewModel">
+                          <Border Width="12" Height="12" CornerRadius="6" BorderThickness="2" BorderBrush="{DynamicResource Brush.Nav.Background}" c:ThemeBrush.Background="{Binding AvatarBrushKey}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Grid.Column="2" Classes="navLabel" Text="{l:Tr nav.views}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <Panel Grid.Column="3" Classes="navBadge">
+                      <Border Classes="badge" IsVisible="{Binding !IsUnifiedExpanded}">
+                        <TextBlock Text="{Binding AllInboxesUnreadText}" />
+                      </Border>
+                    </Panel>
+                  </Grid>
+                </Button>
+                <StackPanel Name="UnifiedViews" Spacing="2" IsVisible="{Binding IsUnifiedExpanded}">
+                  <Button Name="AllInboxesNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.allInboxes.tip}" Command="{Binding ShowAllInboxesCommand}"
+                          Classes.selected="{Binding IsAllInboxesShown}" AutomationProperties.Name="{l:Tr nav.allInboxes}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <ui:IconView Classes="navIcon" Kind="AllInboxes" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.allInboxes}" TextTrimming="CharacterEllipsis" />
+                      <Panel Grid.Column="2" Classes="navBadge">
+                        <Border Classes="badge" IsVisible="{Binding AllInboxesUnreadText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                          <TextBlock Text="{Binding AllInboxesUnreadText}" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Button>
+                  <Button Name="UnreadEverywhereNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.unreadEverywhere.tip}" Command="{Binding ShowUnreadEverywhereCommand}"
+                          Classes.selected="{Binding IsUnreadEverywhereShown}" AutomationProperties.Name="{l:Tr nav.unreadEverywhere}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <ui:IconView Classes="navIcon" Kind="MarkUnread" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.unreadEverywhere}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                  <Button Name="FlaggedEverywhereNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.flaggedEverywhere.tip}" Command="{Binding ShowFlaggedEverywhereCommand}"
+                          Classes.selected="{Binding IsFlaggedEverywhereShown}" AutomationProperties.Name="{l:Tr nav.flaggedEverywhere}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <ui:IconView Classes="navIcon" Kind="StarOutline" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.flaggedEverywhere}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                  <Button Name="UnifiedSentNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.unified.Sent.tip}" Command="{Binding ShowUnifiedFolderCommand}" CommandParameter="{x:Static mail:SpecialFolder.Sent}"
+                          Classes.selected="{Binding IsUnifiedSentShown}" AutomationProperties.Name="{l:Tr nav.unified.Sent}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <ui:IconView Classes="navIcon" Kind="Sent" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.unified.Sent}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                  <Button Name="UnifiedDraftsNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.unified.Drafts.tip}" Command="{Binding ShowUnifiedFolderCommand}" CommandParameter="{x:Static mail:SpecialFolder.Drafts}"
+                          Classes.selected="{Binding IsUnifiedDraftsShown}" AutomationProperties.Name="{l:Tr nav.unified.Drafts}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <ui:IconView Classes="navIcon" Kind="Draft" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.unified.Drafts}" TextTrimming="CharacterEllipsis" />
+                      <Panel Grid.Column="2" Classes="navBadge">
+                        <Border Classes="badge neutral" IsVisible="{Binding UnifiedDraftsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                          <TextBlock Text="{Binding UnifiedDraftsText}" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Button>
+                  <Button Name="UnifiedSpamNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                          ToolTip.Tip="{l:Tr nav.unified.Junk.tip}" Command="{Binding ShowUnifiedFolderCommand}" CommandParameter="{x:Static mail:SpecialFolder.Junk}"
+                          Classes.selected="{Binding IsUnifiedSpamShown}" AutomationProperties.Name="{l:Tr nav.unified.Junk}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <ui:IconView Classes="navIcon" Kind="Spam" />
+                      <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.unified.Junk}" TextTrimming="CharacterEllipsis" />
+                      <Panel Grid.Column="2" Classes="navBadge">
+                        <Border Classes="badge neutral" IsVisible="{Binding UnifiedSpamText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                          <TextBlock Text="{Binding UnifiedSpamText}" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+              <!-- Accounts listed before the one shown -->
+              <ItemsControl Name="AccountsBeforeList" ItemsSource="{Binding AccountsBefore}" ItemTemplate="{StaticResource AccountSection}" />
+
+              <!-- The account shown: the mailbox's own lists (selection, keyboard, drag and drop) -->
+              <StackPanel Name="CurrentAccountSection" Spacing="2" Margin="0,8,0,0" IsVisible="{Binding HasAccounts}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <Button Name="CurrentAccountHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+                          Command="{Binding ToggleCurrentAccountCommand}" ToolTip.Tip="{Binding CurrentAccount.Address, FallbackValue=''}"
+                          AutomationProperties.Name="{Binding CurrentAccount.AccessibleName, FallbackValue=''}">
+                    <Button.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Name="CurrentAccountMenuSettings" Header="{l:Tr accountSettings.menu}" Icon="{ui:Icon Settings, SizeKey=Size.Icon.Small}"
+                                  Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenAccountSettingsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).CurrentAccount, FallbackValue={x:Null}}" />
+                        <Separator IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}" />
+                        <MenuItem Name="CurrentAccountMenuSubscriptions" Header="{l:Tr subscriptions.menu}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}"
+                                  Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).OpenSubscriptionsCommand, FallbackValue={x:Null}}" CommandParameter="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).CurrentAccount, FallbackValue={x:Null}}" />
+                      </ContextMenu>
+                    </Button.ContextMenu>
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                      <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+                        <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsCurrentAccountExpanded}" />
+                        <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsCurrentAccountExpanded}" />
+                      </Panel>
+                      <c:AccountAvatar Grid.Column="1" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center" BrushKey="{Binding CurrentAccount.AvatarBrushKey, FallbackValue='Brush.Avatar.0'}" Initial="{Binding CurrentAccount.Initial, FallbackValue=''}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding CurrentAccount.Picture, FallbackValue={x:Null}}" IsLogo="{Binding CurrentAccount.PictureIsLogo, FallbackValue=False}" />
+                      <TextBlock Grid.Column="2" Name="CurrentAccountLabel" Classes="navLabel" Text="{Binding CurrentAccount.Address, FallbackValue=''}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Panel Grid.Column="3" Classes="navBadge">
+                        <Border Classes="badge" IsVisible="{Binding !IsCurrentAccountExpanded}">
+                          <TextBlock Text="{Binding CurrentAccount.UnreadText, FallbackValue=''}" />
+                        </Border>
+                      </Panel>
+                    </Grid>
+                  </Button>
+                  <Button Grid.Column="1" Name="CurrentAccountHealth" Classes="icon small accountHealth" IsVisible="{Binding CurrentAccount.HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
+                          Command="{Binding FixAccountCommand}" CommandParameter="{Binding CurrentAccount}"
+                          ToolTip.Tip="{Binding CurrentAccount.HealthText, FallbackValue=''}" AutomationProperties.Name="{Binding CurrentAccount.HealthText, FallbackValue=''}">
+                    <Panel>
+                      <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding CurrentAccount.IsOffline, FallbackValue=False}" />
+                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding !CurrentAccount.IsOffline, FallbackValue=False}" />
+                    </Panel>
+                  </Button>
+                </Grid>
+                <StackPanel Name="CurrentAccountFolders" Spacing="2" IsVisible="{Binding IsCurrentAccountExpanded}">
+                <ListBox Name="SystemFolderList" Classes="nav tree" IsVisible="{Binding HasAccounts}"
+                         ItemsSource="{Binding Mailbox.SystemFolders}"
+                         AutomationProperties.Name="{l:Tr nav.folders.system}" ItemTemplate="{StaticResource FolderRow}" />
+
+                <!-- Snoozed messages and unsent mail: shown only when something is waiting -->
+                <Button Name="SnoozedNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                        Command="{Binding OpenSnoozedCommand}" IsVisible="{Binding HasSnoozed}"
+                        ToolTip.Tip="{l:Tr snooze.list.title}" AutomationProperties.Name="{l:Tr snooze.list.title}">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ui:IconView Classes="navIcon" Kind="Snoozed" />
+                    <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr snooze.list.title}" />
+                    <Border Grid.Column="2" Classes="badge neutral">
+                      <TextBlock Text="{Binding SnoozedCountText}" />
+                    </Border>
+                  </Grid>
+                </Button>
+                <Button Name="UnsentNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0"
+                        ToolTip.Tip="{l:Tr nav.unsent}"
+                        Command="{Binding Mailbox.OpenUnsentCommand, FallbackValue={x:Null}}"
+                        IsVisible="{Binding Mailbox.Unsent.HasItems, FallbackValue=False}"
+                        Classes.selected="{Binding Mailbox.ShowUnsent, FallbackValue=False}"
+                        AutomationProperties.Name="{l:Tr nav.unsent}">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ui:IconView Classes="navIcon" Kind="Sent" />
+                    <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.unsent}" />
+                    <Border Grid.Column="2" Classes="badge neutral" Classes.attention="{Binding Mailbox.Unsent.NeedsAttention, FallbackValue=False}">
+                      <TextBlock Name="UnsentCount" Text="{Binding Mailbox.Unsent.CountText, FallbackValue=''}" />
+                    </Border>
+                  </Grid>
+                </Button>
+
+                <StackPanel Classes="navSection" Spacing="2" IsVisible="{Binding Mailbox.HasUserFolders, FallbackValue=False}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <Button Name="CurrentUserFoldersToggle" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0,10,0"
+                            Command="{Binding ToggleCurrentUserFoldersCommand}" AutomationProperties.Name="{Binding CurrentAccount.UserFoldersTitle, FallbackValue=''}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Panel Width="14">
+                          <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding ShowCurrentUserFolders}" />
+                          <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !ShowCurrentUserFolders}" />
+                        </Panel>
+                        <TextBlock Classes="navLabel" Text="{Binding CurrentAccount.UserFoldersTitle, FallbackValue=''}" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="1" Name="NewFolderButton" Classes="icon small" VerticalAlignment="Center" Margin="2,0,4,0" IsVisible="{Binding CanManageFolders}"
+                            Command="{Binding NewTopFolderCommand}" ToolTip.Tip="{l:Tr folder.menu.newFolder}" AutomationProperties.Name="{l:Tr folder.menu.newFolder}">
+                      <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Nav.Muted}" />
+                    </Button>
+                  </Grid>
+                  <ListBox Name="UserFolderList" Classes="nav tree" ItemsSource="{Binding Mailbox.UserFolders}" IsVisible="{Binding ShowCurrentUserFolders}"
+                           AutomationProperties.Name="{l:Tr nav.folders}" ItemTemplate="{StaticResource FolderRow}" />
+                </StackPanel>
+                </StackPanel>
+              </StackPanel>
+
+              <!-- Accounts listed after the one shown -->
+              <ItemsControl Name="AccountsAfterList" ItemsSource="{Binding AccountsAfter}" ItemTemplate="{StaticResource AccountSection}" />
+            </StackPanel>
+            </ScrollViewer>
+
+              <!-- On a phone these actions sit in the bar on top of the menu -->
+              <StackPanel Grid.Row="2" Name="AccountActions" Spacing="2" Margin="12,0,12,12" IsVisible="False">
+                <Border Classes="divider" Margin="4,0,4,8" />
+                <Button Name="NavAddAccount" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                        Command="{Binding AddAccountCommand}" AutomationProperties.Name="{l:Tr nav.addAccount}" ToolTip.Tip="{l:Tr nav.addAccount}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Add" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr nav.addAccount}" />
+                  </StackPanel>
+                </Button>
+                <Button Name="NavCleanup" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                        Command="{Binding OpenCleanupCommand}" IsVisible="{Binding HasCleanup}" AutomationProperties.Name="{l:Tr cleanup.title}" ToolTip.Tip="{l:Tr cleanup.tip}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Trash" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr cleanup.title}" />
+                  </StackPanel>
+                </Button>
+                <Button Name="NavManageAccounts" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                        Command="{Binding OpenAccountsCommand}" AutomationProperties.Name="{l:Tr nav.manageAccounts}" ToolTip.Tip="{l:Tr nav.manageAccounts}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="User" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr nav.manageAccounts}" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+          </Grid>
+        </Border>
+        </DockPanel>
+      </Panel>
+    </Panel>
+
+    <!-- Reading: the message covers the list; Back returns to it -->
+    <Border Name="ReadingPage" Classes="page" IsVisible="{Binding Mailbox.HasSelection, FallbackValue=False}">
+      <v:ReadingView Name="ReadingView" DataContext="{Binding Mailbox}" />
+    </Border>
+    </Panel>
+
+    <!-- Messages opened on their own, then messages being written: full-screen pages, the last one on top -->
+    <ItemsControl Name="MessagePages" ItemsSource="{Binding MessageWindows}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><Panel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:MessageWindowViewModel">
+          <m:PhoneMessagePage />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ItemsControl Name="ComposePages" ItemsSource="{Binding ComposeWindows}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><Panel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    </ItemsControl>
+
+    <!-- The pages and dialogs of the shell (settings, accounts, rules, confirmations): full screen -->
+    <!-- A page: the Back arrow on top, its large title below it. A short question: a dialog over a scrim. -->
+    <Border Name="OverlayHost" Classes="page" IsVisible="{Binding HasOverlay}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Name="OverlayBar" Classes="pageBar">
+          <Button Name="OverlayBack" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}" Click="OnOverlayBackClick"
+                  AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
+        </Border>
+        <ContentControl Name="OverlayContent" Classes="dialogHost phonePage" Content="{Binding Overlay}" />
+      </DockPanel>
+    </Border>
+
+    <!-- Notification (bottom left, away from the reading pane's native web view): a background task is over -->
+    <Border Grid.RowSpan="2" Name="ToastCard" Classes="toast" Classes.success="{Binding Toast.ShowsSuccess, FallbackValue=False}"
+            IsVisible="{Binding HasToast}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+            Margin="12,0,12,84" Padding="16,14,10,14" CornerRadius="{DynamicResource Radius.Card}"
+            Background="{DynamicResource Brush.Surface.Card}" BorderThickness="1" BoxShadow="{DynamicResource Shadow.Toast}"
+            AutomationProperties.Name="{Binding Toast.Title, FallbackValue=''}" AutomationProperties.LiveSetting="Polite">
+      <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+      <Border.Styles>
+        <Style Selector="Button.toastBody">
+          <Setter Property="Background" Value="Transparent" />
+          <Setter Property="BorderThickness" Value="0" />
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="HorizontalAlignment" Value="Stretch" />
+          <Setter Property="HorizontalContentAlignment" Value="Left" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+          <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.toastBody:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.toastBody:pressed /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.toast">
+          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+        </Style>
+        <Style Selector="Border.toast Border#ToastBadge">
+          <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+        </Style>
+        <!-- A task done (a message sent): an accent outline and a filled check, seen at a glance. -->
+        <Style Selector="Border.toast.success">
+          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
+        </Style>
+        <Style Selector="Border.toast.success Border#ToastBadge">
+          <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+        </Style>
+        <Style Selector="Border.toast[IsVisible=True]">
+          <Style.Animations>
+            <Animation Duration="0:0:0.25" Easing="CubicEaseOut" FillMode="Forward">
+              <KeyFrame Cue="0%">
+                <Setter Property="Opacity" Value="0" />
+                <Setter Property="TranslateTransform.Y" Value="18" />
+              </KeyFrame>
+              <KeyFrame Cue="100%">
+                <Setter Property="Opacity" Value="1" />
+                <Setter Property="TranslateTransform.Y" Value="0" />
+              </KeyFrame>
+            </Animation>
+          </Style.Animations>
+        </Style>
+      </Border.Styles>
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Name="ToastBadge" Width="32" Height="32" CornerRadius="16" VerticalAlignment="Top" Margin="0,0,12,0">
+          <Panel>
+            <ContentControl Content="{ui:Icon Success, SizeKey=Size.Icon.Subtitle}" Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Toast.ShowsSuccess, FallbackValue=False}" />
+            <ContentControl Content="{ui:Icon Bell, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Toast.CanOpen, FallbackValue=False}" />
+            <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Subtitle}" Foreground="{DynamicResource Brush.Warning}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !Toast.IsSuccess, FallbackValue=False}" />
+          </Panel>
+        </Border>
+        <!-- A notification with an action (a reminder) is pressed anywhere on its text -->
+        <Button Grid.Column="1" Name="ToastOpen" Classes="toastBody" Command="{Binding OpenToastCommand}" IsHitTestVisible="{Binding Toast.CanOpen, FallbackValue=False}"
+                AutomationProperties.Name="{Binding Toast.OpenLabel, FallbackValue=''}">
+          <StackPanel Spacing="3" VerticalAlignment="Center">
+            <TextBlock Name="ToastTitle" Text="{Binding Toast.Title, FallbackValue=''}" FontWeight="SemiBold" FontSize="{DynamicResource FontSize.Subtitle}" TextWrapping="Wrap" />
+            <TextBlock Name="ToastCaption" Classes="caption" Text="{Binding Toast.Caption, FallbackValue=''}" IsVisible="{Binding Toast.HasCaption, FallbackValue=False}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Name="ToastMessage" Classes="secondary" Text="{Binding Toast.Message, FallbackValue=''}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0" IsVisible="{Binding Toast.CanOpen, FallbackValue=False}">
+              <TextBlock Text="{Binding Toast.OpenLabel, FallbackValue=''}" Foreground="{DynamicResource Brush.Text.Link}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Mini}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Name="ToastClose" Classes="icon small" VerticalAlignment="Top" Margin="6,0,0,0" Command="{Binding CloseToastCommand}"
+                AutomationProperties.Name="{l:Tr subscriptions.toast.close}" ToolTip.Tip="{l:Tr subscriptions.toast.close}">
+          <ContentControl Content="{ui:Icon Close, SizeKey=Size.Icon.Caption}" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Loading screen: over everything until the local data is open -->
+    <v:LoadingView Name="LoadingScreen" IsActive="{Binding IsStarting}" />
+  </Panel>
+</UserControl>

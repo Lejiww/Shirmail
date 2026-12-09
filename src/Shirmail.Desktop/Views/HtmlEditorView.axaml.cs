@@ -61,13 +61,32 @@ public sealed partial class HtmlEditorView : UserControl
         set
         {
             _suspended = value;
-            if (_web is not null)
-            {
-                _web.IsVisible = !value;
-                Services.HtmlEditorSupport.SetEngineVisible(_web, !value);
-            }
+            UpdateShown();
         }
     }
+
+    /// <summary>
+    /// On a phone, the system's web view paints over everything of the application: a list, a menu or the
+    /// suggestions opened over the text would be hidden under it. The text steps aside while one is open.
+    /// </summary>
+    private static bool IsCovered => DeviceTraits.IsPhone && PopupWatch.AnyOpen;
+
+    private bool _shown = true;
+
+    private void UpdateShown()
+    {
+        var shown = !_suspended && !IsCovered;
+        if (_web is null || shown == _shown)
+        {
+            return;
+        }
+
+        _shown = shown;
+        _web.IsVisible = shown;
+        Services.HtmlEditorSupport.SetEngineVisible(_web, shown);
+    }
+
+    private void OnPopupsChanged(object? sender, EventArgs e) => UpdateShown();
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -98,6 +117,7 @@ public sealed partial class HtmlEditorView : UserControl
             app.ActualThemeVariantChanged += OnThemeChanged;
         }
 
+        PopupWatch.Changed += OnPopupsChanged;
         if (_web is null && _compose?.Editor is { EditorPage: { } page, ProfileDirectory: { } profile })
         {
             await StartAsync(page, profile);
@@ -111,6 +131,7 @@ public sealed partial class HtmlEditorView : UserControl
             app.ActualThemeVariantChanged -= OnThemeChanged;
         }
 
+        PopupWatch.Changed -= OnPopupsChanged;
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -119,7 +140,8 @@ public sealed partial class HtmlEditorView : UserControl
         try
         {
             _page = new Uri(page);
-            var web = new NativeWebView.Controls.NativeWebView { IsVisible = !_suspended };
+            _shown = !_suspended && !IsCovered;
+            var web = new NativeWebView.Controls.NativeWebView { IsVisible = _shown };
             Services.HtmlEditorSupport.Configure(web, profile);
             web.IsDevToolsEnabled = false;
             web.NavigationStarted += (_, args) => args.Cancel = !IsEditorPage(args.Uri);
@@ -165,7 +187,7 @@ public sealed partial class HtmlEditorView : UserControl
     /// <summary>Second barrier after the page's policy: anything else is refused.</summary>
     private void OnResourceRequested(object? sender, NativeWebView.Core.NativeWebViewResourceRequestedEventArgs e)
     {
-        if (_page is not null && IsEditorResource(e.Uri, _page))
+        if (_page is not null && (IsEditorResource(e.Uri, _page) || WebFonts.IsFont(e.Uri, System.IO.Path.GetDirectoryName(_page.LocalPath))))
         {
             return;
         }

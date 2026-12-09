@@ -66,10 +66,6 @@ public sealed partial class MessageContentView : UserControl
     private Task? _previewStarting;
     private Uri? _previewAddress;
 
-    /// <summary>A finger swept the message sideways (a phone): the page around it shows the next or previous message.</summary>
-    public static readonly Avalonia.Interactivity.RoutedEvent<SweptEventArgs> SweptEvent =
-        Avalonia.Interactivity.RoutedEvent.Register<MessageContentView, SweptEventArgs>("Swept", Avalonia.Interactivity.RoutingStrategies.Bubble);
-
     public MessageContentView()
     {
         InitializeComponent();
@@ -548,7 +544,7 @@ public sealed partial class MessageContentView : UserControl
     /// <summary>Second barrier after the page's policy: the reader's two files and data URIs, nothing else.</summary>
     private void OnResourceRequested(object? sender, NativeWebViewResourceRequestedEventArgs e)
     {
-        if (e.Uri is { Scheme: "data" } || IsReaderFile(e.Uri, "reader.html", "reader.js"))
+        if (e.Uri is { Scheme: "data" } || IsReaderFile(e.Uri, "reader.html", "reader.js") || WebFonts.IsFont(e.Uri, _readerDirectory))
         {
             return;
         }
@@ -652,32 +648,6 @@ public sealed partial class MessageContentView : UserControl
         }
     }
 
-    /// <summary>
-    /// The message shown in the web view slides away towards the next (or previous) one; the next message shown
-    /// slides in from the other side. Nothing happens when the web view is not ready.
-    /// </summary>
-    public void SlideAway(bool next)
-    {
-        if (_web is null || !_webReady)
-        {
-            return;
-        }
-
-        UiTasks.Observe(PostSlideAsync(_web, next));
-    }
-
-    private static async Task PostSlideAsync(NativeWebView.Controls.NativeWebView web, bool next)
-    {
-        try
-        {
-            await web.PostWebMessageAsStringAsync(JsonSerializer.Serialize(new { type = "slide", next }));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or System.Runtime.InteropServices.COMException)
-        {
-            // The page is being reloaded: the next message shows without the slide.
-        }
-    }
-
     private void OnWebMessage(object? sender, NativeWebViewMessageReceivedEventArgs e)
     {
         ReaderMessage message;
@@ -702,9 +672,6 @@ public sealed partial class MessageContentView : UserControl
                 break;
             case "key":
                 RunShortcut(message);
-                break;
-            case "swipe" when DeviceTraits.IsPhone && message.Action is "next" or "previous":
-                RaiseEvent(new SweptEventArgs(message.Action == "next"));
                 break;
             default:
                 RunThreadRequest(message);
@@ -795,10 +762,4 @@ internal sealed record ReaderMessage(string Type, string? Text, bool Ctrl, bool 
 
     private static bool ReadBool(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-}
-
-/// <summary>A sideways sweep over a message: towards the next message, or the previous one.</summary>
-public sealed class SweptEventArgs(bool next) : Avalonia.Interactivity.RoutedEventArgs(MessageContentView.SweptEvent)
-{
-    public bool Next { get; } = next;
 }

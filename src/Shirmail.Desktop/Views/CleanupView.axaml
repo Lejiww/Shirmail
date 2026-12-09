@@ -50,6 +50,62 @@
     <Style Selector="Border.bar.high">
       <Setter Property="Background" Value="{DynamicResource Brush.Warning}" />
     </Style>
+    <!-- The actions of a sender, on a computer: beside its name, its other ones under the three dots -->
+    <Style Selector="Grid.senderRow > WrapPanel.senderActions">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="10,0,6,0" />
+    </Style>
+    <Style Selector="Grid.senderRow > Button.senderMore">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- On a computer, the actions of a sender are buttons; on a phone, one list and Apply -->
+    <Style Selector="Grid.senderPick">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#CleanupCard.phone Grid.senderPick">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Border#CleanupCard.phone Grid.senderRow > WrapPanel.senderActions, Border#CleanupCard.phone Grid.senderRow > Button.senderMore">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border#CleanupCard.phone Border.row">
+      <Setter Property="Padding" Value="12,10,12,12" />
+    </Style>
+    <!-- A section of the phone's list: the whole width, a finger high, its icon on a tile -->
+    <Style Selector="Button.sectionRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="16,10" />
+      <Setter Property="MinHeight" Value="64" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.sectionRow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+    </Style>
+    <Style Selector="Border.sectionTile">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Margin" Value="0,0,14,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    </Style>
+    <Style Selector="Border.sectionTile > TextBlock.icon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.sectionName">
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
+    <Style Selector="TextBlock.sectionChevron">
+      <Setter Property="Margin" Value="10,0,0,0" />
+      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Small}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
     <Style Selector="TextBox.field">
       <Setter Property="MinHeight" Value="38" />
       <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
@@ -66,7 +122,7 @@
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
       <!-- Title, account, close -->
-      <Grid ColumnDefinitions="*,Auto,Auto" Margin="28,22,18,6">
+      <Grid Name="CleanupHeader" ColumnDefinitions="*,Auto,Auto" Margin="28,22,18,6">
         <StackPanel Spacing="2">
           <TextBlock Name="CleanupTitle" Classes="readingTitle" Text="{l:Tr cleanup.title}" />
           <TextBlock Classes="secondary" Text="{l:Tr cleanup.intro}" TextWrapping="Wrap" />
@@ -84,26 +140,26 @@
       </Grid>
 
       <!-- Space on the server -->
-      <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="28,8,28,4">
+      <Grid Grid.Row="1" Name="QuotaRow" ColumnDefinitions="Auto,*" Margin="28,8,28,4">
         <ContentControl Content="{ui:Icon Server, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,10,0" />
         <StackPanel Grid.Column="1" Spacing="6">
           <TextBlock Name="QuotaText" Classes="secondary" Text="{Binding QuotaText}" TextWrapping="Wrap" />
-          <Border Width="320" Height="10" CornerRadius="5" Background="{DynamicResource Brush.Divider}" HorizontalAlignment="Left" IsVisible="{Binding HasQuota}">
+          <Border Name="QuotaTrack" Width="320" Height="10" CornerRadius="5" Background="{DynamicResource Brush.Divider}" HorizontalAlignment="Left" IsVisible="{Binding HasQuota}">
             <Border Name="QuotaBar" Classes="bar" Classes.high="{Binding IsQuotaHigh}" Width="{Binding QuotaRatio, Converter={StaticResource QuotaLength}}" />
           </Border>
         </StackPanel>
       </Grid>
 
-      <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="28,12,28,0">
+      <StackPanel Grid.Row="2" Name="CleanupTabs" Orientation="Horizontal" Margin="28,12,28,0">
         <Button Name="SendersTab" Classes="tab" Classes.current="{Binding IsSendersTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Senders}" Content="{l:Tr cleanup.tab.senders}" />
         <Button Name="OldMailTab" Classes="tab" Classes.current="{Binding IsOldMailTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.OldMail}" Content="{l:Tr cleanup.tab.old}" />
         <Button Name="LargeTab" Classes="tab" Classes.current="{Binding IsLargeTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Large}" Content="{l:Tr cleanup.tab.large}" />
         <Button Name="ReportTab" Classes="tab" Classes.current="{Binding IsReportTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Report}" Content="{l:Tr cleanup.tab.report}" />
         <Button Name="AutomaticTab" Classes="tab" Classes.current="{Binding IsAutomaticTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Automatic}" Content="{l:Tr cleanup.tab.automatic}" IsVisible="{Binding HasAutomatic}" />
       </StackPanel>
-      <Border Grid.Row="2" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
+      <Border Grid.Row="2" Name="CleanupTabsLine" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
 
-      <Panel Grid.Row="3" Margin="28,14,28,0" MinHeight="320">
+      <Panel Grid.Row="3" Name="CleanupBody" Margin="28,14,28,0" MinHeight="320">
         <!-- The analysis is needed by Senders, the largest messages and Report -->
         <StackPanel Name="AnalysisInvite" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
                     IsEnabled="{Binding !IsWorking}">
@@ -134,24 +190,46 @@
                    AutomationProperties.Name="{l:Tr cleanup.sender.search}" Margin="0,0,0,10" />
           <ScrollViewer MaxHeight="440">
             <ItemsControl Name="SenderRows" ItemsSource="{Binding Senders}">
+              <!-- Only the rows on screen are built: two hundred senders, each with its list of actions, would stall the page -->
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:SenderRowViewModel">
                   <Border Classes="row" Classes.done="{Binding IsDone}">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid Classes="senderRow" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
                       <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="caption" Text="{Binding Address}" IsVisible="{Binding ShowsAddress}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Classes="caption" Text="{Binding Detail}" TextWrapping="Wrap" />
                         <TextBlock Classes="success" Text="{Binding StatusText}" TextWrapping="Wrap" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0" IsEnabled="{Binding !IsDone}">
+                      <WrapPanel Classes="senderActions" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center" IsEnabled="{Binding CanAct}">
                         <Button Classes="outline" IsVisible="{Binding IsList}" Content="{l:Tr cleanup.unsubscribe}"
                                 Command="{Binding $parent[UserControl].((vm:CleanupViewModel)DataContext).UnsubscribeCommand}" CommandParameter="{Binding}" />
                         <Button Classes="outline" Content="{l:Tr cleanup.sender.archive}"
                                 Command="{Binding $parent[UserControl].((vm:CleanupViewModel)DataContext).ArchiveSenderCommand}" CommandParameter="{Binding}" />
                         <Button Classes="outline" Content="{l:Tr cleanup.sender.trash}"
                                 Command="{Binding $parent[UserControl].((vm:CleanupViewModel)DataContext).TrashSenderCommand}" CommandParameter="{Binding}" />
-                        <Button Classes="icon" Content="{ui:Icon More}" AutomationProperties.Name="{l:Tr cleanup.more}" ToolTip.Tip="{l:Tr cleanup.more}">
+                      </WrapPanel>
+                      <!-- On a phone: every action of the sender in one list, then Apply (no row of buttons that a
+                           longer language would not fit) -->
+                      <Grid Grid.Row="1" Grid.ColumnSpan="3" Classes="senderPick" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,10,0,0" IsEnabled="{Binding CanAct}">
+                        <ComboBox Name="SenderAction" HorizontalAlignment="Stretch" PlaceholderText="{l:Tr cleanup.sender.choose}"
+                                  AutomationProperties.Name="{l:Tr cleanup.sender.choose}">
+                          <ComboBoxItem Tag="unsubscribe" Content="{l:Tr cleanup.unsubscribe}" IsVisible="{Binding IsList}" />
+                          <ComboBoxItem Tag="archive" Content="{l:Tr cleanup.sender.archive}" />
+                          <ComboBoxItem Tag="trash" Content="{l:Tr cleanup.sender.trash}" />
+                          <ComboBoxItem Tag="read" Content="{l:Tr cleanup.sender.read}" />
+                          <ComboBoxItem Tag="block" Content="{l:Tr cleanup.sender.block}" />
+                        </ComboBox>
+                        <Button Grid.Column="1" Classes="primary" Content="{l:Tr cleanup.sender.apply}" Click="OnSenderApply"
+                                IsEnabled="{Binding #SenderAction.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </Grid>
+                      <Button Grid.Column="2" Classes="icon senderMore" Content="{ui:Icon More}" IsEnabled="{Binding CanAct}"
+                              AutomationProperties.Name="{l:Tr cleanup.more}" ToolTip.Tip="{l:Tr cleanup.more}">
                           <Button.Flyout>
                             <MenuFlyout>
                               <MenuItem Header="{l:Tr cleanup.sender.read}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}"
@@ -161,7 +239,6 @@
                             </MenuFlyout>
                           </Button.Flyout>
                         </Button>
-                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -173,7 +250,7 @@
         <!-- Old mail -->
         <StackPanel Name="OldMailPanel" Spacing="14" IsVisible="{Binding IsOldMailTab}" MaxWidth="640" HorizontalAlignment="Left">
           <TextBlock Classes="secondary" Text="{l:Tr cleanup.old.intro}" TextWrapping="Wrap" />
-          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+          <Grid Name="OldMailGrid" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="14">
             <TextBlock Classes="caption" Text="{l:Tr cleanup.old.folder}" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" Name="OldFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}" MinWidth="260" AutomationProperties.Name="{l:Tr cleanup.old.folder}" />
             <TextBlock Grid.Row="1" Classes="caption" Text="{l:Tr cleanup.old.age}" VerticalAlignment="Center" />
@@ -185,23 +262,23 @@
             <Button Name="FindOldButton" Classes="primary" Command="{Binding FindOldCommand}" Content="{l:Tr cleanup.find}" />
             <TextBlock Name="OldCountText" Text="{Binding OldCountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasOldCount}">
+          <WrapPanel Name="OldActions" ItemSpacing="8" LineSpacing="8" IsVisible="{Binding HasOldCount}">
             <Button Name="OldArchiveButton" Classes="outline" Command="{Binding OldArchiveCommand}" Content="{l:Tr cleanup.action.archive}" />
             <Button Name="OldReadButton" Classes="outline" Command="{Binding OldMarkReadCommand}" Content="{l:Tr cleanup.action.read}" />
             <Button Name="OldTrashButton" Classes="outline" Command="{Binding OldTrashCommand}" Content="{l:Tr cleanup.action.trash}" />
-          </StackPanel>
+          </WrapPanel>
         </StackPanel>
 
         <!-- Large mail -->
         <DockPanel Name="LargePanel" IsVisible="{Binding IsLargeTab}">
           <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,12">
             <TextBlock Classes="secondary" Text="{l:Tr cleanup.large.intro}" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Spacing="10">
+            <WrapPanel Name="LargeBar" ItemSpacing="10" LineSpacing="10">
               <ComboBox Name="LargeSize" ItemsSource="{Binding Sizes}" SelectedItem="{Binding SelectedSize}" MinWidth="200" AutomationProperties.Name="{l:Tr cleanup.tab.large}" />
               <Button Name="FindLargeButton" Classes="primary" Command="{Binding FindLargeCommand}" Content="{l:Tr cleanup.find}" />
               <TextBlock Name="LargeCountText" Text="{Binding LargeCountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <Button Name="LargeTrashButton" Classes="outline" Command="{Binding LargeTrashCommand}" Content="{l:Tr cleanup.action.trash}" IsVisible="{Binding HasLargeCount}" />
-            </StackPanel>
+            </WrapPanel>
             <TextBlock Classes="subtitle" Text="{l:Tr cleanup.large.list}" IsVisible="{Binding HasAnalysis}" Margin="0,6,0,0" />
           </StackPanel>
           <ScrollViewer MaxHeight="320" IsVisible="{Binding HasAnalysis}">
@@ -238,7 +315,7 @@
             <Border Classes="panel">
               <TextBlock Name="ReportSummary" Text="{Binding ReportSummary}" TextWrapping="Wrap" FontWeight="Medium" />
             </Border>
-            <Grid ColumnDefinitions="*,24,*">
+            <Grid Name="ReportColumns" ColumnDefinitions="*,24,*">
               <StackPanel Spacing="6">
                 <TextBlock Classes="subtitle" Text="{l:Tr cleanup.report.months}" />
                 <ItemsControl ItemsSource="{Binding Months}">
@@ -253,7 +330,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="6">
+              <StackPanel Grid.Column="2" Name="ReportUnread" Spacing="6">
                 <TextBlock Classes="subtitle" Text="{l:Tr cleanup.report.unread}" />
                 <ItemsControl ItemsSource="{Binding UnreadAges}">
                   <ItemsControl.ItemTemplate>
@@ -322,7 +399,7 @@
       </Panel>
 
       <!-- Work in progress, result -->
-      <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" Margin="28,12,28,20" MinHeight="34">
+      <Grid Grid.Row="4" Name="CleanupFooter" ColumnDefinitions="Auto,*,Auto" Margin="28,12,28,20" MinHeight="34">
         <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" IsVisible="{Binding IsWorking}" VerticalAlignment="Center" Margin="0,0,10,0" />
         <Panel Grid.Column="1" VerticalAlignment="Center">
           <TextBlock Name="CleanupWork" Text="{Binding WorkText}" IsVisible="{Binding IsWorking}" TextWrapping="Wrap" />
@@ -330,6 +407,86 @@
         </Panel>
         <Button Grid.Column="2" Name="CleanupCancel" Classes="outline" Command="{Binding CancelWorkCommand}" IsVisible="{Binding IsWorking}" Content="{l:Tr action.cancel}" />
       </Grid>
+
+      <!-- On a phone, the sections are a list (no tabs): each opens as a page of its own, Back returns to the list.
+           Placed by CleanupView.ArrangeForPhone; hidden on a computer. -->
+      <StackPanel Name="SectionList" IsVisible="False" Margin="0,12,0,16">
+        <Button Name="SendersRow" Classes="sectionRow" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Senders}" Click="OnSectionClick"
+                AutomationProperties.Name="{l:Tr cleanup.tab.senders}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="sectionTile">
+              <ui:IconView Kind="People" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="sectionName" Text="{l:Tr cleanup.tab.senders}" />
+              <TextBlock Classes="caption" Text="{l:Tr cleanup.tab.senders.text}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:IconView Grid.Column="2" Classes="sectionChevron" Kind="Next" />
+          </Grid>
+        </Button>
+        <Button Name="OldMailRow" Classes="sectionRow" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.OldMail}" Click="OnSectionClick"
+                AutomationProperties.Name="{l:Tr cleanup.tab.old}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="sectionTile">
+              <ui:IconView Kind="Clock" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="sectionName" Text="{l:Tr cleanup.tab.old}" />
+              <TextBlock Classes="caption" Text="{l:Tr cleanup.tab.old.text}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:IconView Grid.Column="2" Classes="sectionChevron" Kind="Next" />
+          </Grid>
+        </Button>
+        <Button Name="LargeRow" Classes="sectionRow" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Large}" Click="OnSectionClick"
+                AutomationProperties.Name="{l:Tr cleanup.tab.large}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="sectionTile">
+              <ui:IconView Kind="Attachment" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="sectionName" Text="{l:Tr cleanup.tab.large}" />
+              <TextBlock Classes="caption" Text="{l:Tr cleanup.tab.large.text}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:IconView Grid.Column="2" Classes="sectionChevron" Kind="Next" />
+          </Grid>
+        </Button>
+        <Button Name="ReportRow" Classes="sectionRow" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Report}" Click="OnSectionClick"
+                AutomationProperties.Name="{l:Tr cleanup.tab.report}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="sectionTile">
+              <ui:IconView Kind="Info" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="sectionName" Text="{l:Tr cleanup.tab.report}" />
+              <TextBlock Classes="caption" Text="{l:Tr cleanup.tab.report.text}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:IconView Grid.Column="2" Classes="sectionChevron" Kind="Next" />
+          </Grid>
+        </Button>
+        <Button Name="AutomaticRow" Classes="sectionRow" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:CleanupTab.Automatic}" Click="OnSectionClick" IsVisible="{Binding HasAutomatic}"
+                AutomationProperties.Name="{l:Tr cleanup.tab.automatic}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Classes="sectionTile">
+              <ui:IconView Kind="Repeat" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Classes="sectionName" Text="{l:Tr cleanup.tab.automatic}" />
+              <TextBlock Classes="caption" Text="{l:Tr cleanup.tab.automatic.text}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:IconView Grid.Column="2" Classes="sectionChevron" Kind="Next" />
+          </Grid>
+        </Button>
+      </StackPanel>
+      <StackPanel Name="SectionHeading" IsVisible="False" Margin="16,4,16,2" Spacing="2">
+        <Panel>
+          <TextBlock Classes="readingTitle" Text="{l:Tr cleanup.tab.senders}" IsVisible="{Binding IsSendersTab}" />
+          <TextBlock Classes="readingTitle" Text="{l:Tr cleanup.tab.old}" IsVisible="{Binding IsOldMailTab}" />
+          <TextBlock Classes="readingTitle" Text="{l:Tr cleanup.tab.large}" IsVisible="{Binding IsLargeTab}" />
+          <TextBlock Classes="readingTitle" Text="{l:Tr cleanup.tab.report}" IsVisible="{Binding IsReportTab}" />
+          <TextBlock Classes="readingTitle" Text="{l:Tr cleanup.tab.automatic}" IsVisible="{Binding IsAutomaticTab}" />
+        </Panel>
+        <TextBlock Classes="secondary" Text="{Binding SelectedAccount.EmailAddress}" IsVisible="{Binding HasSeveralAccounts}" />
+      </StackPanel>
     </Grid>
   </Border>
 </UserControl>

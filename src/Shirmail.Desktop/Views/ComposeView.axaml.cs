@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -70,6 +72,9 @@ public sealed partial class ComposeView : UserControl
         }
     }
 
+    /// <summary>The height of a line of recipients, as tall as a chip with its margins.</summary>
+    private const double RecipientLine = 40;
+
     private void ArrangeForPhone()
     {
         ComposeGrid.Children.Remove(ComposeHeader);
@@ -89,6 +94,23 @@ public sealed partial class ComposeView : UserControl
         Grid.SetRow(page, 1);
         Grid.SetRowSpan(page, 3);
         ComposeGrid.Children.Add(page);
+
+        // The sender's list takes the width of the line, never more than the screen.
+        FromChoice.MinWidth = 0;
+        FromChoice.HorizontalAlignment = HorizontalAlignment.Stretch;
+        // Recipients wrap onto several lines: their label and Cc / Bcc stay on the first one, beside the first chip.
+        foreach (var row in ComposeHeader.GetLogicalDescendants().OfType<Grid>().Where(g => g.Children.OfType<RecipientBox>().Any()))
+        {
+            foreach (var label in row.Children.OfType<TextBlock>())
+            {
+                label.VerticalAlignment = VerticalAlignment.Top;
+                label.Height = RecipientLine;
+                label.LineHeight = RecipientLine;
+            }
+        }
+
+        CcBccToggle.VerticalAlignment = VerticalAlignment.Top;
+        CcBccToggle.Height = RecipientLine;
 
         ComposeFooter.Margin = new Thickness(12, 8, 12, 10);
         SendAndArchiveLabel.IsVisible = false;

@@ -49,7 +49,11 @@ public sealed partial class MailboxViewModel
         OnPropertyChanged(nameof(HasMultipleSelection));
         OnPropertyChanged(nameof(SelectionText));
         OnPropertyChanged(nameof(IsPicking));
+        OnPropertyChanged(nameof(SelectionHasUnread));
     }
+
+    /// <summary>A selected row is unread: marking the selection marks it read, otherwise unread.</summary>
+    public bool SelectionHasUnread => _selection.Any(item => item.IsUnread);
 
     private bool _picking;
 
@@ -178,6 +182,8 @@ public sealed partial class MailboxViewModel
             row.Summary = change(row);
             changes.Add((row, before, row.Summary));
         }
+
+        OnPropertyChanged(nameof(SelectionHasUnread));
 
         var applied = false;
         try

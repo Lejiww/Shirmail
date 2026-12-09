@@ -14,6 +14,14 @@
              x:Class="Shirmail.Desktop.Views.EventEditorView"
              x:DataType="vm:EventEditorViewModel">
   <UserControl.Styles>
+    <!-- The time chosen in the wheels of a time picker: the selection of the theme, readable in both themes -->
+    <Style Selector="TimePickerPresenter /template/ Rectangle#HighlightRect">
+      <Setter Property="Fill" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="TimePickerPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+    </Style>
     <!-- Header in the colours of the navigation (Ardoise design): the title written on it -->
     <Style Selector="TextBox.subject">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.ReadingTitle}" />
@@ -295,6 +303,12 @@
                                   IsVisible="{Binding ShowTimes}" VerticalAlignment="Center" Margin="8,0" />
                   <ComboBox Grid.Column="4" Name="EventEndTime" Classes="field" ItemsSource="{Binding TimeSlots}" SelectedItem="{Binding EndTime}"
                             IsVisible="{Binding ShowTimes}" MaxDropDownHeight="280" AutomationProperties.Name="{l:Tr event.field.endTime}" />
+                  <!-- A phone: a time picker to the minute in place of the lists of quarters of an hour; the time chosen
+                       is marked with the selection of the theme -->
+                  <TimePicker Grid.Column="2" Name="EventStartClock" SelectedTime="{Binding StartClock}" MinuteIncrement="1" IsVisible="False"
+                              MinWidth="0" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr event.field.startTime}" />
+                  <TimePicker Grid.Column="4" Name="EventEndClock" SelectedTime="{Binding EndClock}" MinuteIncrement="1" IsVisible="False"
+                              MinWidth="0" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr event.field.endTime}" />
                 </Grid>
                 <Grid Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowEndDate}">
                   <TextBlock Classes="caption" Text="{l:Tr event.endsOn}" VerticalAlignment="Center" Margin="0,0,10,0" />

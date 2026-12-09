@@ -301,6 +301,61 @@
     <Style Selector="Button.foldHandle.folded ContentControl.foldChevron">
       <Setter Property="RenderTransform" Value="none" />
     </Style>
+    <!-- Week as a list (narrow screen): the date on the left, the day's events as cards on the right -->
+    <Style Selector="Grid.weekListDay">
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="Grid.weekListDay.past">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Button.weekListDate">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0,6" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+    </Style>
+    <Style Selector="TextBlock.weekListWeekday">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.weekListNumber">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.weekListNumber TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.ListTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.weekListDate.today Border.weekListNumber">
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.weekListDate.today Border.weekListNumber TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+    <Style Selector="Button.weekListDate.today TextBlock.weekListWeekday">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.weekListTime">
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.weekListFree">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="4,14" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+    </Style>
     <Style Selector="TextBlock.agendaTitle">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.ListTitle}" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -540,7 +595,7 @@
     </Border>
 
     <!-- Day, work week and week: the time grid -->
-    <Grid Grid.Row="1" Name="TimeGridView" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsTimeGrid}">
+    <Grid Grid.Row="1" Name="TimeGridView" RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowsTimeGrid}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="{DynamicResource Width.Calendar.Ruler}" />
         <ColumnDefinition Width="*" />
@@ -703,6 +758,66 @@
         </Grid>
       </ScrollViewer>
     </Grid>
+
+    <!-- Week on a narrow screen: the seven days one under the other, each with its events as cards -->
+    <ScrollViewer Grid.Row="1" Name="PhoneWeekList" IsVisible="{Binding ShowsWeekList}" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl Name="WeekListDays" ItemsSource="{Binding Days}" Margin="12,0,16,96">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:CalendarDayViewModel">
+            <Grid ColumnDefinitions="56,*" Classes="weekListDay" Classes.past="{Binding IsPast}">
+              <Button Classes="weekListDate" Classes.today="{Binding IsToday}" VerticalAlignment="Top"
+                      Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).OpenDayCommand, FallbackValue={x:Null}}"
+                      CommandParameter="{Binding Date}" AutomationProperties.Name="{Binding Header}">
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="weekListWeekday" Text="{Binding Weekday}" />
+                  <Border Classes="weekListNumber">
+                    <TextBlock Text="{Binding DayNumber}" />
+                  </Border>
+                </StackPanel>
+              </Button>
+              <StackPanel Grid.Column="1" Margin="6,4,0,0" Spacing="8">
+                <ItemsControl ItemsSource="{Binding Listed}" IsVisible="{Binding HasListed}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CalendarEventBlockViewModel">
+                      <Button Classes="agendaCard weekListCard" c:ThemeBrush.Background="{Binding FillKey}"
+                              Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}"
+                              CommandParameter="{Binding}" AutomationProperties.Name="{Binding AccessibleName}">
+                        <Grid ColumnDefinitions="4,*">
+                          <Border CornerRadius="2" c:ThemeBrush.Background="{Binding ColorKey}" />
+                          <StackPanel Grid.Column="1" Spacing="3" Margin="12,0,0,0">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Classes="agendaEventTitle" Text="{Binding Title}" />
+                              <ContentControl Grid.Column="1" Content="{ui:Icon Repeat, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}"
+                                              IsVisible="{Binding IsRecurring}" VerticalAlignment="Top" Margin="8,3,0,0" />
+                            </Grid>
+                            <TextBlock Classes="agendaMeta weekListTime" Text="{Binding TimeText}" />
+                            <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasLocation}">
+                              <ContentControl Content="{ui:Icon Location, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Margin="6,0,0,0" Classes="agendaMeta" Text="{Binding Location}" />
+                            </Grid>
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- A free day: one quiet line, a touch adds an event on it -->
+                <Button Classes="weekListFree" IsVisible="{Binding !HasListed}"
+                        Command="{Binding $parent[UserControl].((vm:CalendarViewModel)DataContext).NewEventOnDateCommand, FallbackValue={x:Null}}"
+                        CommandParameter="{Binding Date}" AutomationProperties.Name="{l:Tr calendar.agenda.add}">
+                  <TextBlock Text="{l:Tr calendar.agenda.empty}" />
+                </Button>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
 
     <!-- Month -->
     <Panel Grid.Row="1" IsVisible="{Binding IsMonth}">

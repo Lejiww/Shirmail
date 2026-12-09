@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using Android.Content;
+using Microsoft.Extensions.DependencyInjection;
+using Shirmail.Android.Platform;
+using Microsoft.Extensions.Logging;
+using Shirmail.Application.Accounts;
+using Shirmail.Application.Compose;
+using Shirmail.Application.Mail;
+using Shirmail.Application.Preferences;
+using Shirmail.Composition;
+using Shirmail.Desktop;
+using Shirmail.Desktop.Localization;
+using Shirmail.Desktop.Services;
+using Shirmail.Desktop.ViewModels;
+using Shirmail.Infrastructure.Mail.Discovery;
+using Shirmail.Infrastructure.Platform;
+using Shirmail.Infrastructure.Platform.OAuth;
+using Shirmail.Mobile.Views;
+
+namespace Shirmail.Android;
+
+/// <summary>Composition root of the Android application: the shared services and the adapters of Android.</summary>
+internal static class AndroidComposition
+{
+    private static ServiceProvider? _services;
+
+    /// <summary>What the application was started with (also when Android started it only to check the mail).</summary>
+    internal static DesktopStartup? Startup { get; private set; }
+
+    /// <summary>The shell, once Avalonia has built it; it starts working only when its view is shown.</summary>
+    internal static ShellViewModel? Shell { get; private set; }
+
+    /// <summary>A check of the mail with no window, for a background wake-up that found none.</summary>
+    internal static BackgroundMailCheck? CreateBackgroundCheck() =>
+        _services is { } services && Startup is { } startup
+            ? new BackgroundMailCheck(
+                services.GetRequiredService<AccountQueries>(),
+                services.GetRequiredService<MailQueries>(),
+                services.GetRequiredService<OutboxProcessor>(),
+                services.GetRequiredService<SynchronizeAndSort>(),
+                startup.Preferences,
+                startup.Localizer,
+                services.GetRequiredService<IDesktopNotifier>(),
+                services.GetRequiredService<ILogger<BackgroundMailCheck>>())
+            {
+                Open = OpenWhenReady,
+            }
+            : null;
+
+    /// <summary>How long a notification pressed waits for Shirmail to be ready before giving up opening its message.</summary>
+    private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// A notification of the background check was pressed: once the window is up and its accounts are read, the
+    /// account's new message opens (or its inbox, for several messages).
+    /// </summary>
+    private static void OpenWhenReady(Shirmail.Domain.Accounts.AccountId account, Shirmail.Domain.Mail.FolderId? inbox, Shirmail.Domain.Mail.MessageKey? message) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        {
+            var until = DateTime.UtcNow + OpenWait;
+            while (Shell is not { IsStarting: false } && DateTime.UtcNow < until)
+            {
+                await Task.Delay(200);
+            }
+
+            if (Shell is { IsStarting: false } shell)
+            {
+                await shell.OpenNotifiedMailAsync(account, inbox, message);
+            }
+        });
+
+    /// <summary>When this package was installed or last updated (milliseconds), 0 when Android does not say.</summary>
+    private static long InstallTime(Context context)
+    {
+        try
+        {
+            return context.PackageManager?.GetPackageInfo(context.PackageName!, 0)?.LastUpdateTime ?? 0;
+        }
+        catch (global::Android.Content.PM.PackageManager.NameNotFoundException)
+        {
+            return 0;
+        }
+    }
+
+    public static DesktopStartup CreateStartup(Context context)
+    {
+        var filesDirectory = context.FilesDir!.AbsolutePath;
+        var paths = new AppDataPaths(Path.Combine(filesDirectory, "Shirmail"));
+        // Each installed build (not only each version number) brings its own files: a build that changes only
+        // texts or pages keeps the same code, so the time the package was installed counts too.
+        var version = $"{typeof(AndroidComposition).Assembly.ManifestModule.ModuleVersionId}-{InstallTime(context)}";
+        var bundle = BundleFiles.Extract(context.Assets!, Path.Combine(filesDirectory, "bundle"), version);
+        // The editor and the reader write in the application's font, not the one chosen for the phone.
+        WebFonts.WriteTo(bundle);
+
+        var application = context.ApplicationContext ?? context;
+        var services = new ServiceCollection();
+        // Sign-in of Google and Microsoft in a browser tab over the application.
+        services.AddSingleton<IBrowserLauncher>(new CustomTabBrowser(application, () => MainActivity.Current));
+        // Android has no resolv.conf: the name servers come from the network in use.
+        services.AddSingleton(new DnsResolver(AndroidNameServers.For(application)));
+        services.AddShirmailCore(paths, bundle);
+        services.AddSingleton<ISecretVault>(new AndroidKeystoreVault(Path.Combine(paths.Root, "secrets")));
+        services.AddSingleton<IFileDialogs, AvaloniaFileDialogs>();
+        services.AddSingleton<IDesktopNotifier>(new AndroidNotifier(context.ApplicationContext ?? context, () => Localizer.Current?["phone.notifications.channel"] ?? "Mail"));
+        services.AddSingleton<INetworkMonitor, SystemNetworkMonitor>();
+        services.AddSingleton(StartupRegistration.CreateForCurrentPlatform());
+        _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+        // Messages and the formatted editor in the system web view of Android, as on the desktop.
+        AndroidWebViewBackend.Register(() => MainActivity.Current ?? application);
+        var htmlEditor = new HtmlEditorSupport(
+            true,
+            Path.Combine(bundle, "editor", "editor.html"),
+            Path.Combine(paths.Root, "WebView"),
+            Path.Combine(bundle, "reader", "reader.html"));
+
+        var startup = ShirmailComposition.CreateStartup(_services, htmlEditor) with
+        {
+            CreateSingleView = shell => new PhoneShellView { DataContext = shell },
+            ShellCreated = shell => Shell = shell,
+        };
+        startup.Localizer.DeviceVariant = "phone";
+        startup.Localizer.HidesKeyboardShortcuts = true;
+        Shirmail.Desktop.Services.DeviceTraits.IsPhone = true;
+        Startup = startup;
+        // The mail is checked in the background too, about every quarter of an hour.
+        MailCheckJob.Schedule(application);
+        return startup;
+    }
+}

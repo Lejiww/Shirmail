@@ -1,0 +1,265 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Ardoise on a phone: the same tokens, sized for a finger (44 points at least), and the dialogs of the
+  desktop shown as full-screen pages.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Shirmail.Desktop.Views"
+        xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
+        xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop">
+  <!-- No window on a phone: no window bar, no minimize, maximize or close buttons -->
+  <Style Selector="v|CaptionButtons, v|WindowBar">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- A finger needs no keyboard focus frame (the screen reader draws its own) -->
+  <Style Selector=":is(Control)">
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+
+  <!-- Bars -->
+  <Style Selector="Border.topBar">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+    <Setter Property="Padding" Value="4,6" />
+    <Setter Property="MinHeight" Value="56" />
+  </Style>
+  <Style Selector="Border.bottomBar">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Divider}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="MinHeight" Value="60" />
+  </Style>
+  <Style Selector="Button.bottomTab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="56" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+  <!-- Small names under the icons, as in the action bar of a message -->
+  <Style Selector="Button.bottomTab TextBlock:not(.icon)">
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <!-- Four actions side by side: their names keep the whole width of their quarter -->
+  <Style Selector="UniformGrid#PickBottomBar Button.bottomTab">
+    <Setter Property="Padding" Value="2,4" />
+  </Style>
+  <Style Selector="Button.bottomTab.current">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.bottomTab /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Touch targets -->
+  <Style Selector="Button.touch">
+    <Setter Property="Width" Value="48" />
+    <Setter Property="Height" Value="48" />
+  </Style>
+  <Style Selector="ListBox.messages ListBoxItem">
+    <Setter Property="MinHeight" Value="64" />
+  </Style>
+  <Style Selector="Border#NavigationPane Button.navButton, Border#NavigationPane ListBox.nav ListBoxItem">
+    <Setter Property="MinHeight" Value="44" />
+  </Style>
+
+  <!-- Floating button: write a message, or add an event -->
+  <Style Selector="Button.fab">
+    <Setter Property="Width" Value="56" />
+    <Setter Property="Height" Value="56" />
+    <Setter Property="CornerRadius" Value="18" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Margin" Value="0,0,16,16" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Large}" />
+  </Style>
+  <Style Selector="Button.fab /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient}" />
+    <Setter Property="CornerRadius" Value="18" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Accent}" />
+  </Style>
+
+  <!-- Pages over the list: reading, messages, editors, the shell's own pages -->
+  <Style Selector="Border.page">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+  </Style>
+  <Style Selector="ContentControl.phonePage">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ContentControl.phonePage Border.dialogCard">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="MaxWidth" Value="Infinity" />
+    <Setter Property="MaxHeight" Value="Infinity" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+
+  <!-- A page has the Back arrow of the phone, never the close cross of a desktop dialog -->
+  <Style Selector="Button.close">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.pageBar">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+    <Setter Property="Padding" Value="4,4,4,0" />
+  </Style>
+  <Style Selector="Border.page.alert">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Overlay}" />
+  </Style>
+
+  <!-- The list fills the screen; the reading pane is a page of its own -->
+  <Style Selector="Grid#ContentGrid Border#MessageListPane">
+    <Setter Property="Grid.Column" Value="0" />
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+  </Style>
+
+  <!-- A phone's action bar: each icon with its name under it, in small letters -->
+  <Style Selector="Button.barAction">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinWidth" Value="60" />
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="Padding" Value="4,4" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <!-- On a phone, a text longer than its room ends with an ellipsis, never cut at the edge of the screen.
+       A text that wraps keeps its lines; a text that must stay whole says so with a local TextTrimming. -->
+  <Style Selector="TextBlock">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <Style Selector="TextBlock.barLabel">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+
+  <!-- A row of a sheet: the whole width, a finger high -->
+  <Style Selector="Button.sheetRow">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="Padding" Value="20,2" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!--
+    Menus and pop-ups (sort, more actions, a message held down, an event...): a full-screen page with the Back
+    arrow, never a small box beside the finger. PhoneMenus sizes them to the screen and closes them on Back.
+  -->
+  <Style Selector="MenuFlyoutPresenter, ContextMenu">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PhoneMenuPage" Background="{DynamicResource Brush.Surface.Card}" Padding="{TemplateBinding Padding}">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Classes="pageBar">
+              <Button Name="PhoneMenuBack" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}"
+                      AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
+            </Border>
+            <!-- What the entries act on: filled when the menu opens -->
+            <ContentControl DockPanel.Dock="Top" Name="PhoneMenuHeader" IsVisible="False" />
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="0,4,0,16"
+                              KeyboardNavigation.TabNavigation="Continue" Grid.IsSharedSizeScope="True" />
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PhoneMenuPage" Background="{DynamicResource Brush.Surface.Card}" Padding="{TemplateBinding Padding}">
+          <DockPanel>
+            <Border DockPanel.Dock="Top" Classes="pageBar">
+              <Button Name="PhoneMenuBack" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}"
+                      AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
+            </Border>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Margin="16,8,16,16" HorizontalContentAlignment="Stretch" />
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem, ContextMenu MenuItem">
+    <Setter Property="MinHeight" Value="52" />
+    <Setter Property="Padding" Value="20,0" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
+  </Style>
+  <!-- No keyboard on a phone: no shortcut beside the entries -->
+  <Style Selector="MenuItem /template/ TextBlock#PART_InputGestureText">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter Separator, ContextMenu Separator">
+    <Setter Property="Margin" Value="0,6" />
+  </Style>
+
+  <!--
+    The menu of a field held down (cut, copy, paste): a small bar above the field, as the system's own, not a page.
+    PhoneShellView leaves it at its own size.
+  -->
+  <Style Selector="TextBox">
+    <Setter Property="ContextFlyout">
+      <MenuFlyout Placement="TopEdgeAlignedLeft" VerticalOffset="-6" FlyoutPresenterClasses="textEdit">
+        <MenuItem Header="{l:Tr text.cut}" Command="{Binding $parent[TextBox].Cut}" IsEnabled="{Binding $parent[TextBox].CanCut}" />
+        <MenuItem Header="{l:Tr text.copy}" Command="{Binding $parent[TextBox].Copy}" IsEnabled="{Binding $parent[TextBox].CanCopy}" />
+        <MenuItem Header="{l:Tr text.paste}" Command="{Binding $parent[TextBox].Paste}" IsEnabled="{Binding $parent[TextBox].CanPaste}" />
+        <MenuItem Header="{l:Tr text.selectAll}" Command="{Binding $parent[TextBox].SelectAll}" />
+      </MenuFlyout>
+    </Setter>
+  </Style>
+  <Style Selector="MenuFlyoutPresenter.textEdit">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{DynamicResource Brush.Surface.Card}" CornerRadius="{DynamicResource Radius.Menu}"
+                BoxShadow="{DynamicResource Shadow.Menu}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                Padding="4" Margin="8">
+          <ItemsPresenter Name="PART_ItemsPresenter" KeyboardNavigation.TabNavigation="Continue">
+            <ItemsPresenter.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsPresenter.ItemsPanel>
+          </ItemsPresenter>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="MenuFlyoutPresenter.textEdit MenuItem">
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="Padding" Value="14,0" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter.textEdit MenuItem:disabled">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!-- Navigation drawer -->
+  <Style Selector="Panel#DrawerSheet Border#NavigationPane">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+</Styles>

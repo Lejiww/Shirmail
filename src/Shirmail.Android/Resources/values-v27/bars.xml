@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Light system bars: dark icons on the light background of the application -->
+  <bool name="shirmail_light_bars">true</bool>
+</resources>

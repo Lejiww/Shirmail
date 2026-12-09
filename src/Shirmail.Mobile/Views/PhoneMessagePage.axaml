@@ -1,0 +1,96 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  A message opened on its own (from a notification or a link): a full-screen page over the list,
+  with the content of the message window.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls;assembly=Shirmail.Desktop"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
+             x:Class="Shirmail.Mobile.Views.PhoneMessagePage"
+             x:DataType="vm:MessageWindowViewModel"
+             Background="{DynamicResource Brush.Surface.Card}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="topBar">
+      <!-- Back and the answers share the width in equal parts, as on the reading page -->
+      <UniformGrid Rows="1">
+        <Button Name="BackButton" Classes="icon barAction" Command="{Binding CloseCommand}"
+                AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}">
+          <StackPanel Spacing="2" HorizontalAlignment="Center">
+            <ui:IconView Kind="Back" HorizontalAlignment="Center" />
+            <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.back}" />
+          </StackPanel>
+        </Button>
+          <Button Name="PageReplyButton" Classes="icon barAction" IsVisible="{Binding Reading.IsLoaded}" Command="{Binding ReplyCommand}"
+                  AutomationProperties.Name="{l:Tr reading.reply}" ToolTip.Tip="{l:Tr reading.reply}">
+            <StackPanel Spacing="2" HorizontalAlignment="Center">
+              <ui:IconView Kind="Reply" HorizontalAlignment="Center" />
+              <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.reply}" />
+            </StackPanel>
+          </Button>
+          <Button Name="PageReplyAllButton" Classes="icon barAction" IsVisible="{Binding Reading.IsLoaded}" Command="{Binding ReplyAllCommand}"
+                  AutomationProperties.Name="{l:Tr reading.replyAll}" ToolTip.Tip="{l:Tr reading.replyAll}">
+            <StackPanel Spacing="2" HorizontalAlignment="Center">
+              <ui:IconView Kind="ReplyAll" HorizontalAlignment="Center" />
+              <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.replyAll}" />
+            </StackPanel>
+          </Button>
+          <Button Name="PageForwardButton" Classes="icon barAction" IsVisible="{Binding Reading.IsLoaded}" Command="{Binding ForwardCommand}"
+                  AutomationProperties.Name="{l:Tr reading.forward}" ToolTip.Tip="{l:Tr reading.forward}">
+            <StackPanel Spacing="2" HorizontalAlignment="Center">
+              <ui:IconView Kind="Forward" HorizontalAlignment="Center" />
+              <TextBlock Classes="barLabel" Text="{l:Tr reading.bar.forward}" />
+            </StackPanel>
+          </Button>
+      </UniformGrid>
+    </Border>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <TextBlock Name="MessageWindowSubject" Classes="readingTitle" Text="{Binding Title}" Margin="16,8,16,0" FontSize="20" />
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="16,12,12,6">
+      <Border Classes="avatar" Width="{DynamicResource Size.ReadingAvatar}" Height="{DynamicResource Size.ReadingAvatar}"
+              CornerRadius="{DynamicResource Radius.Pill}" VerticalAlignment="Top" Margin="0,0,12,0"
+              c:ThemeBrush.Background="{Binding Message.AvatarBrushKey}">
+        <TextBlock Text="{Binding Message.Initial}" c:ThemeBrush.Foreground="{Binding Message.AvatarBrushKey, StringFormat='{}{0}.Foreground'}"
+                   FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="Medium" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <WrapPanel>
+          <TextBlock Text="{Binding Message.Sender}" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Bottom" />
+          <SelectableTextBlock Classes="caption" Text="{Binding Reading.SenderAddress}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+        </WrapPanel>
+        <Button Classes="icon" Width="NaN" Height="22" Padding="0,0,4,0" HorizontalAlignment="Left"
+                Command="{Binding Reading.ToggleDetailsCommand}" AutomationProperties.Name="{l:Tr reading.details}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Classes="caption" Text="{Binding Reading.RecipientsText}" VerticalAlignment="Center" />
+            <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <SelectableTextBlock Classes="caption" Text="{Binding Reading.DetailsText}" IsVisible="{Binding Reading.ShowDetails}" TextWrapping="Wrap" />
+      </StackPanel>
+      <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Reading.DateText}" ToolTip.Tip="{Binding Reading.FullDateText}" VerticalAlignment="Top" Margin="12,4,4,0" />
+    </Grid>
+
+    <Panel Grid.Row="2">
+    <!-- Built-in renderer: the whole message scrolls -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Reading.UsesWebView}">
+      <StackPanel Margin="16,10,16,24" Spacing="16" MaxWidth="820" HorizontalAlignment="Left">
+        <v:MessageContentView DataContext="{Binding Reading}" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- System web view: notices above, the body fills the rest and scrolls by itself. -->
+    <Grid Name="MessageWindowWebLayout" RowDefinitions="Auto,*" IsVisible="{Binding Reading.UsesWebView}">
+      <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Disabled">
+        <v:MessageContentView Part="Notices" DataContext="{Binding Reading}" Margin="16,6,16,10" MaxWidth="820" HorizontalAlignment="Left" />
+      </ScrollViewer>
+      <v:MessageContentView Grid.Row="1" Part="Body" DataContext="{Binding Reading}" Margin="8,0,8,0" />
+    </Grid>
+    </Panel>
+  </Grid>
+  </DockPanel>
+</UserControl>

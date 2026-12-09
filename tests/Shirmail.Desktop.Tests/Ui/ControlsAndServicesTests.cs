@@ -54,6 +54,32 @@ public sealed class ControlsAndServicesTests
         return pixel;
     }
 
+    [AvaloniaTheory]
+    [InlineData(400, 19, 1)]
+    [InlineData(120, 0, 1)]
+    [InlineData(70, 13.3, 2)]
+    public void A_title_keeps_its_size_while_it_fits_then_shrinks_then_takes_two_lines(double room, double expectedSize, int expectedLines)
+    {
+        using var harness = new UiHarness();
+        var title = new FitTextBlock { Text = "Inbox of the office", PreferredFontSize = 19, LineHeight = 26 };
+        var window = new Window { Content = new Border { Width = room, Child = title, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left }, Width = 500, Height = 200 };
+        window.Show();
+        UiHarness.Pump();
+
+        if (expectedSize > 0)
+        {
+            Assert.Equal(expectedSize, title.FontSize, 1);
+        }
+        else
+        {
+            Assert.InRange(title.FontSize, 13.3, 18.9);
+        }
+
+        Assert.Equal(expectedLines, title.TextLayout.TextLines.Count);
+        Assert.True(title.Bounds.Width <= room + 0.5, "the title stays within its room");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void The_exported_picture_is_exactly_the_circle_shown_with_no_empty_border()
     {

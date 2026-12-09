@@ -23,8 +23,8 @@ namespace Shirmail.Desktop.Tests.Ui;
 /// </summary>
 public sealed class ShowcaseScreenshotTests
 {
-    private const string Persona = "Alex Morgan";
-    private const string PersonaAddress = "alex@example.org";
+    internal const string Persona = "Alex Morgan";
+    internal const string PersonaAddress = "alex@example.org";
 
     private const string DigestHtml = """
         <div style="max-width: 600px; font-family: Arial, sans-serif; color: #202124">
@@ -48,7 +48,7 @@ public sealed class ShowcaseScreenshotTests
         </div>
         """;
 
-    private static TestMailServer Mailbox(DateTimeOffset now)
+    internal static TestMailServer Mailbox(DateTimeOffset now)
     {
         var server = new TestMailServer();
         var inbox = server.Add("INBOX", SpecialFolder.Inbox);
@@ -157,18 +157,12 @@ public sealed class ShowcaseScreenshotTests
         window.Close();
     }
 
-    [AvaloniaTheory]
-    [InlineData(AppTheme.Light)]
-    [InlineData(AppTheme.Dark)]
-    public void Calendar_week(AppTheme theme)
+    /// <summary>A busy week of the fictitious calendar: meetings, a recurring stand-up and a trip.</summary>
+    internal static void AddWeekEvents(UiHarness harness, CalendarViewModel page, int weeksAhead = 0)
     {
-        var (harness, shell, window) = Open(theme);
-        using var _ = harness;
-        UiHarness.Run(() => shell.ShowCalendarCommand.ExecuteAsync(null));
-        var page = shell.CalendarPage!;
         var calendar = UiHarness.Run(() => harness.CalendarStore.ListCalendarsAsync(CancellationToken.None))[0].Id;
         var team = UiHarness.Run(() => harness.CalendarStore.SaveCalendarAsync(new CalendarInfo(default, null, "Team", CalendarSource.Local) { Color = 3 }, CancellationToken.None)).Id;
-        var monday = CalendarLayout.StartOfWeek(page.Today, System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
+        var monday = CalendarLayout.StartOfWeek(page.Today, System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek).AddDays(7 * weeksAhead);
         CalendarEvent Event(CalendarId owner, DateOnly day, int startMinutes, int minutes, string title) => new()
         {
             CalendarId = owner,
@@ -197,6 +191,18 @@ public sealed class ShowcaseScreenshotTests
             UiHarness.Run(() => harness.CalendarEvents.SaveAsync(item, CancellationToken.None));
         }
 
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void Calendar_week(AppTheme theme)
+    {
+        var (harness, shell, window) = Open(theme);
+        using var _ = harness;
+        UiHarness.Run(() => shell.ShowCalendarCommand.ExecuteAsync(null));
+        var page = shell.CalendarPage!;
+        AddWeekEvents(harness, page);
         UiHarness.Run(() => page.LoadAsync(CancellationToken.None));
         UiHarness.Pump();
         Assert.Contains(page.Days.SelectMany(d => d.Events), b => b.Title == "Design review");

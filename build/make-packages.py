@@ -8,10 +8,16 @@
     Shirmail-<version>-linux-x64.tar.gz       shirmail/{app/, install.sh, uninstall.sh, shirmail.desktop, shirmail.png}
     Shirmail-<version>-osx-arm64.zip          Shirmail.app
     Shirmail-<version>-osx-x64.zip            Shirmail.app
+    Shirmail-<version>-android.apk            Android app (arm64), signed with the release key
     SHA256SUMS.txt
 
 Archives are written here with the Unix permissions they need (executables 0755), so that the Linux and macOS
-packages can be made from Windows. Usage: python build/make-packages.py [--only win-x64,linux-x64,...] [--iscc PATH]
+packages can be made from Windows. Usage: python build/make-packages.py [--only win-x64,android,...] [--iscc PATH]
+
+The Android package needs the .NET Android workload (dotnet workload install android) and the release key: a
+keystore whose alias is "shirmail", and its password in a text file, given by SHIRMAIL_ANDROID_KEYSTORE and
+SHIRMAIL_ANDROID_KEYSTORE_PASS (default: ~/.shirmail-signing/shirmail-release.jks and .pass). Every version must be
+signed with the same key, or Android refuses it as an update.
 """
 
 import argparse
@@ -27,7 +33,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RIDS = ["win-x64", "linux-x64", "osx-arm64", "osx-x64"]
+RIDS = ["win-x64", "linux-x64", "osx-arm64", "osx-x64", "android"]
+SIGNING = Path.home() / ".shirmail-signing"
 ISCC_PLACES = [
     Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Inno Setup 6" / "ISCC.exe",
     Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Inno Setup 6" / "ISCC.exe",
@@ -150,6 +157,43 @@ def macos(published: Path, release: Path, ver: str, rid: str, icon: bytes) -> Pa
     return target
 
 
+def version_code(ver: str) -> int:
+    """Android's increasing version number: 0.1.7 is 107, 1.2.3 is 10203."""
+    major, minor, patch = (int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", ver).groups())
+    return major * 10000 + minor * 100 + patch
+
+
+def android(release: Path, ver: str) -> Path:
+    keystore = Path(os.environ.get("SHIRMAIL_ANDROID_KEYSTORE", SIGNING / "shirmail-release.jks"))
+    password = Path(os.environ.get("SHIRMAIL_ANDROID_KEYSTORE_PASS", SIGNING / "shirmail-release.pass"))
+    if not keystore.is_file() or not password.is_file():
+        sys.exit(f"Android release key not found: {keystore} and {password}")
+    out = ROOT / "artifacts" / "publish" / "android"
+    if out.exists():
+        shutil.rmtree(out)
+    # A signed APK left by an earlier build counts as up to date: it is always signed again, with this key.
+    for stale in (ROOT / "src" / "Shirmail.Android" / "bin" / "Release").rglob("*-Signed.apk*"):
+        stale.unlink()
+    print("publish android", flush=True)
+    subprocess.run(["dotnet", "publish", str(ROOT / "src" / "Shirmail.Android"), "-c", "Release", "-r", "android-arm64",
+                    "-o", str(out), "-nologo", "-v", "quiet",
+                    f"-p:ApplicationVersion={version_code(ver)}",
+                    "-p:AndroidKeyStore=true", f"-p:AndroidSigningKeyStore={keystore}",
+                    "-p:AndroidSigningKeyAlias=shirmail",
+                    # The password reaches the signing tool through the environment, never on a command line.
+                    "-p:AndroidSigningStorePass=env:SHIRMAIL_ANDROID_SIGNING", "-p:AndroidSigningKeyPass=env:SHIRMAIL_ANDROID_SIGNING"],
+                   check=True, env={**os.environ, "SHIRMAIL_ANDROID_SIGNING": password.read_text(encoding="utf-8").strip()})
+    signed = next(out.glob("*-Signed.apk"), None)
+    if signed is None:
+        sys.exit(f"No signed APK in {out}")
+    with zipfile.ZipFile(signed) as apk:
+        if "META-INF/MANIFEST.MF" not in apk.namelist():
+            sys.exit(f"The APK was not signed: {signed}")
+    target = release / f"Shirmail-{ver}-android.apk"
+    shutil.copy2(signed, target)
+    return target
+
+
 def checksums(release: Path) -> Path:
     lines = []
     for path in sorted(release.iterdir()):
@@ -178,6 +222,10 @@ def main() -> None:
     iscc = Path(args.iscc) if args.iscc else next((p for p in ISCC_PLACES if p.is_file()), None)
     icon = icns() if any(r.startswith("osx") for r in rids) else b""
     for rid in rids:
+        if rid == "android":
+            path = android(release, ver)
+            print(f"  {path.name}  {path.stat().st_size / 1_048_576:.1f} MB")
+            continue
         published = publish(rid)
         if rid == "win-x64":
             made = windows(published, release, ver, iscc)

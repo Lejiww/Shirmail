@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for the suggestion. Shirmail stays a local desktop client: no account with us, no cloud service and no telemetry.
+        Thank you for the suggestion. Shirmail stays a local client, on the computer and on the phone: no account with us, no cloud service and no telemetry.
 
   - type: textarea
     id: problem

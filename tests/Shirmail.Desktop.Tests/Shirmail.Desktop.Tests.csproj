@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shirmail.Desktop\Shirmail.Desktop.csproj" />
+    <!-- The phone shell, rendered headless for its presentation screenshots. -->
+    <ProjectReference Include="..\..\src\Shirmail.Mobile\Shirmail.Mobile.csproj" />
     <!-- Tests run the real SQLite cache with a scripted IMAP server; production Desktop never references storage. -->
     <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Calendar\Shirmail.Infrastructure.Calendar.csproj" />
     <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Storage\Shirmail.Infrastructure.Storage.csproj" />
