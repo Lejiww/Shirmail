@@ -1,0 +1,55 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.CommandBarView"
+             x:DataType="vm:CommandBarViewModel">
+  <UserControl.Styles>
+    <!-- The key of a command, drawn as a key -->
+    <Style Selector="Border.keycap">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="7,2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox#CommandList ListBoxItem">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="card dialogCard" Width="560" MaxHeight="520" BoxShadow="{DynamicResource Shadow.Dialog}" Padding="14">
+    <DockPanel>
+      <TextBox DockPanel.Dock="Top" Name="CommandQuery" Classes="field" Text="{Binding Query}" Watermark="{l:Tr commands.placeholder}"
+               AutomationProperties.Name="{l:Tr commands.title}">
+        <TextBox.InnerLeftContent>
+          <ui:IconView Kind="Search" Margin="10,0,2,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        </TextBox.InnerLeftContent>
+      </TextBox>
+      <TextBlock DockPanel.Dock="Bottom" Name="CommandHint" Classes="caption" Text="{l:Tr commands.hint}" Margin="6,10,6,2" TextWrapping="Wrap" />
+      <Panel Margin="0,10,0,0">
+        <TextBlock Name="CommandEmpty" Classes="secondary" Text="{l:Tr commands.empty}" IsVisible="{Binding IsEmpty}" Margin="12,14" />
+        <ListBox Name="CommandList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="Transparent"
+                 IsVisible="{Binding !IsEmpty}" AutomationProperties.Name="{l:Tr commands.title}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CommandBarItem">
+              <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent">
+                <ui:IconView Kind="{Binding Icon}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="keycap" IsVisible="{Binding HasShortcut}" Margin="12,0,0,0">
+                  <TextBlock Classes="caption" Text="{Binding Shortcut}" />
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Panel>
+    </DockPanel>
+  </Border>
+</UserControl>

@@ -103,7 +103,16 @@
         <Button Grid.Column="3" Name="FormatToggle" Classes="icon" Width="NaN" Padding="6,0" Command="{Binding ToggleFormatCommand}">
           <TextBlock Text="{Binding FormatToggleText}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" />
         </Button>
+        <!-- On its own line: it fits a narrow screen, and is not pressed by mistake for "Load images" -->
+        <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Name="TrustImagesButton" Classes="icon" Width="NaN" Padding="0,2" HorizontalAlignment="Left"
+                Command="{Binding AlwaysLoadImagesCommand}" IsVisible="{Binding CanTrustImages}" IsEnabled="{Binding !IsLoadingImages}">
+          <TextBlock Text="{l:Tr reading.images.trust.action}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" TextWrapping="Wrap" />
+        </Button>
       </Grid>
+      <StackPanel Name="ImageTrustNoticeRow" Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasImageTrustNotice}">
+        <ContentControl Content="{ui:Icon Shield}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <TextBlock Name="ImageTrustNoticeText" Classes="caption" Text="{Binding ImageTrustNotice}" TextWrapping="Wrap" />
+      </StackPanel>
       <StackPanel Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoadingImages}">
         <ContentControl Content="{ui:Icon Loading}" Foreground="{DynamicResource Brush.Text.Secondary}" />
         <TextBlock Classes="caption" Text="{l:Tr reading.remoteImages.loading}" />

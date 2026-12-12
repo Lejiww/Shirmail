@@ -296,7 +296,10 @@ internal sealed class TestMailServer : IImapSessionFactory
                 Interlocked.Increment(ref server._serverCallsOnUiThread);
             }
 
-            return Task.FromResult<RemoteContent?>(_open!.Messages.TryGetValue(uid, out var m) ? m.Content : null);
+            // A sender declared as a mailing list sends its List-Unsubscribe header with every message.
+            return Task.FromResult<RemoteContent?>(_open!.Messages.TryGetValue(uid, out var m)
+                ? m.Content with { ListUnsubscribe = server.Lists.GetValueOrDefault(m.Message.From?.Address ?? string.Empty), OneClickUnsubscribe = server.Lists.ContainsKey(m.Message.From?.Address ?? string.Empty) }
+                : null);
         }
 
         public Task<IReadOnlyList<HeaderField>?> FetchHeadersAsync(uint uid, CancellationToken cancellationToken)

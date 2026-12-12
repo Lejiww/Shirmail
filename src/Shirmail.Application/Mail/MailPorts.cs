@@ -48,7 +48,16 @@ public sealed record RemoteContent(
 {
     /// <summary>The calendar part of an invitation (untrusted iCalendar text), or null.</summary>
     public string? Calendar { get; init; }
+
+    /// <summary>The List-Unsubscribe header of the message, as received (untrusted), or null.</summary>
+    public string? ListUnsubscribe { get; init; }
+
+    /// <summary>The list declares the one-click unsubscribe of RFC 8058.</summary>
+    public bool OneClickUnsubscribe { get; init; }
 }
+
+/// <summary>The message contents kept on this device for an account: how many, and their size.</summary>
+public sealed record StoredContent(AccountId AccountId, int Messages, long Bytes);
 
 /// <summary>A failure reported by a mail server or the network, as a translatable code.</summary>
 public sealed class MailServerException : Exception
@@ -272,7 +281,13 @@ public interface IMailStore
     Task SetSeenByUidsAsync(FolderId folderId, uint uidValidity, IReadOnlyList<uint> uids, CancellationToken cancellationToken);
 
     /// <summary>Hides messages from their lists until <paramref name="until"/> (snooze).</summary>
-    Task SnoozeAsync(IReadOnlyList<MessageKey> keys, DateTimeOffset until, CancellationToken cancellationToken);
+    Task SnoozeAsync(IReadOnlyList<MessageKey> keys, DateTimeOffset until, CancellationToken cancellationToken) => SnoozeAsync(keys, until, false, cancellationToken);
+
+    /// <summary>Snoozes messages; <paramref name="unlessReplied"/>: no reminder when someone else wrote in the conversation meanwhile.</summary>
+    Task SnoozeAsync(IReadOnlyList<MessageKey> keys, DateTimeOffset until, bool unlessReplied, CancellationToken cancellationToken);
+
+    /// <summary>The snoozed messages of an account that remind only if nobody replied.</summary>
+    Task<IReadOnlySet<MessageKey>> GetSnoozesUnlessRepliedAsync(AccountId accountId, CancellationToken cancellationToken);
 
     /// <summary>Shows snoozed messages again; returns the ones that were snoozed.</summary>
     Task<IReadOnlyList<MessageKey>> UnsnoozeAsync(IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken);
@@ -280,8 +295,11 @@ public interface IMailStore
     /// <summary>The snoozed messages of an account, with the time each one comes back.</summary>
     Task<IReadOnlyList<(MessageSummary Message, DateTimeOffset Until)>> GetSnoozedAsync(AccountId accountId, CancellationToken cancellationToken);
 
-    /// <summary>Snoozed messages whose time has come (every account).</summary>
-    Task<IReadOnlyList<(AccountId AccountId, MessageKey Key)>> GetDueSnoozesAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    /// <summary>
+    /// Snoozed messages whose time has come (every account). Answered: the snooze asked to remind only if nobody
+    /// replied, and someone else wrote in the conversation since it was set.
+    /// </summary>
+    Task<IReadOnlyList<(AccountId AccountId, MessageKey Key, bool Answered)>> GetDueSnoozesAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<MessageSummary?> GetMessageAsync(MessageKey key, CancellationToken cancellationToken);
 
@@ -294,6 +312,15 @@ public interface IMailStore
     Task<MessageKey?> FindByCalendarUidAsync(string uid, CancellationToken cancellationToken);
 
     Task SaveContentAsync(MessageContent content, CancellationToken cancellationToken);
+
+    /// <summary>What the messages kept for reading offline take on this device, per account (accounts with none are absent).</summary>
+    Task<IReadOnlyList<StoredContent>> GetStoredContentAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the contents kept for an account (the messages stay listed, and are read from the server again
+    /// when opened); an invitation keeps its calendar part. Returns how many were removed.
+    /// </summary>
+    Task<int> RemoveStoredContentAsync(AccountId accountId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Calendar parts of downloaded messages not looked at yet by <see cref="MarkCalendarPartsHandledAsync"/>,

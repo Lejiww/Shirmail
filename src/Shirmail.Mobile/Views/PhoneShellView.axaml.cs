@@ -433,6 +433,14 @@ public sealed partial class PhoneShellView : UserControl
         }
     }
 
+    private void OnOpenWebRequested(object? sender, Uri page)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        {
+            Shirmail.Desktop.Services.UiTasks.Observe(launcher.LaunchUriAsync(page));
+        }
+    }
+
     private void Attach(ShellViewModel? shell)
     {
         if (_shell is { } previous)
@@ -440,6 +448,7 @@ public sealed partial class PhoneShellView : UserControl
             previous.PropertyChanged -= OnShellChanged;
             previous.MessageWindows.CollectionChanged -= OnMessageWindowsChanged;
             previous.ComposeWindows.CollectionChanged -= OnPagesChanged;
+            previous.OpenWebRequested -= OnOpenWebRequested;
         }
 
         _shell = shell;
@@ -453,6 +462,7 @@ public sealed partial class PhoneShellView : UserControl
         shell.PropertyChanged += OnShellChanged;
         shell.MessageWindows.CollectionChanged += OnMessageWindowsChanged;
         shell.ComposeWindows.CollectionChanged += OnPagesChanged;
+        shell.OpenWebRequested += OnOpenWebRequested;
         if (shell.Mailbox is { } mailbox)
         {
             mailbox.PropertyChanged -= OnMailboxChanged;

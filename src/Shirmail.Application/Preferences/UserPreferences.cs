@@ -202,6 +202,18 @@ public sealed record UserPreferences
     /// <summary>Closing the main window keeps Shirmail running behind its notification-area icon.</summary>
     public bool CloseToTray { get; init; } = true;
 
+    /// <summary>
+    /// Senders whose remote images load without asking, each one added by the user (see
+    /// <see cref="Mail.ImageTrust"/>: a message must also prove it comes from the sender).
+    /// </summary>
+    public IReadOnlyList<string> ImageSenders { get; init; } = [];
+
+    /// <summary>Shirmail looks for a newer version when it starts, then once a day.</summary>
+    public bool UpdateCheckEnabled { get; init; } = true;
+
+    /// <summary>A newer version is downloaded as soon as it is found (it is installed only when asked).</summary>
+    public bool UpdateAutoDownload { get; init; } = true;
+
     /// <summary>The notice "Shirmail keeps running" was shown once, the first time the window was closed.</summary>
     public bool TrayHintShown { get; init; }
 
@@ -276,5 +288,6 @@ public sealed record UserPreferences
         ReminderNotificationSeconds = Duration(ReminderNotificationSeconds, 0),
         RuleNotificationSeconds = Duration(RuleNotificationSeconds, 10),
         MailCheckMinutes = MailCheckIntervals.Contains(MailCheckMinutes) ? MailCheckMinutes : DefaultMailCheckMinutes,
+        ImageSenders = Mail.ImageTrust.Clean(ImageSenders),
     };
 }

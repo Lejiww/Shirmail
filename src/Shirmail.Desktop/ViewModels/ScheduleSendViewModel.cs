@@ -90,6 +90,13 @@ public sealed partial class ScheduleSendViewModel : ObservableObject, IOverlayQu
 
     public Task<DateTimeOffset?> Answer => _answer.Task;
 
+    /// <summary>Snooze only: the choice to be reminded only if nobody replied is offered.</summary>
+    public bool OffersUnlessReplied => _texts == "snooze";
+
+    /// <summary>Snooze: no reminder when someone else wrote in the conversation meanwhile.</summary>
+    [ObservableProperty]
+    public partial bool UnlessReplied { get; set; }
+
     public ObservableCollection<SendTimeOption> Options { get; } = [];
 
     /// <summary>"Pick a date and time" is chosen instead of a ready-made time.</summary>

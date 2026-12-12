@@ -239,7 +239,7 @@ public sealed partial class ShellViewModel
     /// Shows a notification of <paramref name="kind"/>: Shirmail's own, for as long as the settings say for this
     /// kind, or the system's when the user chose them (or when no window layer can show Shirmail's).
     /// </summary>
-    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked)
+    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked, IReadOnlyList<NotificationAction>? actions = null)
     {
         var preferences = _services.Preferences.Current;
         if (preferences.NotificationStyle == NotificationStyle.Shirmail && Popups.HasHost)
@@ -248,7 +248,7 @@ public sealed partial class ShellViewModel
             {
                 ActivateRequested?.Invoke(this, EventArgs.Empty);
                 clicked();
-            }, preferences.NotificationDuration(kind));
+            }, preferences.NotificationDuration(kind), actions);
             return;
         }
 
@@ -308,7 +308,47 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Inbox, alert.Opened)));
+        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Inbox, alert.Opened)), await NewMailActionsAsync(account.Id, alert.Opened, cancellationToken));
+    }
+
+    /// <summary>
+    /// What the notification of one new message offers without opening the window: read, archive, or to the Trash.
+    /// "Archive" and "Delete" are offered when the account has the folder: nothing is deleted for good from a notification.
+    /// </summary>
+    private async Task<IReadOnlyList<NotificationAction>?> NewMailActionsAsync(AccountId accountId, Domain.Mail.MessageKey? message, CancellationToken cancellationToken)
+    {
+        if (message is not { } key)
+        {
+            return null;
+        }
+
+        var localizer = _services.Localizer;
+        Domain.Mail.MessageKey[] keys = [key];
+        var roles = (await _services.Mail.GetFoldersAsync(accountId, cancellationToken)).Select(f => f.Role).ToHashSet();
+        List<NotificationAction> actions =
+        [
+            new(localizer["notify.action.read"], Icons.IconKind.MarkRead, () => UiTasks.Observe(ActFromNotificationAsync(accountId, () => _services.Actions.MarkReadAsync(accountId, keys, true, CancellationToken.None)))),
+        ];
+        if (roles.Contains(Domain.Mail.SpecialFolder.Archive))
+        {
+            actions.Add(new(localizer["notify.action.archive"], Icons.IconKind.Archive, () => UiTasks.Observe(ActFromNotificationAsync(accountId, () => _services.Actions.ArchiveAsync(accountId, keys, CancellationToken.None)))));
+        }
+
+        if (roles.Contains(Domain.Mail.SpecialFolder.Trash))
+        {
+            actions.Add(new(localizer["notify.action.delete"], Icons.IconKind.Trash, () => UiTasks.Observe(ActFromNotificationAsync(accountId, () => _services.Actions.DeleteAsync(accountId, keys, permanentConfirmed: false, CancellationToken.None)))));
+        }
+
+        return actions;
+    }
+
+    private async Task ActFromNotificationAsync(AccountId accountId, Func<Task<ActionResult>> act)
+    {
+        await Task.Run(act);
+        if (Mailbox is { } mailbox && mailbox.Account.Id == accountId)
+        {
+            await mailbox.RefreshFromCacheAsync(CancellationToken.None);
+        }
     }
 
     /// <summary>

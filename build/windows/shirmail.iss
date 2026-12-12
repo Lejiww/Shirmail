@@ -3,7 +3,7 @@
 ;   iscc /DAppVersion=0.1.8 /DSourceDir=..\..\artifacts\publish\win-x64 build\windows\shirmail.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.8"
+  #define AppVersion "0.1.9"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\artifacts\publish\win-x64"
@@ -54,8 +54,15 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupA
 
 [Run]
 Filename: "{app}\Shirmail.exe"; Description: "{cm:LaunchProgram,Shirmail}"; Flags: nowait postinstall skipifsilent
+; An update started from Shirmail itself runs silently, then starts Shirmail again.
+Filename: "{app}\Shirmail.exe"; Flags: nowait skipifnotsilent; Check: RelaunchAsked
 
 [Code]
+function RelaunchAsked: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 // The local cache and preferences are kept unless the user explicitly asks to remove them.
 // Messages stay on the mail servers either way.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

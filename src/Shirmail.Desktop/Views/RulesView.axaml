@@ -76,7 +76,64 @@
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- On a phone: the list of rules, then the rule or the journal as a page of its own -->
+    <Style Selector="Border#RulesCard.phone.editing DockPanel#RuleListPane, Border#RulesCard.phone.journal DockPanel#RuleListPane">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
   </UserControl.Styles>
+
+  <UserControl.Resources>
+    <!-- A condition on a phone: the field, then the operator, then the value, one under the other. -->
+    <DataTemplate x:Key="PhoneCondition" x:DataType="vm:RuleConditionViewModel">
+      <StackPanel Spacing="6" Margin="0,0,0,10">
+        <Grid ColumnDefinitions="*,4,Auto">
+          <ComboBox Name="ConditionField" ItemsSource="{Binding Fields}" SelectedItem="{Binding Field}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{l:Tr rules.condition.field}" />
+          <Button Grid.Column="2" Name="ConditionRemove" Classes="icon" Command="{Binding RemoveCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                  AutomationProperties.Name="{l:Tr rules.condition.remove}" ToolTip.Tip="{l:Tr rules.condition.remove}" />
+        </Grid>
+        <ComboBox Name="ConditionOperator" ItemsSource="{Binding Operators}" SelectedItem="{Binding Operator}" HorizontalAlignment="Stretch"
+                  IsVisible="{Binding ShowsOperator}" AutomationProperties.Name="{l:Tr rules.condition.operator}" />
+        <TextBox Name="ConditionHeader" Text="{Binding HeaderName}" IsVisible="{Binding IsHeader}"
+                 PlaceholderText="{l:Tr rules.condition.header}" AutomationProperties.Name="{l:Tr rules.condition.header}" />
+        <TextBox Name="ConditionValue" Text="{Binding Value}" IsVisible="{Binding ShowsValue}"
+                 PlaceholderText="{Binding ValueHint}" AutomationProperties.Name="{Binding ValueHint}" />
+        <TextBox Name="ConditionScript" Classes="code" Text="{Binding Value}" IsVisible="{Binding IsScript}"
+                 PlaceholderText="{l:Tr rules.script.condition.placeholder}" AutomationProperties.Name="{l:Tr rules.script.condition}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- An action on a phone: the action and its place, then what it needs under it. -->
+    <DataTemplate x:Key="PhoneStep" x:DataType="vm:RuleStepViewModel">
+      <Border Classes="ruleStep">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,4,Auto,Auto,Auto">
+            <ComboBox Name="StepAction" ItemsSource="{Binding Actions}" SelectedItem="{Binding Action}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{l:Tr rules.step.action}" />
+            <Button Grid.Column="2" Name="StepUp" Classes="icon" Command="{Binding MoveUpCommand}" IsEnabled="{Binding !IsFirst}"
+                    Content="{ui:Icon ArrowUp, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.up}" ToolTip.Tip="{l:Tr rules.step.up}" />
+            <Button Grid.Column="3" Name="StepDown" Classes="icon" Command="{Binding MoveDownCommand}" IsEnabled="{Binding !IsLast}"
+                    Content="{ui:Icon ArrowDown, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.down}" ToolTip.Tip="{l:Tr rules.step.down}" />
+            <Button Grid.Column="4" Name="StepRemove" Classes="icon" Command="{Binding RemoveCommand}"
+                    Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.remove}" ToolTip.Tip="{l:Tr rules.step.remove}" />
+          </Grid>
+          <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" IsVisible="{Binding NeedsFolder}"
+                    HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+          <ComboBox Name="StepHours" ItemsSource="{Binding SnoozeHours}" SelectedItem="{Binding Hours}" IsVisible="{Binding NeedsHours}"
+                    HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr rules.step.hours}" />
+          <ComboBox Name="StepTemplate" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" IsVisible="{Binding NeedsTemplate}"
+                    HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.step.template}" AutomationProperties.Name="{l:Tr rules.step.template}" />
+          <TextBox Name="StepText" Text="{Binding Value}" IsVisible="{Binding NeedsText}"
+                   PlaceholderText="{l:Tr rules.step.notice}" AutomationProperties.Name="{l:Tr rules.step.notice}" />
+          <TextBox Name="StepAddress" Text="{Binding Value}" IsVisible="{Binding NeedsAddress}"
+                   PlaceholderText="{l:Tr rules.step.address}" AutomationProperties.Name="{l:Tr rules.step.address}" />
+          <TextBox Name="StepScript" Classes="code" Text="{Binding Value}" IsVisible="{Binding IsScript}"
+                   PlaceholderText="{l:Tr rules.script.action.placeholder}" AutomationProperties.Name="{l:Tr rules.script.action}" />
+          <TextBlock Classes="caption" Text="{Binding Hint}" IsVisible="{Binding HasHint}" TextWrapping="Wrap" Margin="2,0,0,0" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
 
   <UserControl.DataTemplates>
     <!-- A condition: field, operator, value (a header name, or a script, when the field asks for one). -->
@@ -106,7 +163,7 @@
       <Border Classes="ruleGroup" Classes.nested="{Binding CanRemove}">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="Auto,*,Auto">
-            <ComboBox Name="GroupMatch" ItemsSource="{Binding Matches}" SelectedItem="{Binding Match}" MinWidth="220"
+            <ComboBox Name="GroupMatch" ItemsSource="{Binding Matches}" SelectedItem="{Binding Match}" MinWidth="200"
                       AutomationProperties.Name="{l:Tr rules.group.match}" />
             <Button Grid.Column="2" Name="GroupRemove" Classes="icon" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
                     Content="{ui:Icon Trash, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.group.remove}" ToolTip.Tip="{l:Tr rules.group.remove}" />
@@ -169,10 +226,10 @@
     </DataTemplate>
   </UserControl.DataTemplates>
 
-  <Border Name="RulesCard" Classes="card dialogCard" Width="1040" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr rules.title}">
+  <Border Name="RulesCard" Classes="card dialogCard" Classes.editing="{Binding IsEditing}" Classes.journal="{Binding IsJournalShown}" Width="1040" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr rules.title}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <Grid RowDefinitions="Auto,*">
-      <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,8">
+      <Grid Name="RulesHeader" ColumnDefinitions="*,Auto" Margin="28,22,18,8">
         <StackPanel Spacing="2">
           <TextBlock Name="RulesTitle" Classes="readingTitle" Text="{l:Tr rules.title}" />
           <TextBlock Classes="secondary" Text="{l:Tr rules.intro}" TextWrapping="Wrap" />
@@ -182,8 +239,8 @@
                 AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
       </Grid>
 
-      <Grid Grid.Row="1" ColumnDefinitions="300,*" Margin="20,8,20,22" MinHeight="420" MaxHeight="680">
-        <DockPanel Margin="0,0,16,0">
+      <Grid Grid.Row="1" Name="RulesBody" ColumnDefinitions="300,*" Margin="20,8,20,22" MinHeight="420" MaxHeight="680">
+        <DockPanel Name="RuleListPane" Margin="0,0,16,0">
           <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,12,0,0">
             <Button Name="RuleNew" Classes="outline" HorizontalAlignment="Stretch" Command="{Binding NewCommand}">
               <StackPanel Orientation="Horizontal" Spacing="10">
@@ -273,7 +330,7 @@
         <DockPanel Grid.Column="1" Name="RuleEditor" IsVisible="{Binding ShowsEditor}">
           <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="8,12,8,0">
             <TextBlock Name="RuleError" Classes="error" Text="{Binding ErrorText}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+            <Grid Name="RuleEditorBar" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
               <Button Name="RuleTest" Classes="outline" Command="{Binding TestCommand}" ToolTip.Tip="{l:Tr rules.test.tip}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <ContentControl Content="{ui:Icon Play, SizeKey=Size.Icon.Small}" />

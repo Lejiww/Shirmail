@@ -61,6 +61,9 @@ public sealed record ShellServices(
     /// </summary>
     public SynchronizeAndSort? SyncAndSort { get; init; }
 
+    /// <summary>New versions of Shirmail (none when not provided: nothing is looked for).</summary>
+    public UpdateViewModel? Updates { get; init; }
+
     /// <summary>The big clean-up on the server (none when not provided: no Clean-up page).</summary>
     public MailboxCleanup? Cleanup { get; init; }
 
@@ -544,8 +547,44 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
 
         StartAutoSync();
         StartUnsubscribeQueue();
+        StartUpdateWatch();
         UiTasks.Observe(RefreshAccountPicturesAsync(force: false, CancellationToken.None));
     }
+
+    // ---- New versions of Shirmail: looked for in the background, shown in the navigation when there is one ----
+
+    private CancellationTokenSource? _updateWatch;
+
+    /// <summary>The new version of Shirmail (null: this copy does not look for one).</summary>
+    public UpdateViewModel? Updates => _services.Updates;
+
+    private void StartUpdateWatch()
+    {
+        if (_services.Updates is not { } updates || _updateWatch is not null)
+        {
+            return;
+        }
+
+        updates.QuitRequested += (_, _) => Quit();
+        _updateWatch = new CancellationTokenSource();
+        UiTasks.Observe(WatchUpdatesAsync(updates, _updateWatch.Token));
+    }
+
+    private static async Task WatchUpdatesAsync(UpdateViewModel updates, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await updates.WatchAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shirmail is closing.
+        }
+    }
+
+    /// <summary>The Updates group of the settings, from the navigation.</summary>
+    [RelayCommand]
+    private Task OpenUpdatesAsync() => OpenSettingsAsync(SettingsSection.General);
 
     // ---- Background queue of unsubscribes: goes on with the window closed, picks up again at the next start ----
 
@@ -607,6 +646,9 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         _unsubscribeQueue?.Cancel();
         _unsubscribeQueue?.Dispose();
         _unsubscribeQueue = null;
+        _updateWatch?.Cancel();
+        _updateWatch?.Dispose();
+        _updateWatch = null;
         _autoSync?.Cancel();
         _autoSync?.Dispose();
         _autoSync = null;

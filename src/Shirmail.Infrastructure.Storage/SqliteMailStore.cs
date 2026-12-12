@@ -541,16 +541,16 @@ public sealed partial class SqliteMailStore : IMailStore
         return uids;
     }, cancellationToken);
 
-    public Task SnoozeAsync(IReadOnlyList<MessageKey> keys, DateTimeOffset until, CancellationToken cancellationToken) => Task.Run(async () =>
+    public Task SnoozeAsync(IReadOnlyList<MessageKey> keys, DateTimeOffset until, bool unlessReplied, CancellationToken cancellationToken) => Task.Run(async () =>
     {
         ArgumentNullException.ThrowIfNull(keys);
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        await using var insert = Prepare(connection, transaction, "INSERT INTO snoozes (message_id, until) VALUES ($id, $until) ON CONFLICT (message_id) DO UPDATE SET until = excluded.until;", "$id", "$until");
+        await using var insert = Prepare(connection, transaction, "INSERT INTO snoozes (message_id, until, unless_replied, set_at) VALUES ($id, $until, $unless, (SELECT coalesce(max(id), 0) FROM messages)) ON CONFLICT (message_id) DO UPDATE SET until = excluded.until, unless_replied = excluded.unless_replied, set_at = excluded.set_at;", "$id", "$until", "$unless");
         var at = until.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         foreach (var key in keys)
         {
-            await RunAsync(insert, cancellationToken, key.Value, at);
+            await RunAsync(insert, cancellationToken, key.Value, at, unlessReplied ? 1 : 0);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -594,17 +594,42 @@ public sealed partial class SqliteMailStore : IMailStore
         return result;
     }, cancellationToken);
 
-    public Task<IReadOnlyList<(AccountId AccountId, MessageKey Key)>> GetDueSnoozesAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<(AccountId, MessageKey)>>(async () =>
+    public Task<IReadOnlySet<MessageKey>> GetSnoozesUnlessRepliedAsync(AccountId accountId, CancellationToken cancellationToken) => Task.Run<IReadOnlySet<MessageKey>>(async () =>
     {
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT f.account_id, s.message_id FROM snoozes s JOIN messages m ON m.id = s.message_id JOIN folders f ON f.id = m.folder_id WHERE s.until <= $now;";
-        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        var result = new List<(AccountId, MessageKey)>();
+        command.CommandText = "SELECT s.message_id FROM snoozes s JOIN messages m ON m.id = s.message_id JOIN folders f ON f.id = m.folder_id WHERE f.account_id = $a AND s.unless_replied = 1;";
+        command.Parameters.AddWithValue("$a", accountId.ToString());
+        var keys = new HashSet<MessageKey>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            result.Add((new AccountId(Guid.ParseExact(reader.GetString(0), "N")), new MessageKey(reader.GetInt64(1))));
+            keys.Add(new MessageKey(reader.GetInt64(0)));
+        }
+
+        return keys;
+    }, cancellationToken);
+
+    public Task<IReadOnlyList<(AccountId AccountId, MessageKey Key, bool Answered)>> GetDueSnoozesAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.Run<IReadOnlyList<(AccountId, MessageKey, bool)>>(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        // Answered: a message of the same conversation, written by someone else than the account, that arrived on this
+        // device after the snooze was set (no clock is compared) and is not older than the snoozed message.
+        command.CommandText = """
+            SELECT f.account_id, s.message_id,
+                   s.unless_replied = 1 AND EXISTS (
+                       SELECT 1 FROM messages r JOIN folders rf ON rf.id = r.folder_id JOIN accounts a ON a.id = rf.account_id
+                       WHERE rf.account_id = f.account_id AND r.thread_id = m.thread_id AND r.id > s.set_at AND r.date_utc >= m.date_utc
+                         AND lower(coalesce(r.from_address, '')) <> lower(a.email))
+            FROM snoozes s JOIN messages m ON m.id = s.message_id JOIN folders f ON f.id = m.folder_id WHERE s.until <= $now;
+            """;
+        command.Parameters.AddWithValue("$now", now.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        var result = new List<(AccountId, MessageKey, bool)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add((new AccountId(Guid.ParseExact(reader.GetString(0), "N")), new MessageKey(reader.GetInt64(1)), reader.GetInt64(2) != 0));
         }
 
         return result;
@@ -716,7 +741,7 @@ public sealed partial class SqliteMailStore : IMailStore
     {
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT plain_text, had_html, cc_json, attachments_json, html, blocked_images, calendar FROM message_contents WHERE message_id = $id;";
+        command.CommandText = "SELECT plain_text, had_html, cc_json, attachments_json, html, blocked_images, calendar, list_unsubscribe, one_click_unsubscribe FROM message_contents WHERE message_id = $id;";
         command.Parameters.AddWithValue("$id", key.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -734,7 +759,63 @@ public sealed partial class SqliteMailStore : IMailStore
             reader.GetInt32(5))
         {
             Calendar = reader.IsDBNull(6) ? null : reader.GetString(6),
+            ListUnsubscribe = reader.IsDBNull(7) ? null : reader.GetString(7),
+            OneClickUnsubscribe = reader.GetInt32(8) != 0,
         };
+    }, cancellationToken);
+
+    private const string ContentBytes = "length(CAST(c.plain_text AS BLOB)) + length(CAST(coalesce(c.html, '') AS BLOB)) + length(CAST(c.cc_json AS BLOB)) + length(CAST(c.attachments_json AS BLOB)) + length(CAST(coalesce(c.calendar, '') AS BLOB))";
+
+    public Task<IReadOnlyList<StoredContent>> GetStoredContentAsync(CancellationToken cancellationToken) => Task.Run<IReadOnlyList<StoredContent>>(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT f.account_id, count(*), sum({ContentBytes})
+            FROM message_contents c JOIN messages m ON m.id = c.message_id JOIN folders f ON f.id = m.folder_id
+            GROUP BY f.account_id;
+            """;
+        var stored = new List<StoredContent>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            stored.Add(new StoredContent(new AccountId(Guid.ParseExact(reader.GetString(0), "N")), reader.GetInt32(1), reader.GetInt64(2)));
+        }
+
+        return stored;
+    }, cancellationToken);
+
+    public Task<int> RemoveStoredContentAsync(AccountId accountId, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        int removed;
+        await using (var command = connection.CreateCommand())
+        {
+            // The calendar part of an invitation is what the calendar was filled from: it stays.
+            command.CommandText = """
+                DELETE FROM message_contents
+                WHERE calendar IS NULL AND message_id IN (
+                    SELECT m.id FROM messages m JOIN folders f ON f.id = m.folder_id WHERE f.account_id = $account);
+                """;
+            command.Parameters.AddWithValue("$account", accountId.Value.ToString("N"));
+            removed = await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (removed > 0)
+        {
+            try
+            {
+                // Gives the room back to the device; when the database is busy, the room is simply used again later.
+                await using var shrink = connection.CreateCommand();
+                shrink.CommandText = "VACUUM;";
+                await shrink.ExecuteNonQueryAsync(cancellationToken);
+            }
+            catch (SqliteException)
+            {
+            }
+        }
+
+        return removed;
     }, cancellationToken);
 
     public Task SaveContentAsync(MessageContent content, CancellationToken cancellationToken) => Task.Run(async () =>
@@ -745,11 +826,12 @@ public sealed partial class SqliteMailStore : IMailStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO message_contents (message_id, plain_text, had_html, cc_json, attachments_json, fetched_at, html, blocked_images, calendar, calendar_uid)
-            VALUES ($id, $text, $html, $cc, $attachments, $at, $markup, $blocked, $calendar, $calendarUid)
+            INSERT INTO message_contents (message_id, plain_text, had_html, cc_json, attachments_json, fetched_at, html, blocked_images, calendar, calendar_uid, list_unsubscribe, one_click_unsubscribe)
+            VALUES ($id, $text, $html, $cc, $attachments, $at, $markup, $blocked, $calendar, $calendarUid, $unsubscribe, $oneClick)
             ON CONFLICT (message_id) DO UPDATE SET plain_text = excluded.plain_text, had_html = excluded.had_html,
                 cc_json = excluded.cc_json, attachments_json = excluded.attachments_json, fetched_at = excluded.fetched_at,
                 html = excluded.html, blocked_images = excluded.blocked_images,
+                list_unsubscribe = excluded.list_unsubscribe, one_click_unsubscribe = excluded.one_click_unsubscribe,
                 calendar_handled = CASE WHEN message_contents.calendar IS excluded.calendar THEN message_contents.calendar_handled ELSE 0 END,
                 calendar = excluded.calendar, calendar_uid = excluded.calendar_uid;
             UPDATE messages SET has_attachments = 1 WHERE id = $id AND $hasAttachments = 1 AND has_attachments = 0;
@@ -765,6 +847,8 @@ public sealed partial class SqliteMailStore : IMailStore
         command.Parameters.AddWithValue("$blocked", content.BlockedRemoteImages);
         command.Parameters.AddWithValue("$calendar", (object?)content.Calendar ?? DBNull.Value);
         command.Parameters.AddWithValue("$calendarUid", (object?)InvitationUid.Of(content.Calendar) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$unsubscribe", (object?)content.ListUnsubscribe ?? DBNull.Value);
+        command.Parameters.AddWithValue("$oneClick", content.OneClickUnsubscribe ? 1 : 0);
         try
         {
             await command.ExecuteNonQueryAsync(cancellationToken);

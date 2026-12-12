@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.Reflection;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Updates;
+using Shirmail.Desktop.Localization;
+using Shirmail.Desktop.Services;
+
+namespace Shirmail.Desktop.ViewModels;
+
+public enum UpdateStage
+{
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Ready,
+    Failed,
+}
+
+public enum UpdateProblem
+{
+    None,
+    Unreachable,
+    Checksum,
+    Download,
+    Install,
+}
+
+/// <summary>
+/// The new version of Shirmail, from "is there one" to "install it": one state for the whole application,
+/// shown in the settings and, when there is something to do, in the navigation. Looking and downloading can
+/// be automatic (two preferences); installing never is.
+/// </summary>
+public sealed partial class UpdateViewModel : ObservableObject
+{
+    /// <summary>The first look, a little after the start, then one a day.</summary>
+    public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(20);
+
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
+
+    private readonly AppUpdates _updates;
+    private readonly PreferencesSession _session;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+    private string? _packagePath;
+
+    public UpdateViewModel(AppUpdates updates, PreferencesSession session, Localizer localizer, Version current, TimeProvider time)
+    {
+        _updates = updates;
+        _session = session;
+        _localizer = localizer;
+        _time = time;
+        Current = AppRelease.Normalize(current);
+        localizer.PropertyChanged += (_, _) => RefreshTexts();
+    }
+
+    public Version Current { get; }
+
+    /// <summary>The version of this copy of Shirmail, as its assembly states it.</summary>
+    public static Version AppVersion() =>
+        AppRelease.ParseVersion(typeof(UpdateViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion) ?? new Version(0, 0, 0);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsAttention), nameof(AttentionText), nameof(ShowsDownload), nameof(ShowsInstall), nameof(ShowsPage), nameof(ShowsManualHint), nameof(IsBusy))]
+    [NotifyCanExecuteChangedFor(nameof(CheckCommand))]
+    public partial UpdateStage Stage { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial UpdateProblem Problem { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(ShowsDownload), nameof(ShowsPage), nameof(ShowsManualHint))]
+    public partial AppRelease? Release { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial int ProgressPercent { get; private set; }
+
+    /// <summary>This copy of Shirmail can download and install a new version by itself.</summary>
+    public bool CanInstall => _updates.CanInstall;
+
+    public bool IsBusy => Stage is UpdateStage.Checking or UpdateStage.Downloading;
+
+    /// <summary>This copy installs the new version itself; otherwise the user downloads it from its page.</summary>
+    private bool InstallsHere => Release is { } release && _updates.PackageOf(release) is not null;
+
+    /// <summary>There is something for the user to do: the navigation says so.</summary>
+    public bool IsAttention => Stage is UpdateStage.Available or UpdateStage.Ready;
+
+    public string AttentionText => _localizer[Stage == UpdateStage.Ready ? "nav.update.Ready" : "nav.update.Available"];
+
+    public bool ShowsDownload => Stage == UpdateStage.Available && InstallsHere;
+
+    public bool ShowsInstall => Stage == UpdateStage.Ready;
+
+    public bool ShowsPage => Release is not null && Stage is UpdateStage.Available or UpdateStage.Failed && Release is not null;
+
+    public bool ShowsManualHint => Stage == UpdateStage.Available && !InstallsHere;
+
+    public string StatusText => Stage switch
+    {
+        UpdateStage.Checking => _localizer["settings.updates.status.Checking"],
+        UpdateStage.UpToDate => _localizer.Format("settings.updates.status.UpToDate", ("version", Text(Current))),
+        UpdateStage.Available => _localizer.Format("settings.updates.status.Available", ("latest", LatestText)),
+        UpdateStage.Downloading => _localizer.Format("settings.updates.status.Downloading", ("latest", LatestText), ("percent", ProgressPercent)),
+        UpdateStage.Ready => _localizer.Format("settings.updates.status.Ready", ("latest", LatestText)),
+        UpdateStage.Failed => _localizer[$"settings.updates.problem.{Problem}"],
+        _ => _localizer.Format("settings.updates.status.Idle", ("version", Text(Current))),
+    };
+
+    private string LatestText => Release is { } release ? Text(release.Version) : string.Empty;
+
+    private static string Text(Version version) => version.ToString(3);
+
+    /// <summary>The installer has started: Shirmail must quit for it to replace the files.</summary>
+    public event EventHandler? QuitRequested;
+
+    /// <summary>
+    /// Looks for a new version a little after the start, then once a day, for as long as the preference
+    /// allows it. A look that fails says nothing: the next one will tell.
+    /// </summary>
+    public async Task WatchAsync(CancellationToken cancellationToken)
+    {
+        var delay = FirstCheckDelay;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(delay, _time, cancellationToken);
+            delay = CheckInterval;
+            if (_session.Current.UpdateCheckEnabled && !IsBusy && Stage != UpdateStage.Ready)
+            {
+                await LookAsync(quiet: true, cancellationToken);
+            }
+        }
+    }
+
+    private bool CanCheck() => !IsBusy;
+
+    /// <summary>"Check now": the answer is always shown, a failure included.</summary>
+    [RelayCommand(CanExecute = nameof(CanCheck))]
+    private Task CheckAsync() => LookAsync(quiet: false, CancellationToken.None);
+
+    private async Task LookAsync(bool quiet, CancellationToken cancellationToken)
+    {
+        var before = Stage;
+        Stage = UpdateStage.Checking;
+        var check = await _updates.CheckAsync(Current, cancellationToken);
+        switch (check.Status)
+        {
+            case UpdateCheckStatus.Available:
+                Release = check.Release;
+                Stage = UpdateStage.Available;
+                if (_session.Current.UpdateAutoDownload && InstallsHere)
+                {
+                    await DownloadAsync();
+                }
+
+                break;
+            case UpdateCheckStatus.UpToDate:
+                Release = null;
+                Stage = UpdateStage.UpToDate;
+                break;
+            default:
+                if (quiet)
+                {
+                    Stage = before is UpdateStage.Checking ? UpdateStage.Idle : before;
+                }
+                else
+                {
+                    Fail(UpdateProblem.Unreachable);
+                }
+
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAsync()
+    {
+        if (Release is not { } release || Stage == UpdateStage.Downloading)
+        {
+            return;
+        }
+
+        ProgressPercent = 0;
+        Stage = UpdateStage.Downloading;
+        var progress = new Progress<double>(done => ProgressPercent = (int)Math.Round(done * 100));
+        var download = await _updates.DownloadAsync(release, progress, CancellationToken.None);
+        switch (download.Status)
+        {
+            case UpdateDownloadStatus.Ready:
+                _packagePath = download.PackagePath;
+                Stage = UpdateStage.Ready;
+                break;
+            case UpdateDownloadStatus.ChecksumMismatch:
+                Fail(UpdateProblem.Checksum);
+                break;
+            case UpdateDownloadStatus.NoPackage:
+                Stage = UpdateStage.Available;
+                break;
+            default:
+                Fail(UpdateProblem.Download);
+                break;
+        }
+    }
+
+    /// <summary>Starts the installer and asks Shirmail to quit; it comes back by itself once updated.</summary>
+    [RelayCommand]
+    private void Install()
+    {
+        if (Stage != UpdateStage.Ready || _packagePath is null)
+        {
+            return;
+        }
+
+        if (_updates.Install(_packagePath))
+        {
+            QuitRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            Fail(UpdateProblem.Install);
+        }
+    }
+
+    private void Fail(UpdateProblem problem)
+    {
+        Problem = problem;
+        Stage = UpdateStage.Failed;
+    }
+
+    private void RefreshTexts()
+    {
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(AttentionText));
+    }
+}

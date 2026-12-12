@@ -201,7 +201,7 @@ public sealed partial class MailQueries
             var remote = await session.FetchContentAsync(summary.Uid, summary.Size, ct).ConfigureAwait(false);
             if (remote is not null)
             {
-                content = new MessageContent(key, remote.PlainText, remote.HadHtml, remote.Cc, remote.Attachments, remote.Html, remote.BlockedRemoteImages) { Calendar = remote.Calendar };
+                content = new MessageContent(key, remote.PlainText, remote.HadHtml, remote.Cc, remote.Attachments, remote.Html, remote.BlockedRemoteImages) { Calendar = remote.Calendar, ListUnsubscribe = remote.ListUnsubscribe, OneClickUnsubscribe = remote.OneClickUnsubscribe };
                 await _store.SaveContentAsync(content, ct).ConfigureAwait(false);
             }
 

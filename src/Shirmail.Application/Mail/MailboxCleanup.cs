@@ -252,6 +252,38 @@ public sealed partial class MailboxCleanup
     /// Applies <paramref name="action"/> to chosen messages of one folder (the largest ones, for instance).
     /// The UIDs are taken as they are: prefer the overload that checks the UIDVALIDITY they were read under.
     /// </summary>
+    /// <summary>Only the Trash and the Spam folder can be emptied: nowhere else is mail deleted for good in one go.</summary>
+    public static bool CanEmpty(SpecialFolder role) => role is SpecialFolder.Trash or SpecialFolder.Junk;
+
+    /// <summary>
+    /// Deletes for good every message of the Trash or of the Spam folder, on the server, by batches (progress:
+    /// messages done). Any other folder is refused: nothing is done. The caller has asked the user first.
+    /// </summary>
+    public async Task<CleanupResult> EmptyAsync(AccountId accountId, FolderId folderId, IProgress<int>? progress, CancellationToken cancellationToken)
+    {
+        if (await _store.GetFolderAsync(folderId, cancellationToken).ConfigureAwait(false) is not { } folder || folder.AccountId != accountId || !CanEmpty(folder.Role))
+        {
+            return new CleanupResult(SyncStatus.Success, 0, 0) { MissingFolder = true };
+        }
+
+        var (done, total) = (0, 0);
+        var report = await WithAccountAsync(accountId, async (session, ct) =>
+        {
+            var status = await session.OpenFolderForWriteAsync(folder.Path, ct).ConfigureAwait(false);
+            var uids = await session.SearchAsync(new MailSearch { ExcludeFlagged = false }, ct).ConfigureAwait(false);
+            total = uids.Count;
+            foreach (var batch in uids.Chunk(BatchSize))
+            {
+                await session.DeletePermanentlyAsync(batch, ct).ConfigureAwait(false);
+                await _store.RemoveByUidsAsync(folder.Id, status.UidValidity, batch, ct).ConfigureAwait(false);
+                done += batch.Length;
+                progress?.Report(done);
+            }
+        }, cancellationToken).ConfigureAwait(false);
+        LogEmptied(accountId, folder.Role, done);
+        return new CleanupResult(report.Status, done, total);
+    }
+
     public Task<CleanupResult> ApplyToAsync(AccountId accountId, FolderId folderId, IReadOnlyList<uint> uids, CleanupAction action, CancellationToken cancellationToken) =>
         ApplyToAsync(accountId, folderId, 0, uids, action, cancellationToken);
 
@@ -545,6 +577,9 @@ public sealed partial class MailboxCleanup
             gate.Release();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {AccountId}: {Role} emptied, {Count} messages deleted for good")]
+    private partial void LogEmptied(AccountId accountId, SpecialFolder role, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Clean-up of account {AccountId}: the folder was rebuilt on the server since it was read, nothing done")]
     private partial void LogStale(AccountId accountId);

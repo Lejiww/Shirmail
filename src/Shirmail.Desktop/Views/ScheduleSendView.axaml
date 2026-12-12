@@ -119,6 +119,14 @@
           </Grid>
           <TextBlock Name="ScheduleError" Classes="error reveal" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
 
+          <!-- Snooze: a reminder that is dropped when the conversation was answered meanwhile -->
+          <CheckBox Name="UnlessRepliedBox" IsChecked="{Binding UnlessReplied}" IsVisible="{Binding OffersUnlessReplied}">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{l:Tr snooze.unlessReplied}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{l:Tr snooze.unlessReplied.text}" TextWrapping="Wrap" />
+            </StackPanel>
+          </CheckBox>
+
           <!-- What happens until then, and if Shirmail is closed -->
           <Border Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Card}" Padding="14,12">
             <Grid ColumnDefinitions="Auto,*">

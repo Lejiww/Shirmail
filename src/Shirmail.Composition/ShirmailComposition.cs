@@ -12,6 +12,7 @@ using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Application.Storage;
+using Shirmail.Application.Updates;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
@@ -22,6 +23,7 @@ using Shirmail.Infrastructure.Mail;
 using Shirmail.Infrastructure.Platform.Logging;
 using Shirmail.Infrastructure.Platform.OAuth;
 using Shirmail.Infrastructure.Platform.Secrets;
+using Shirmail.Infrastructure.Platform.Updates;
 using Shirmail.Infrastructure.Platform;
 using Shirmail.Infrastructure.Storage;
 
@@ -104,6 +106,10 @@ public static class ShirmailComposition
         services.AddSingleton<ICalendarServer, CalendarServerRouter>();
         services.AddSingleton<IMailRuleStore, SqliteMailRuleStore>();
         services.AddSingleton<IOneClickUnsubscriber, HttpOneClickUnsubscriber>();
+        // A package is tens of megabytes: its download gets the time a slow line needs.
+        services.AddSingleton<IReleaseFeed>(_ => new GitHubReleaseFeed(new HttpClient { Timeout = TimeSpan.FromMinutes(20) }));
+        services.TryAddSingleton<IUpdateTarget>(sp => new InstallerUpdateTarget(sp.GetRequiredService<AppDataPaths>()));
+        services.AddSingleton(sp => new AppUpdates(sp.GetRequiredService<IReleaseFeed>(), sp.GetService<IUpdateTarget>(), sp.GetRequiredService<ILogger<AppUpdates>>()));
         services.AddSingleton<IUnsubscribeQueueStore, SqliteUnsubscribeQueueStore>();
 
         // Application use cases
@@ -141,6 +147,7 @@ public static class ShirmailComposition
         services.AddSingleton<CalendarSync>();
         services.AddSingleton<SenderLists>();
         services.AddSingleton<MailboxCleanup>();
+        services.AddSingleton<DeviceStorage>();
         services.AddSingleton<IRuleScriptEngine, Shirmail.Infrastructure.Scripting.JintRuleScriptEngine>();
         services.AddSingleton<LocalizedQuoteTexts>();
         services.AddSingleton<IQuoteTexts>(sp => sp.GetRequiredService<LocalizedQuoteTexts>());
@@ -186,6 +193,8 @@ public static class ShirmailComposition
         services.GetRequiredService<LocalizedQuoteTexts>().Localizer = localizer;
         var appearance = services.GetRequiredService<AppearanceService>();
 
+        var updates = new UpdateViewModel(services.GetRequiredService<AppUpdates>(), session, localizer, UpdateViewModel.AppVersion(), services.GetRequiredService<TimeProvider>());
+
         AddAccountViewModel CreateAddAccount() => new(
             services.GetRequiredService<DiscoverAccountSettings>(),
             services.GetRequiredService<TestAccountConnection>(),
@@ -200,6 +209,8 @@ public static class ShirmailComposition
             services.GetRequiredService<ILogger<SettingsViewModel>>())
         {
             Startup = services.GetRequiredService<IStartupRegistration>(),
+            Updates = updates,
+            Storage = services.GetRequiredService<DeviceStorage>(),
         };
 
         var shellServices = new ShellServices(
@@ -244,6 +255,7 @@ public static class ShirmailComposition
             Unsubscriber = services.GetRequiredService<Unsubscriber>(),
             UnsubscribeWorker = services.GetRequiredService<UnsubscribeWorker>(),
             HtmlEditor = htmlEditor,
+            Updates = updates,
         };
         return new DesktopStartup(localizer, session, appearance, () => new ShellViewModel(shellServices), services.GetRequiredService<IDesktopNotifier>() as ISystemTray);
     }

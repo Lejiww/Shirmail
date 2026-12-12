@@ -129,6 +129,9 @@ public sealed partial class FolderItemViewModel : ObservableObject
 
     public bool IsSystem => Folder.IsSystem;
 
+    /// <summary>The Trash or the Spam folder: it can be emptied from its menu.</summary>
+    public bool CanEmpty => Application.Mail.MailboxCleanup.CanEmpty(Folder.Role);
+
     /// <summary>Folds or unfolds its subfolders (remembered on this computer).</summary>
     [RelayCommand]
     private void ToggleExpanded() => _expansion?.Toggle(Folder.Id);

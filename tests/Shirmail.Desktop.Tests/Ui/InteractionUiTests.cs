@@ -86,7 +86,9 @@ public sealed class InteractionUiTests
         // Outside Spam, "Not spam" is hidden: the menu shows the entries that apply.
         Assert.False(menu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Not spam").IsVisible);
         var items = menu.Items.OfType<MenuItem>().Where(i => i.IsVisible).ToList();
-        Assert.Equal(["Open in a new window", "Reply", "Reply all", "Forward", "Mark as read / unread", "Star / unstar", "Archive", "Report spam", "Move to", "Create a rule for this sender…", "Snooze…", "Delete"], items.Select(i => i.Header as string));
+        Assert.Equal(["Open in a new window", "Reply", "Reply all", "Forward", "Mark as read / unread", "Star / unstar", "Archive", "Report spam", "Move to", "This sender", "Snooze…", "Delete"], items.Select(i => i.Header as string));
+        // What concerns the sender is one entry, with the rule among its choices.
+        Assert.Equal(["Unsubscribe", "Delete all mail from this sender…", "Block this sender…", "Create a rule for this sender…"], items.Single(i => i.Name == "SenderMenu").Items.OfType<MenuItem>().Select(i => i.Header as string));
         Assert.Equal(mailbox.MoveTargets.Count, items.Single(i => (string?)i.Header == "Move to").ItemCount);
         Assert.Equal(KeyGesture.Parse("Delete"), items.Last().InputGesture);
         UiHarness.Capture(window, "message-context-menu");

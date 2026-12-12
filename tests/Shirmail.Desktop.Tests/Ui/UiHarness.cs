@@ -271,8 +271,11 @@ internal sealed class UiHarness : IDisposable
         return new AddAccountViewModel(discover, test, new AddAccount(test, Accounts, Vault, Time, NullLogger<AddAccount>.Instance), SignIn, Localizer);
     }
 
+    /// <summary>The new version of Shirmail the shell and the settings show (none: no Updates group).</summary>
+    public UpdateViewModel? Updates { get; set; }
+
     public SettingsViewModel CreateSettings() =>
-        new(Session, Localizer, Appearance, Store, NullLogger<SettingsViewModel>.Instance);
+        new(Session, Localizer, Appearance, Store, NullLogger<SettingsViewModel>.Instance) { Updates = Updates, Storage = new DeviceStorage(Accounts, MailStore, NullLogger<DeviceStorage>.Instance) };
 
     // Shells made by the test: released before the database goes, so that their background work stops first.
     private readonly List<ShellViewModel> _shells = [];
@@ -285,7 +288,7 @@ internal sealed class UiHarness : IDisposable
     }
 
     private ShellViewModel NewShell() =>
-        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts), Contacts = Contacts, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome });
+        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts), Contacts = Contacts, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store });
 
     /// <summary>Registers the test account (settings in SQLite, password in the fake vault).</summary>
     public Task<Account> AddAccountAsync() => AddAccountAsync("Hélène", "helene@example.org");

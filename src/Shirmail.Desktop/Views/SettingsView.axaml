@@ -390,6 +390,73 @@
                   </StackPanel>
                 </StackPanel>
               </Border>
+              <!-- New versions of Shirmail: what is known, what is automatic, and the next step -->
+              <StackPanel Name="UpdatesGroup" Spacing="8" IsVisible="{Binding HasUpdates}">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.updates.title}" />
+                <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row">
+                      <StackPanel Spacing="10">
+                      <TextBlock Name="UpdateStatus" Classes="rowTitle" Text="{Binding Updates.StatusText, FallbackValue=''}" TextWrapping="Wrap" />
+                      <ProgressBar Name="UpdateProgress" Minimum="0" Maximum="100" Value="{Binding Updates.ProgressPercent, FallbackValue=0}"
+                                   IsVisible="{Binding Updates.Stage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:UpdateStage.Downloading}, FallbackValue=False}"
+                                   AutomationProperties.Name="{l:Tr settings.updates.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.updates.manual}" TextWrapping="Wrap" IsVisible="{Binding Updates.ShowsManualHint, FallbackValue=False}" />
+                      <WrapPanel Name="UpdateActions" Orientation="Horizontal">
+                        <Button Name="UpdateInstall" Classes="primary" Margin="0,0,8,6" Content="{l:Tr settings.updates.install}"
+                                Command="{Binding Updates.InstallCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.ShowsInstall, FallbackValue=False}" />
+                        <Button Name="UpdateDownload" Classes="primary" Margin="0,0,8,6" Content="{l:Tr settings.updates.download}"
+                                Command="{Binding Updates.DownloadCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.ShowsDownload, FallbackValue=False}" />
+                        <Button Name="UpdatePage" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.updates.page}"
+                                Command="{Binding OpenUpdatePageCommand}" IsVisible="{Binding Updates.ShowsPage, FallbackValue=False}" />
+                        <Button Name="UpdateCheck" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.updates.now}"
+                                Command="{Binding Updates.CheckCommand, FallbackValue={x:Null}}" />
+                      </WrapPanel>
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.updates.check.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.updates.check.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="UpdateCheckBox" IsChecked="{Binding UpdateCheckEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.updates.check.title}" />
+                    </Grid>
+                    <StackPanel Name="UpdateAutoDownloadRow" IsVisible="{Binding Updates.CanInstall, FallbackValue=False}">
+                      <Border Classes="rowDivider" />
+                      <Grid Classes="row" ColumnDefinitions="*,Auto">
+                        <StackPanel Classes="rowLabel">
+                          <TextBlock Classes="rowTitle" Text="{l:Tr settings.updates.download.title}" />
+                          <TextBlock Classes="rowText" Text="{l:Tr settings.updates.download.text}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" Name="UpdateAutoDownloadBox" IsChecked="{Binding UpdateAutoDownload}" IsEnabled="{Binding UpdateCheckEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                      AutomationProperties.Name="{l:Tr settings.updates.download.title}" />
+                      </Grid>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <!-- The settings as a file: to keep, or to carry to another computer -->
+              <StackPanel Name="BackupGroup" Spacing="8" IsVisible="{Binding HasBackup}">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.backup.title}" />
+                <Border Classes="group">
+                  <Grid Classes="row">
+                    <StackPanel Spacing="10">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.backup.heading}" TextWrapping="Wrap" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.backup.text}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <TextBlock Name="BackupStatus" Classes="rowText" Text="{Binding BackupStatus}" TextWrapping="Wrap" IsVisible="{Binding HasBackupStatus}"
+                                 AutomationProperties.LiveSetting="Polite" />
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Name="BackupSave" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.backup.save}" Command="{Binding BackupSettingsCommand}" />
+                        <Button Name="BackupRestore" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.backup.restore}" Command="{Binding RestoreSettingsCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
             </StackPanel>
 
             <!-- Appearance -->
@@ -785,6 +852,29 @@
                       <ToggleSwitch Grid.Column="1" Name="WarnTrackersBox" IsChecked="{Binding WarnTrackingPixels}" OnContent="{x:Null}" OffContent="{x:Null}"
                                     AutomationProperties.Name="{l:Tr settings.privacy.warnTrackers.title}" />
                     </Grid>
+                    <!-- Senders trusted for their images, one by one, from a message -->
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row">
+                      <StackPanel Name="ImageSendersRow" Spacing="8">
+                        <StackPanel Classes="rowLabel">
+                          <TextBlock Classes="rowTitle" Text="{l:Tr settings.privacy.imageSenders.title}" />
+                          <TextBlock Classes="rowText" Text="{l:Tr settings.privacy.imageSenders.text}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Name="ImageSendersEmpty" Classes="caption" Text="{l:Tr settings.privacy.imageSenders.empty}" IsVisible="{Binding !HasImageSenders}" />
+                        <ItemsControl Name="ImageSendersList" ItemsSource="{Binding ImageSenders}" IsVisible="{Binding HasImageSenders}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ImageSenderItem">
+                              <Grid ColumnDefinitions="*,Auto" MinHeight="32">
+                                <TextBlock Text="{Binding Address}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Column="1" Classes="icon" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                                        Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).RemoveImageSenderCommand}" CommandParameter="{Binding}"
+                                        AutomationProperties.Name="{Binding RemoveLabel}" ToolTip.Tip="{Binding RemoveLabel}" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Grid>
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -965,6 +1055,34 @@
                   </ComboBox>
                 </Grid>
               </Border>
+              <!-- What each account keeps on this device, and the way to give the room back -->
+              <StackPanel Name="StorageGroup" Spacing="8" IsVisible="{Binding HasStorage}">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.storage.title}" />
+                <Border Classes="group">
+                  <Grid Classes="row">
+                    <StackPanel Spacing="10">
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.storage.text}" TextWrapping="Wrap" />
+                      <ItemsControl Name="StorageList" ItemsSource="{Binding StorageItems}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:AccountStorageItem">
+                            <Grid ColumnDefinitions="*,Auto" MinHeight="48">
+                              <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Classes="rowTitle" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="rowText" Text="{Binding Kept}" TextWrapping="Wrap" />
+                              </StackPanel>
+                              <Button Grid.Column="1" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.storage.free}" IsVisible="{Binding CanFree}"
+                                      Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).FreeStorageCommand}" CommandParameter="{Binding}"
+                                      AutomationProperties.Name="{Binding FreeLabel}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Name="StorageStatus" Classes="rowText" Text="{Binding StorageStatus}" TextWrapping="Wrap" IsVisible="{Binding HasStorageStatus}"
+                                 AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
             </StackPanel>
 
             <!-- Accounts -->

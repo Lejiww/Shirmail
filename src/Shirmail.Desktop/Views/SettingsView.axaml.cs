@@ -30,13 +30,24 @@ public sealed partial class SettingsView : UserControl, IStepBack
         if (_viewModel is not null)
         {
             _viewModel.OpenWebRequested -= OnOpenWeb;
+            _viewModel.SectionRequested -= OnSectionRequested;
         }
 
         _viewModel = DataContext as SettingsViewModel;
         if (_viewModel is not null)
         {
             _viewModel.OpenWebRequested += OnOpenWeb;
+            _viewModel.SectionRequested += OnSectionRequested;
+            _sectionShown = _viewModel.OpensOnSection;
+            ShowStep();
         }
+    }
+
+    /// <summary>A section asked for by name is shown as its page, not as a line of the list.</summary>
+    private void OnSectionRequested(object? sender, EventArgs e)
+    {
+        _sectionShown = true;
+        ShowStep();
     }
 
     /// <summary>A fixed project page (the donation page): opened in the browser.</summary>

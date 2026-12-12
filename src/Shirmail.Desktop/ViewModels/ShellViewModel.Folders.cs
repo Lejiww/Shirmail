@@ -38,6 +38,57 @@ public sealed partial class ShellViewModel
         await RefreshAccountCountersAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// "Empty" on the Trash or the Spam folder: its messages are counted on the server, and deleted for good
+    /// only once the user has confirmed with that number in front of them.
+    /// </summary>
+    [RelayCommand]
+    private async Task EmptyFolderAsync(FolderItemViewModel? item)
+    {
+        if (item is not { CanEmpty: true } || _services.Cleanup is not { } cleanup)
+        {
+            return;
+        }
+
+        var localizer = _services.Localizer;
+        var folder = item.Folder;
+        Notify(localizer["cleanup.counting"]);
+        try
+        {
+            var all = new Application.Mail.CleanupTarget(folder.AccountId, [folder.Id], new Application.Mail.MailSearch { ExcludeFlagged = false });
+            var (status, count) = await Task.Run(() => cleanup.CountAsync(all, CancellationToken.None));
+            if (status != Application.Mail.SyncStatus.Success)
+            {
+                Notify(localizer[$"cleanup.failed.{status}"]);
+                return;
+            }
+
+            if (count == 0)
+            {
+                Notify(localizer.Format("folder.empty.nothing", ("folder", item.FullName)));
+                return;
+            }
+
+            var text = localizer.Format("folder.empty.text", ("count", localizer.Plural("cleanup.messages", count)), ("folder", item.FullName));
+            if (!await ConfirmAsync(localizer.Format("folder.empty.title", ("folder", item.FullName)), text, localizer["folder.empty.confirm"], destructive: true))
+            {
+                return;
+            }
+
+            Notify(localizer["folder.empty.working"]);
+            var result = await Task.Run(() => cleanup.EmptyAsync(folder.AccountId, folder.Id, null, CancellationToken.None));
+            await AfterCleanupAsync(CancellationToken.None);
+            await RefreshAccountCountersAsync(CancellationToken.None);
+            Notify(result.Succeeded
+                ? localizer.Plural("folder.empty.done", result.Done)
+                : localizer.Format("cleanup.partial", ("done", result.Done.ToString("N0", localizer.Culture)), ("reason", localizer[$"cleanup.failed.{result.Status}"])));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Notify(localizer["cleanup.failed.ServerError"]);
+        }
+    }
+
     [RelayCommand]
     private Task RenameFolderAsync(FolderItemViewModel? folder) =>
         folder is null ? Task.CompletedTask : OpenFolderDialogAsync(FolderDialogMode.Rename, folder.Folder.AccountId, folder.Folder);

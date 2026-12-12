@@ -467,6 +467,10 @@ internal sealed partial class MailKitImapSession : IImapSession
 
     private static readonly HeaderId[] UnsubscribeHeaders = [HeaderId.ListUnsubscribe, HeaderId.ListUnsubscribePost];
 
+    /// <summary>The List-Unsubscribe header as kept: trimmed, bounded, null when empty.</summary>
+    private static string? Unsubscribe(string? header) =>
+        string.IsNullOrWhiteSpace(header) ? null : header.Trim() is { Length: <= 4096 } kept ? kept : null;
+
     public Task<IReadOnlyList<Application.Mail.MessageDigest>> FetchDigestsAsync(IReadOnlyList<uint> uids, CancellationToken cancellationToken) => GuardAsync(async ct =>
     {
         ArgumentNullException.ThrowIfNull(uids);
@@ -619,7 +623,11 @@ internal sealed partial class MailKitImapSession : IImapSession
             return known;
         }
 
-        var summaries = await folder.FetchAsync([new UniqueId(uid)], MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure | MessageSummaryItems.Envelope | MessageSummaryItems.Size, ct).ConfigureAwait(false);
+        var request = new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure | MessageSummaryItems.Envelope | MessageSummaryItems.Size)
+        {
+            Headers = new HeaderSet(UnsubscribeHeaders),
+        };
+        var summaries = await folder.FetchAsync([new UniqueId(uid)], request, ct).ConfigureAwait(false);
         var summary = summaries.FirstOrDefault();
         if (summary is null)
         {
@@ -673,7 +681,7 @@ internal sealed partial class MailKitImapSession : IImapSession
             inline,
             summary.Envelope?.Cc?.Mailboxes.Select(ToAddress).ToList() ?? [],
             ServerAttachments(summary, rawHtml),
-            images) with { Calendar = calendar };
+            images) with { Calendar = calendar, ListUnsubscribe = Unsubscribe(summary.Headers?[HeaderId.ListUnsubscribe]), OneClickUnsubscribe = IsOneClick(summary.Headers?[HeaderId.ListUnsubscribePost], summary.Headers?[HeaderId.ListUnsubscribe]) };
     }, cancellationToken);
 
     /// <summary>
@@ -697,7 +705,7 @@ internal sealed partial class MailKitImapSession : IImapSession
             message.TextBody,
             InlineImagesOf(message),
             [.. message.Cc.Mailboxes.Select(ToAddress)],
-            AttachmentsOf(message)) with { Calendar = CalendarOf(message) };
+            AttachmentsOf(message)) with { Calendar = CalendarOf(message), ListUnsubscribe = Unsubscribe(message.Headers[HeaderId.ListUnsubscribe]), OneClickUnsubscribe = IsOneClick(message.Headers[HeaderId.ListUnsubscribePost], message.Headers[HeaderId.ListUnsubscribe]) };
     }
 
     public Task<IReadOnlyList<AttachmentInfo>> FetchAttachmentsAsync(uint uid, CancellationToken cancellationToken) => GuardAsync(async ct =>

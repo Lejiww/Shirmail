@@ -19,11 +19,24 @@ public sealed partial class ShellViewModel
     /// The application settings, on <paramref name="section"/> (the first one when null). The pages they lead to
     /// (templates, rules, senders, clean-up, accounts) open over them and come back to them once closed.
     /// </summary>
+    private async Task ReopenSettingsAsync(SettingsViewModel restored)
+    {
+        RemoveOverlay(restored);
+        await OpenSettingsAsync(SettingsSection.General);
+        if (Overlay is SettingsViewModel opened)
+        {
+            opened.BackupStatus = restored.BackupStatus;
+        }
+    }
+
     public async Task OpenSettingsAsync(SettingsSection? section)
     {
         var dialog = _services.CreateSettings();
         dialog.Files ??= _services.Files;
         dialog.CloseRequested += (_, _) => RemoveOverlay(dialog);
+        // Settings read from a file: the page is opened again, on the values it now has.
+        dialog.Restored += (_, _) => UiTasks.Observe(ReopenSettingsAsync(dialog));
+        UiTasks.Observe(dialog.LoadStorageAsync());
         var accounts = CreateAccountsPage();
         await accounts.LoadAsync(CancellationToken.None);
         accounts.ManageRequested += (_, id) => UiTasks.Observe(OpenAccountSettingsAsync(id, AccountSettingsSection.General));
@@ -201,15 +214,24 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        if (await ChooseSnoozeTimeAsync() is not { } until)
+        var dialog = new ScheduleSendViewModel(_services.Localizer, _services.Time.GetLocalNow().DateTime, null, "snooze", _services.Time.LocalTimeZone);
+        if (await AskAsync(dialog, h => dialog.Closed += h, dialog.Answer) is not { } until)
         {
             return;
         }
 
-        await snooze.SnoozeAsync(keys, until, CancellationToken.None);
+        if (dialog.UnlessReplied)
+        {
+            await snooze.SnoozeUnlessRepliedAsync(keys, until, CancellationToken.None);
+        }
+        else
+        {
+            await snooze.SnoozeAsync(keys, until, CancellationToken.None);
+        }
+
         await mailbox.HideSnoozedAsync(keys);
         await RefreshSnoozedAsync(CancellationToken.None);
-        Notify(_services.Localizer.Format("snooze.done", ("when", ScheduleSendViewModel.Describe(until.ToLocalTime().DateTime, _services.Localizer))));
+        Notify(_services.Localizer.Format(dialog.UnlessReplied ? "snooze.done.unlessReplied" : "snooze.done", ("when", ScheduleSendViewModel.Describe(until.ToLocalTime().DateTime, _services.Localizer))));
     }
 
     /// <summary>The snoozed messages, with when each one comes back and a way to bring it back now.</summary>
@@ -244,11 +266,12 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        var back = await Task.Run(() => snooze.WakeDueAsync(cancellationToken), cancellationToken);
-        if (back > 0)
+        var woken = await Task.Run(() => snooze.WakeAsync(cancellationToken), cancellationToken);
+        if (woken.Back > 0 || woken.Answered > 0)
         {
-            Notify(_services.Localizer.Plural("snooze.back", back));
+            // The list is shown again first: it clears the message of the status bar.
             await AfterSnoozeChangeAsync(cancellationToken);
+            Notify(woken.Back > 0 ? _services.Localizer.Plural("snooze.back", woken.Back) : _services.Localizer.Plural("snooze.answered", woken.Answered));
             return;
         }
 

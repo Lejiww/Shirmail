@@ -7,6 +7,7 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Icons;
 using Shirmail.Desktop.Localization;
@@ -86,7 +87,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         SelectedReminderDuration = ReminderDurationOptions.First(o => o.Value == Preferences.ReminderNotificationSeconds);
         SelectedRuleDuration = RuleDurationOptions.First(o => o.Value == Preferences.RuleNotificationSeconds);
         CloseToTray = Preferences.CloseToTray;
+        UpdateCheckEnabled = Preferences.UpdateCheckEnabled;
+        UpdateAutoDownload = Preferences.UpdateAutoDownload;
         LoadRemoteImages = Preferences.LoadRemoteImages;
+        ShowImageSenders();
         BlockTrackingPixels = Preferences.BlockTrackingPixels;
         WarnTrackingPixels = Preferences.WarnTrackingPixels;
         GroupConversations = Preferences.GroupConversations;
@@ -101,7 +105,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         Sections =
         [
             new(SettingsSection.General, IconKind.Settings, localizer, "settings.language", "settings.closeToTray.title", "settings.closeToTray",
-                "settings.startWithSystem.title"),
+                "settings.startWithSystem.title", "settings.updates.title", "settings.updates.check.title", "settings.updates.download.title",
+                "settings.backup.title", "settings.backup.heading", "settings.backup.save", "settings.backup.restore"),
             new(SettingsSection.Appearance, IconKind.ThemeSystem, localizer, "settings.theme", "settings.textSize", "settings.density", "settings.accent",
                 "settings.theme.Light", "settings.theme.Dark", "settings.theme.System"),
             new(SettingsSection.Notifications, IconKind.Bell, localizer, "settings.notifications.enabled.title", "settings.notifications.content.title",
@@ -113,7 +118,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             new(SettingsSection.Writing, IconKind.Compose, localizer, "settings.sending.undo", "settings.signature.title", "settings.templates.title"),
             new(SettingsSection.Organize, IconKind.Filter, localizer, "settings.rules.title", "settings.senders.title", "settings.cleanup.title"),
             new(SettingsSection.Downloads, IconKind.Download, localizer, "settings.download.ahead.title", "settings.download.scope",
-                "settings.download.count", "settings.download.size", "settings.download.parallel", "settings.download.syncWindow"),
+                "settings.download.count", "settings.download.size", "settings.download.parallel", "settings.download.syncWindow", "settings.storage.title", "settings.storage.free"),
             new(SettingsSection.Accounts, IconKind.Account, localizer, "settings.accounts.add", "settings.accounts.order"),
             new(SettingsSection.About, IconKind.Info, localizer, "settings.about.licences", "settings.about.license"),
         ];
@@ -144,7 +149,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     {
         SearchText = string.Empty;
         SelectedSection = Sections.First(s => s.Section == section);
+        OpensOnSection = true;
+        SectionRequested?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>A section was asked for by name: where the sections are a list of their own, its page is shown.</summary>
+    public bool OpensOnSection { get; private set; }
+
+    /// <summary>Raised by <see cref="Show"/>.</summary>
+    public event EventHandler? SectionRequested;
 
     private bool Is(SettingsSection section) => SelectedSection?.Section == section;
 
@@ -250,6 +263,145 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         {
             await files.LaunchFileAsync(ThirdPartyNoticesPath, CancellationToken.None);
         }
+    }
+
+    // ---- Room taken on this device -----------------------------------------------------------
+
+    /// <summary>The messages kept on this device, per account (null: not shown).</summary>
+    public DeviceStorage? Storage { get; init; }
+
+    public bool HasStorage => Storage is not null;
+
+    /// <summary>One line per account: its address, what it keeps here, and the button that frees it.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<AccountStorageItem> StorageItems { get; } = [];
+
+    /// <summary>What the last "Free up" did, in a sentence (empty: nothing yet).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStorageStatus))]
+    public partial string StorageStatus { get; set; } = string.Empty;
+
+    public bool HasStorageStatus => StorageStatus.Length > 0;
+
+    /// <summary>Measures what each account keeps on this device.</summary>
+    public async Task LoadStorageAsync()
+    {
+        if (Storage is not { } storage)
+        {
+            return;
+        }
+
+        var accounts = await storage.ListAsync(CancellationToken.None);
+        StorageItems.Clear();
+        foreach (var account in accounts)
+        {
+            StorageItems.Add(new AccountStorageItem(
+                account.AccountId,
+                account.EmailAddress,
+                account.Messages == 0 ? _localizer["settings.storage.none"] : _localizer.Plural("settings.storage.kept", account.Messages, ("size", ByteSize(account.Bytes))),
+                account.Messages > 0,
+                _localizer.Format("settings.storage.free.name", ("account", account.EmailAddress))));
+        }
+    }
+
+    /// <summary>Removes from this device the messages kept for an account; they are read from the server again when opened.</summary>
+    [RelayCommand]
+    private async Task FreeStorageAsync(AccountStorageItem? item)
+    {
+        if (item is null || Storage is not { } storage)
+        {
+            return;
+        }
+
+        var freed = await storage.FreeAsync(item.AccountId, CancellationToken.None);
+        await LoadStorageAsync();
+        StorageStatus = _localizer.Plural("settings.storage.freed", freed, ("account", item.Address));
+    }
+
+    private string ByteSize(long bytes) => bytes switch
+    {
+        >= 1024L * 1024 * 1024 => _localizer.Format("settings.storage.size.gb", ("value", (bytes / (1024d * 1024 * 1024)).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture))),
+        >= 1024 * 1024 => _localizer.Format("settings.storage.size.mb", ("value", (bytes / (1024d * 1024)).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture))),
+        _ => _localizer.Format("settings.storage.size.kb", ("value", Math.Max(1, bytes / 1024).ToString(System.Globalization.CultureInfo.CurrentCulture))),
+    };
+
+    // ---- Settings kept in a file -------------------------------------------------------------
+
+    /// <summary>The settings can be saved to a file and read back: the device has file dialogs.</summary>
+    public bool HasBackup => Files is not null;
+
+    /// <summary>What the last save or restore did, in a sentence (empty: nothing yet).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBackupStatus))]
+    public partial string BackupStatus { get; set; } = string.Empty;
+
+    public bool HasBackupStatus => BackupStatus.Length > 0;
+
+    /// <summary>The settings were replaced by those of a file: the page shows them once opened again.</summary>
+    public event EventHandler? Restored;
+
+    /// <summary>Writes the settings (no account, no password) to a file the user chooses.</summary>
+    [RelayCommand]
+    private async Task BackupSettingsAsync()
+    {
+        if (Files is not { } files)
+        {
+            return;
+        }
+
+        try
+        {
+            var target = await files.SaveFileAsync(_localizer["settings.backup.save"], SettingsBackup.FileName(DateTimeOffset.Now), CancellationToken.None);
+            if (target is null)
+            {
+                return;
+            }
+
+            await using (target)
+            {
+                await target.WriteAsync(SettingsBackup.Write(Preferences), CancellationToken.None);
+            }
+
+            BackupStatus = _localizer["settings.backup.saved"];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogSaveFailed(ex.GetType().Name);
+            BackupStatus = _localizer["settings.backup.saveFailed"];
+        }
+    }
+
+    /// <summary>Replaces the settings by those of a file the user chooses; a file that is not one changes nothing.</summary>
+    [RelayCommand]
+    private async Task RestoreSettingsAsync()
+    {
+        if (Files is not { } files)
+        {
+            return;
+        }
+
+        var picked = await files.PickFilesAsync(_localizer["settings.backup.restore"], CancellationToken.None);
+        if (picked.Count == 0)
+        {
+            return;
+        }
+
+        if (SettingsBackup.Read(picked[0].Content, Preferences) is not { } restored)
+        {
+            BackupStatus = _localizer["settings.backup.invalid"];
+            return;
+        }
+
+        // A language whose file is not on this device falls back to the one in use.
+        restored = restored with { Language = _localizer.SetLanguage(restored.Language) };
+        _saveVersion++;
+        _session.Current = restored;
+        _appearance.Apply(restored);
+        var previous = _saving;
+        _saving = SaveAfterAsync(previous, restored);
+        PendingSave = _saving;
+        await _saving;
+        BackupStatus = _localizer["settings.backup.restored"];
+        Restored?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>The project's donation pages, opened in the browser on request only.</summary>
@@ -524,6 +676,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     partial void OnCloseToTrayChanged(bool value) => Update(p => p with { CloseToTray = value });
 
+    // ---- New versions of Shirmail ----------------------------------------------------------------
+
+    /// <summary>The new version of Shirmail and what can be done about it (none: no Updates group).</summary>
+    public UpdateViewModel? Updates { get; init; }
+
+    public bool HasUpdates => Updates is not null;
+
+    /// <summary>Shirmail looks for a new version by itself, when it starts and once a day.</summary>
+    [ObservableProperty]
+    public partial bool UpdateCheckEnabled { get; set; }
+
+    partial void OnUpdateCheckEnabledChanged(bool value) => Update(p => p with { UpdateCheckEnabled = value });
+
+    /// <summary>A new version found is downloaded at once; installing stays a decision of the user.</summary>
+    [ObservableProperty]
+    public partial bool UpdateAutoDownload { get; set; }
+
+    partial void OnUpdateAutoDownloadChanged(bool value) => Update(p => p with { UpdateAutoDownload = value });
+
+    [RelayCommand]
+    private void OpenUpdatePage()
+    {
+        if (Updates?.Release is { } release)
+        {
+            OpenWebRequested?.Invoke(this, release.Page);
+        }
+    }
+
     // ---- Launch when the session opens ----------------------------------------------------------
 
     private IStartupRegistration? _startup;
@@ -582,6 +762,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public partial bool WarnTrackingPixels { get; set; }
 
     partial void OnLoadRemoteImagesChanged(bool value) => Update(p => p with { LoadRemoteImages = value });
+
+    /// <summary>The senders whose images load without asking, each one added from a message.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ImageSenderItem> ImageSenders { get; } = [];
+
+    public bool HasImageSenders => ImageSenders.Count > 0;
+
+    private void ShowImageSenders()
+    {
+        ImageSenders.Clear();
+        foreach (var address in Preferences.ImageSenders)
+        {
+            ImageSenders.Add(new ImageSenderItem(address, _localizer.Format("settings.privacy.imageSenders.remove", ("sender", address))));
+        }
+
+        OnPropertyChanged(nameof(HasImageSenders));
+    }
+
+    [RelayCommand]
+    private void RemoveImageSender(ImageSenderItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        Update(p => Shirmail.Application.Mail.ImageTrust.Without(p, item.Address));
+        ShowImageSenders();
+    }
 
     partial void OnBlockTrackingPixelsChanged(bool value) => Update(p => p with { BlockTrackingPixels = value });
 
@@ -798,3 +1006,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [LoggerMessage(Level = LogLevel.Warning, Message = "Preferences could not be saved ({ExceptionType})")]
     private partial void LogSaveFailed(string exceptionType);
 }
+
+/// <summary>A sender of the list of trusted image senders, with the accessible name of its Remove button.</summary>
+public sealed record ImageSenderItem(string Address, string RemoveLabel);
+
+/// <summary>An account in the list of what is kept on this device.</summary>
+public sealed record AccountStorageItem(Shirmail.Domain.Accounts.AccountId AccountId, string Address, string Kept, bool CanFree, string FreeLabel);

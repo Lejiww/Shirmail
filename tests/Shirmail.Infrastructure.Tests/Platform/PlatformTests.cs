@@ -31,10 +31,13 @@ public sealed class PlatformTests : IDisposable
     [Fact]
     public async Task Preferences_round_trip_and_leave_no_temporary_file()
     {
-        var saved = new UserPreferences { Theme = AppTheme.Dark, Language = "fr", TextScale = 1.2, Density = UiDensity.Compact, NavigationCollapsed = true, NotificationDetail = NotificationDetail.Sender };
+        var saved = new UserPreferences { Theme = AppTheme.Dark, Language = "fr", TextScale = 1.2, Density = UiDensity.Compact, NavigationCollapsed = true, NotificationDetail = NotificationDetail.Sender, ImageSenders = ["news@example.org"] };
         await Store().SaveAsync(saved, TestContext.Current.CancellationToken);
 
-        Assert.Equal(saved, await Store().LoadAsync(TestContext.Current.CancellationToken));
+        var loaded = await Store().LoadAsync(TestContext.Current.CancellationToken);
+        // A list is compared by its content, the rest of the record by value.
+        Assert.Equal(saved.ImageSenders, loaded.ImageSenders);
+        Assert.Equal(saved, loaded with { ImageSenders = saved.ImageSenders });
         Assert.Equal(["preferences.json"], Directory.GetFiles(_root).Select(Path.GetFileName));
     }
 

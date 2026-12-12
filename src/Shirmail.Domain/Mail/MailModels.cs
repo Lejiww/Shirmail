@@ -123,4 +123,10 @@ public sealed record MessageContent(
 {
     /// <summary>The calendar part of an invitation (untrusted iCalendar text, read by the calendar only), or null.</summary>
     public string? Calendar { get; init; }
+
+    /// <summary>The List-Unsubscribe header of the message, as received (untrusted), or null.</summary>
+    public string? ListUnsubscribe { get; init; }
+
+    /// <summary>The list declares the one-click unsubscribe of RFC 8058.</summary>
+    public bool OneClickUnsubscribe { get; init; }
 }

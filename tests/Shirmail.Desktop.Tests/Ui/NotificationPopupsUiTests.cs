@@ -31,9 +31,14 @@ public sealed class NotificationPopupsUiTests
     }
 
     private static (UiHarness Harness, ShellViewModel Shell, MainWindow Window, NotificationPopupHost Host, Countdowns Countdowns) Open(
-        AppTheme theme = AppTheme.Light, string language = "en", bool calendar = false)
+        AppTheme theme = AppTheme.Light, string language = "en", bool calendar = false, bool archive = false)
     {
         var harness = new UiHarness(language, theme);
+        if (archive)
+        {
+            harness.Server.Add("Archive", Shirmail.Domain.Mail.SpecialFolder.Archive);
+        }
+
         UiHarness.Run(harness.AddAccountAsync);
         var shell = harness.CreateShell();
         var window = harness.ShowMainWindow(shell);
@@ -95,6 +100,72 @@ public sealed class NotificationPopupsUiTests
         UiHarness.Pump();
         Assert.Empty(host.Windows);
         Assert.False(shown.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("read", AppTheme.Light, "en")]
+    [InlineData("archive", AppTheme.Dark, "fr")]
+    [InlineData("delete", AppTheme.Light, "en")]
+    public void The_notification_of_one_message_acts_on_it_without_opening_the_window(string action, AppTheme theme, string language)
+    {
+        var (harness, shell, window, host, _) = Open(theme, language, archive: action == "archive");
+        using var _1 = harness;
+        using var _2 = host;
+        shell.IsWindowActive = false;
+        var activated = false;
+        shell.ActivateRequested += (_, _) => activated = true;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+
+        var popup = Assert.Single(shell.Popups.Items);
+        // "Archive" is offered only to an account that has an Archive folder.
+        string[] expected = action == "archive" ? ["notify.action.read", "notify.action.archive", "notify.action.delete"] : ["notify.action.read", "notify.action.delete"];
+        Assert.Equal(expected.Select(k => harness.Localizer[k]), popup.Actions.Select(a => a.Label));
+        UiHarness.Pump();
+        var shown = Assert.Single(host.Windows);
+        Assert.True(UiHarness.Find<ItemsControl>(shown, "PopupActions").IsVisible);
+        UiHarness.Capture(shown, $"notification-actions-{theme.ToString().ToLowerInvariant()}-{language}");
+
+        popup.Actions.Single(a => a.Label == harness.Localizer[$"notify.action.{action}"]).Command.Execute(null);
+        Assert.Empty(shell.Popups.Items);
+        harness.WaitForServer();
+        var inbox = harness.Server["INBOX"].Messages.Values.Where(m => m.Message.Subject == "Rendez-vous demain").ToList();
+        switch (action)
+        {
+            case "read":
+                UiHarness.WaitUntil(() => harness.Server["INBOX"].Messages.Values.Single(m => m.Message.Subject == "Rendez-vous demain").Message.Flags.HasFlag(Shirmail.Domain.Mail.MessageMarks.Seen), "marked read on the server");
+                break;
+            case "archive":
+                UiHarness.WaitUntil(() => harness.Server["Archive"].Messages.Values.Any(m => m.Message.Subject == "Rendez-vous demain"), "archived on the server");
+                break;
+            default:
+                UiHarness.WaitUntil(() => harness.Server["Trash"].Messages.Values.Any(m => m.Message.Subject == "Rendez-vous demain"), "in the Trash on the server");
+                break;
+        }
+
+        Assert.NotNull(inbox);
+        Assert.False(activated);
+        if (action != "read")
+        {
+            UiHarness.WaitUntil(() => shell.Mailbox!.Messages.All(m => m.Summary.Subject != "Rendez-vous demain"), "gone from the list");
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_notification_about_several_messages_offers_no_action()
+    {
+        var (harness, shell, window, host, _) = Open();
+        using var _1 = harness;
+        using var _2 = host;
+        shell.IsWindowActive = false;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Un", "Un.", UiHarness.Now.AddMinutes(5));
+        harness.Server["INBOX"].Add("Paul", "paul@example.org", "Deux", "Deux.", UiHarness.Now.AddMinutes(6));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+
+        Assert.False(Assert.Single(shell.Popups.Items).HasActions);
         window.Close();
     }
 

@@ -200,6 +200,17 @@
                   <MenuItem Name="MoreMessageDetails" Header="{l:Tr details.open}" Icon="{ui:Icon Shield, SizeKey=Size.Icon.Body}"
                             Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).ShowMessageDetailsCommand, FallbackValue={x:Null}}"
                             IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}" />
+                  <!-- About the sender of the message being read -->
+                  <Separator Name="MoreSenderSeparator" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}" />
+                  <MenuItem Name="MoreUnsubscribe" Header="{l:Tr sender.unsubscribe}" Icon="{ui:Icon Bell, SizeKey=Size.Icon.Body}"
+                            Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).UnsubscribeFromSenderCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasUnsubscribe, FallbackValue=False}" />
+                  <MenuItem Name="MoreDeleteAllFromSender" Header="{l:Tr sender.deleteAll}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}"
+                            Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).DeleteAllFromSenderCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}" />
+                  <MenuItem Name="MoreBlockSender" Header="{l:Tr sender.block}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Body}"
+                            Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).BlockSenderCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSenderLists, FallbackValue=False}" />
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
@@ -233,13 +244,22 @@
         </Border>
 
         <!-- Subject + position -->
-        <Grid Grid.Row="1" Name="TitleRow" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="24,18,16,0">
+        <Grid Grid.Row="1" Name="TitleRow" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="24,18,16,0">
           <TextBlock Name="ReadingSubject" Classes="readingTitle" Text="{Binding Reading.Message.Subject, FallbackValue=''}" VerticalAlignment="Center" MaxLines="3" />
           <TextBlock Grid.Column="1" Name="PositionText" Classes="secondary" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="16,0,6,0" />
           <Button Grid.Column="2" Name="PreviousButton" Classes="icon" Command="{Binding SelectPreviousCommand}" Content="{ui:Icon Previous}"
                   AutomationProperties.Name="{l:Tr reading.previous}" ToolTip.Tip="{l:Tr reading.previous}" />
           <Button Grid.Column="3" Name="NextButton" Classes="icon" Command="{Binding SelectNextCommand}" Content="{ui:Icon Next}"
                   AutomationProperties.Name="{l:Tr reading.next}" ToolTip.Tip="{l:Tr reading.next}" />
+          <!-- A mailing list that says how to leave it: one press, under its subject (which takes the second row on a narrow screen) -->
+          <Button Grid.Row="2" Grid.ColumnSpan="4" Name="UnsubscribeButton" Classes="icon" Width="NaN" Height="NaN" Padding="0,4" HorizontalAlignment="Left"
+                  Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).UnsubscribeFromSenderCommand, FallbackValue={x:Null}}"
+                  IsVisible="{Binding Reading.CanUnsubscribe}" ToolTip.Tip="{l:Tr sender.unsubscribe.tip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ContentControl Content="{ui:Icon Bell, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr sender.unsubscribe.fromList}" Foreground="{DynamicResource Brush.Text.Link}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="Medium" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </Grid>
 
         <!-- Sender (a conversation shows it on the card of each message) -->

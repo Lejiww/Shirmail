@@ -28,11 +28,12 @@ public sealed partial class SnoozedViewModel(SnoozeMessages snooze, AccountId ac
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        var conditional = await snooze.ListUnlessRepliedAsync(accountId, cancellationToken);
         var rows = (await snooze.ListAsync(accountId, cancellationToken)).Select(entry => new SnoozedRowViewModel(
             entry.Message.Key,
             entry.Message.From?.Name ?? entry.Message.From?.Address ?? string.Empty,
             string.IsNullOrWhiteSpace(entry.Message.Subject) ? localizer["message.subject.empty"] : entry.Message.Subject,
-            localizer.Format("snooze.backAt", ("when", ScheduleSendViewModel.Describe(entry.Until.ToLocalTime().DateTime, localizer))))).ToList();
+            localizer.Format(conditional.Contains(entry.Message.Key) ? "snooze.backAt.unlessReplied" : "snooze.backAt", ("when", ScheduleSendViewModel.Describe(entry.Until.ToLocalTime().DateTime, localizer))))).ToList();
 
         // Rows still there keep their place, selection and focus (a message brought back leaves alone).
         ListMerge.Apply(Items, rows, r => r.Key, r => r.Key, r => r, (shown, row) => shown == row);

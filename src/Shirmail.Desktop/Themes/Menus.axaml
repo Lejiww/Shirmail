@@ -27,7 +27,7 @@
     <Setter Property="CornerRadius" Value="{DynamicResource Radius.Menu}" />
     <Setter Property="Padding" Value="6" />
     <Setter Property="MinWidth" Value="232" />
-    <Setter Property="MaxWidth" Value="440" />
+    <Setter Property="MaxWidth" Value="560" />
     <Setter Property="FontSize" Value="{DynamicResource FontSize.Body}" />
     <Setter Property="Focusable" Value="True" />
     <!-- Our own rounded shadow instead of the rectangular one of the system; the panel opens at the pointer. -->

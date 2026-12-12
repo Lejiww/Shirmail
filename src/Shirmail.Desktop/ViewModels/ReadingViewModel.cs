@@ -544,6 +544,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     public bool HasBlockedImages => BlockedRemoteImages > 0;
 
+    partial void OnBlockedRemoteImagesChanged(int value) => OnPropertyChanged(nameof(CanTrustImages));
+
     public string BlockedImagesText => _localizer.Plural("reading.remoteImagesBlocked", BlockedRemoteImages);
 
     public bool ShowTrackerNotice => TrackingPixels > 0 && _preferences.Current.WarnTrackingPixels && !TrackerNoticeDismissed;
@@ -674,6 +676,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         await thread;
         _settled = ReferenceEquals(_pending, message) && !cancellationToken.IsCancellationRequested;
         await LoadRemoteImagesAsync();
+        await LoadTrustedImagesAsync(message);
     }
 
     /// <summary>Empties the pane for <paramref name="message"/> (or for nothing).</summary>
@@ -684,6 +687,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         _account = message?.Owner ?? _mailboxAccount;
         Message = message;
         Content = null;
+        OnPropertyChanged(nameof(UnsubscribeOptions));
+        OnPropertyChanged(nameof(CanUnsubscribe));
         Invitation = null;
         ClosePreview();
         Attachments.Clear();
@@ -752,6 +757,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         }
 
         Content = content;
+        OnPropertyChanged(nameof(UnsubscribeOptions));
+        OnPropertyChanged(nameof(CanUnsubscribe));
         if (Meetings is { } meetings && content.Calendar is not null)
         {
             var card = await InvitationCardViewModel.CreateAsync(content.Calendar, _account, meetings, _feedback, _localizer, CalendarZone, message.Summary.From?.Address, cancellationToken);
@@ -833,6 +840,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         var reading = new ReadingViewModel(_account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer)
         {
             IsConversationEntry = true,
+            Headers = Headers,
+            PreferencesStore = PreferencesStore,
             Meetings = Meetings,
             CalendarZone = CalendarZone,
             _previewTarget = this,
@@ -894,6 +903,120 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void KeepTrackersBlocked() => TrackerNoticeDismissed = true;
+
+    /// <summary>How the message read offers to leave its mailing list (nothing: it offers no way).</summary>
+    public UnsubscribeOptions UnsubscribeOptions => UnsubscribeOptions.Parse(Content?.ListUnsubscribe, Content?.OneClickUnsubscribe ?? false);
+
+    /// <summary>The message comes from a mailing list that says how to leave it: "Unsubscribe" is shown by its subject.</summary>
+    public bool CanUnsubscribe => UnsubscribeOptions.Best != UnsubscribeWay.None;
+
+    // ---- Images of a sender the user chose to trust -------------------------------------------------
+
+    /// <summary>Reads the proofs of origin of a message from the server (none: trusting a sender is not offered).</summary>
+    public MessageHeaders? Headers { get; init; }
+
+    /// <summary>Where the list of trusted senders is kept.</summary>
+    public Shirmail.Application.Preferences.IPreferencesStore? PreferencesStore { get; init; }
+
+    /// <summary>Why the images of a trusted sender were not loaded this time (empty: nothing to say).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasImageTrustNotice))]
+    public partial string ImageTrustNotice { get; set; } = string.Empty;
+
+    public bool HasImageTrustNotice => ImageTrustNotice.Length > 0;
+
+    /// <summary>"Always for this sender" is offered: images are blocked, and the sender is not trusted yet.</summary>
+    public bool CanTrustImages => Headers is not null && HasBlockedImages && !_preferences.Current.LoadRemoteImages
+        && ImageTrust.Normalize(SenderAddress) is not null && !ImageTrust.IsTrusted(_preferences.Current, SenderAddress);
+
+    /// <summary>The message at hand proves it comes from its sender's domain; null when the server could not be asked.</summary>
+    private async Task<bool?> IsOriginProvenAsync(MessageItemViewModel message)
+    {
+        if (Headers is not { } headers)
+        {
+            return null;
+        }
+
+        try
+        {
+            var read = await Task.Run(() => headers.LoadAsync(_account.Id, message.Summary.Key, CancellationToken.None));
+            return read.Succeeded ? ImageTrust.IsProven(read.Origin, message.Summary.From?.Address) : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A message of a trusted sender: its images load by themselves only when this very message proves where it
+    /// comes from. Otherwise they stay blocked, and the reason is said.
+    /// </summary>
+    private async Task LoadTrustedImagesAsync(MessageItemViewModel message)
+    {
+        if (_imagesRequested || BlockedRemoteImages == 0 || !ImageTrust.IsTrusted(_preferences.Current, message.Summary.From?.Address))
+        {
+            return;
+        }
+
+        var proven = await IsOriginProvenAsync(message);
+        if (!ReferenceEquals(_pending, message) || _imagesRequested)
+        {
+            return;
+        }
+
+        if (proven == true)
+        {
+            _imagesRequested = true;
+            await LoadRemoteImagesAsync();
+        }
+        else
+        {
+            ImageTrustNotice = _localizer[proven is null ? "reading.images.trust.unchecked" : "reading.images.trust.unproven"];
+        }
+    }
+
+    /// <summary>
+    /// "Always for this sender": asked and confirmed by the user, and accepted only when the message at hand
+    /// proves it comes from that sender. The images of this message are then loaded.
+    /// </summary>
+    [RelayCommand]
+    private async Task AlwaysLoadImagesAsync()
+    {
+        if (Message is not { } message || ImageTrust.Normalize(SenderAddress) is not { } sender)
+        {
+            return;
+        }
+
+        if (!await _feedback.ConfirmAsync(_localizer.Format("reading.images.trust.title", ("sender", sender)), _localizer["reading.images.trust.text"], _localizer["reading.images.trust.confirm"], destructive: false))
+        {
+            return;
+        }
+
+        var proven = await IsOriginProvenAsync(message);
+        if (!ReferenceEquals(Message, message))
+        {
+            return;
+        }
+
+        if (proven != true)
+        {
+            ImageTrustNotice = _localizer[proven is null ? "reading.images.trust.unchecked" : "reading.images.trust.refused"];
+            return;
+        }
+
+        var preferences = ImageTrust.With(_preferences.Current, sender).Normalize();
+        _preferences.Current = preferences;
+        if (PreferencesStore is { } store)
+        {
+            await store.SaveAsync(preferences, CancellationToken.None);
+        }
+
+        ImageTrustNotice = string.Empty;
+        OnPropertyChanged(nameof(CanTrustImages));
+        _feedback.Notify(_localizer.Format("reading.images.trust.done", ("sender", sender)));
+        await LoadImagesAsync();
+    }
 
     /// <summary>
     /// Second render, with the images the policy allows. Superseded when another message is shown;
@@ -964,6 +1087,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         _storedHtml = null;
         _imagesRequested = false;
         _trackersRequested = false;
+        ImageTrustNotice = string.Empty;
         IsLoadingImages = false;
         HighlightTrackers = false;
         TrackerNoticeDismissed = false;

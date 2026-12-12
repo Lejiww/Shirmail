@@ -34,6 +34,8 @@
     <KeyBinding Gesture="Ctrl+D1" Command="{Binding ShowMailCommand}" />
     <KeyBinding Gesture="Ctrl+D2" Command="{Binding ShowCalendarCommand}" />
     <KeyBinding Gesture="Ctrl+F" Command="{Binding FocusSearchCommand}" />
+    <KeyBinding Gesture="Ctrl+K" Command="{Binding OpenCommandBarCommand}" />
+    <KeyBinding Gesture="F1" Command="{Binding OpenCommandBarCommand}" />
     <KeyBinding Gesture="Ctrl+R" Command="{Binding Mailbox.ReplyCommand, FallbackValue={x:Null}}" />
     <KeyBinding Gesture="Ctrl+Shift+R" Command="{Binding Mailbox.ReplyAllCommand, FallbackValue={x:Null}}" />
     <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding Mailbox.ForwardCommand, FallbackValue={x:Null}}" />
@@ -96,6 +98,9 @@
     <DataTemplate DataType="vm:ConfirmViewModel">
       <v:ConfirmView />
     </DataTemplate>
+    <DataTemplate DataType="vm:CommandBarViewModel">
+      <v:CommandBarView />
+    </DataTemplate>
     <DataTemplate DataType="vm:ComposeViewModel">
       <v:ComposeView />
     </DataTemplate>
@@ -109,6 +114,7 @@
         <DockPanel.ContextMenu>
           <ContextMenu>
             <MenuItem Header="{l:Tr folder.menu.markRead}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}" IsVisible="{Binding HasUnread}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).MarkFolderReadCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <MenuItem Header="{l:Tr folder.menu.empty}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" IsVisible="{Binding CanEmpty}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).EmptyFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <Separator IsVisible="{Binding HasUnread}" />
             <MenuItem Header="{l:Tr folder.menu.newSubfolder}" Icon="{ui:Icon Add, SizeKey=Size.Icon.Small}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <MenuItem Header="{l:Tr folder.menu.newFolder}" Icon="{ui:Icon Folder, SizeKey=Size.Icon.Small}" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).NewTopFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
@@ -119,7 +125,7 @@
           </ContextMenu>
         </DockPanel.ContextMenu>
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-          <Border Width="{Binding Depth, Converter={StaticResource FolderIndent}}" />
+          <Border Classes="folderIndent" Width="{Binding Depth, Converter={StaticResource FolderIndent}}" />
           <Canvas Width="0" Height="16" VerticalAlignment="Center" IsVisible="{Binding HasChildren}">
             <!-- The pointer's way to fold; from the keyboard, Left and Right do it on the row. -->
             <Button Canvas.Left="-12" Classes="icon folderChevron" Width="12" Height="16" Padding="0" Command="{Binding ToggleExpandedCommand}" Focusable="False"
@@ -145,7 +151,7 @@
 
     <!-- A folder of an account other than the one shown: a click opens that account on it. -->
     <DataTemplate x:Key="NavFolder" x:DataType="vm:FolderItemViewModel">
-      <Button Classes="icon navButton otherFolder" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0" IsVisible="{Binding IsShown}"
+      <Button Classes="icon navButton navRow otherFolder" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" IsVisible="{Binding IsShown}"
               Margin="0,0,0,1" Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenAccountFolderCommand}" CommandParameter="{Binding}"
               AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Folder.Path}" ToolTip.Placement="Right" ToolTip.ShowDelay="350"
               Content="{Binding}" ContentTemplate="{StaticResource FolderRow}" />
@@ -191,8 +197,17 @@
         </MenuItem.Styles>
       </MenuItem>
       <Separator />
-      <MenuItem Header="{l:Tr rules.fromMessage}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasRules, FallbackValue=False}"
-                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CreateRuleFromMessageCommand, FallbackValue={x:Null}}" />
+      <!-- About the sender: one entry, so that the menu stays short -->
+      <MenuItem Name="SenderMenu" Header="{l:Tr menu.sender}" Icon="{ui:Icon User, SizeKey=Size.Icon.Small}">
+        <MenuItem Header="{l:Tr sender.unsubscribe}" Icon="{ui:Icon Bell, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasUnsubscribe, FallbackValue=False}"
+                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).UnsubscribeFromSenderCommand, FallbackValue={x:Null}}" />
+        <MenuItem Header="{l:Tr sender.deleteAll}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}"
+                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).DeleteAllFromSenderCommand, FallbackValue={x:Null}}" />
+        <MenuItem Header="{l:Tr sender.block}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasSenderLists, FallbackValue=False}"
+                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).BlockSenderCommand, FallbackValue={x:Null}}" />
+        <MenuItem Header="{l:Tr rules.fromMessage}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasRules, FallbackValue=False}"
+                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).CreateRuleFromMessageCommand, FallbackValue={x:Null}}" />
+      </MenuItem>
       <MenuItem Header="{l:Tr snooze.action}" Icon="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}" />
       <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="Delete"
@@ -203,7 +218,7 @@
     <DataTemplate x:Key="AccountSection" x:DataType="vm:AccountItemViewModel">
       <StackPanel Spacing="2" Margin="0,8,0,0">
         <Grid ColumnDefinitions="*,Auto">
-        <Button Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+        <Button Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenAccountHeaderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding Address}">
           <Button.ContextMenu>
             <ContextMenu>
@@ -215,11 +230,11 @@
             </ContextMenu>
           </Button.ContextMenu>
           <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-            <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+            <Panel Classes="navChevron" Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
               <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsExpanded}" />
               <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsExpanded}" />
             </Panel>
-            <c:AccountAvatar Grid.Column="1" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center" BrushKey="{Binding AvatarBrushKey}" Initial="{Binding Initial}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+            <c:AccountAvatar Grid.Column="1" Classes="navAvatar" Width="20" Height="20" VerticalAlignment="Center" BrushKey="{Binding AvatarBrushKey}" Initial="{Binding Initial}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
             <TextBlock Grid.Column="2" Classes="navLabel" Text="{Binding Address}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <Panel Grid.Column="3" Classes="navBadge">
               <Border Classes="badge" IsVisible="{Binding HasUnread}">
@@ -228,18 +243,18 @@
             </Panel>
           </Grid>
         </Button>
-        <Button Grid.Column="1" Classes="icon small accountHealth" IsVisible="{Binding HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
+        <Panel Grid.Column="1" Classes="navExtra"><Button Classes="icon small accountHealth" IsVisible="{Binding HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).FixAccountCommand}" CommandParameter="{Binding}"
                 ToolTip.Tip="{Binding HealthText, FallbackValue=''}" AutomationProperties.Name="{Binding HealthText, FallbackValue=''}">
           <Panel>
             <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding IsOffline, FallbackValue=False}" />
             <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding !IsOffline, FallbackValue=False}" />
           </Panel>
-        </Button>
+        </Button></Panel>
         </Grid>
         <StackPanel IsVisible="{Binding IsExpanded}" Spacing="2">
           <ItemsControl ItemsSource="{Binding SystemFolders}" ItemTemplate="{StaticResource NavFolder}" />
-          <Button Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0,10,0"
+          <Button Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                   Command="{Binding ToggleUserFoldersCommand}" IsVisible="{Binding HasUserFolders}" AutomationProperties.Name="{Binding UserFoldersTitle}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Panel Width="14">
@@ -306,6 +321,25 @@
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
+    <!-- Rows of the navigation: their padding and alignment are styles, so that the collapsed navigation can centre them -->
+    <Style Selector="Button.navRow">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="12,0,10,0" />
+    </Style>
+    <Style Selector="Button.navRowLeft">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="12,0,10,0" />
+    </Style>
+    <Style Selector="Button.accountHeader">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="6,0,10,0" />
+    </Style>
+    <Style Selector="UniformGrid#ModeSwitch">
+      <Setter Property="Columns" Value="2" />
+    </Style>
+    <Style Selector="Border#NavigationPane :is(Control).navAvatar">
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
     <Style Selector="Border#NavigationPane.collapsed">
       <Setter Property="Width" Value="{DynamicResource Width.Navigation.Collapsed}" />
     </Style>
@@ -345,6 +379,13 @@
     <Style Selector="Border#NavigationPane.collapsed Button.navButton">
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Collapsed: an account is its picture alone, a folder its icon alone, whatever its depth -->
+    <Style Selector="Border#NavigationPane.collapsed :is(Control).navAvatar">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Border#NavigationPane.collapsed Panel.navChevron, Border#NavigationPane.collapsed Panel.navExtra, Border#NavigationPane.collapsed Border.folderIndent, Border#NavigationPane.collapsed Button.folderChevron">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border#NavigationPane.collapsed Border.divider">
       <Setter Property="Margin" Value="4,4,4,8" />
@@ -789,7 +830,7 @@
         <Grid Name="NavigationLayout" RowDefinitions="Auto,*,Auto">
           <StackPanel Name="NavigationTop" Margin="12,12,12,0" Spacing="2">
             <!-- Mail or Calendar (Ctrl+1, Ctrl+2) -->
-            <UniformGrid Name="ModeSwitch" Columns="2" Margin="0,0,0,10" IsVisible="{Binding HasCalendar}">
+            <UniformGrid Name="ModeSwitch" Margin="0,0,0,10" IsVisible="{Binding HasCalendar}">
               <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMailCommand}"
                       AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{l:Tr nav.mail.tip}">
@@ -844,15 +885,15 @@
           <StackPanel Name="NavigationContent" Margin="12,0,12,12" Spacing="2">
             <!-- Views over every account at once (unified): a section of its own, folded like an account -->
             <StackPanel Name="ViewsSection" Spacing="2" IsVisible="{Binding HasSeveralAccounts}">
-              <Button Name="UnifiedHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+              <Button Name="UnifiedHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                       Command="{Binding ToggleUnifiedCommand}" ToolTip.Tip="{Binding UnifiedTip}" AutomationProperties.Name="{Binding UnifiedAccessibleName}">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                  <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+                  <Panel Classes="navChevron" Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
                     <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsUnifiedExpanded}" />
                     <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsUnifiedExpanded}" />
                   </Panel>
                   <!-- The colours of the accounts, side by side: these views gather all of them -->
-                  <ItemsControl Grid.Column="1" Name="UnifiedAccountDots" ItemsSource="{Binding Accounts}" VerticalAlignment="Center" Margin="0,0,8,0">
+                  <ItemsControl Grid.Column="1" Name="UnifiedAccountDots" Classes="navAvatar" ItemsSource="{Binding Accounts}" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="-4" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
@@ -948,7 +989,7 @@
             <!-- The account shown: the mailbox's own lists (selection, keyboard, drag and drop) -->
             <StackPanel Name="CurrentAccountSection" Spacing="2" Margin="0,8,0,0" IsVisible="{Binding HasAccounts}">
               <Grid ColumnDefinitions="*,Auto">
-                <Button Name="CurrentAccountHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"
+                <Button Name="CurrentAccountHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                         Command="{Binding ToggleCurrentAccountCommand}" ToolTip.Tip="{Binding CurrentAccount.Address, FallbackValue=''}"
                         AutomationProperties.Name="{Binding CurrentAccount.AccessibleName, FallbackValue=''}">
                   <Button.ContextMenu>
@@ -961,11 +1002,11 @@
                     </ContextMenu>
                   </Button.ContextMenu>
                   <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                    <Panel Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
+                    <Panel Classes="navChevron" Width="14" Margin="0,0,4,0" VerticalAlignment="Center">
                       <ContentControl Content="{ui:Icon Expand, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding IsCurrentAccountExpanded}" />
                       <ContentControl Content="{ui:Icon Next, SizeKey=Size.Icon.Tiny}" Foreground="{DynamicResource Brush.Nav.Muted}" IsVisible="{Binding !IsCurrentAccountExpanded}" />
                     </Panel>
-                    <c:AccountAvatar Grid.Column="1" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center" BrushKey="{Binding CurrentAccount.AvatarBrushKey, FallbackValue='Brush.Avatar.0'}" Initial="{Binding CurrentAccount.Initial, FallbackValue=''}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding CurrentAccount.Picture, FallbackValue={x:Null}}" IsLogo="{Binding CurrentAccount.PictureIsLogo, FallbackValue=False}" />
+                    <c:AccountAvatar Grid.Column="1" Classes="navAvatar" Width="20" Height="20" VerticalAlignment="Center" BrushKey="{Binding CurrentAccount.AvatarBrushKey, FallbackValue='Brush.Avatar.0'}" Initial="{Binding CurrentAccount.Initial, FallbackValue=''}" FontSize="{DynamicResource FontSize.Caption}" Picture="{Binding CurrentAccount.Picture, FallbackValue={x:Null}}" IsLogo="{Binding CurrentAccount.PictureIsLogo, FallbackValue=False}" />
                     <TextBlock Grid.Column="2" Name="CurrentAccountLabel" Classes="navLabel" Text="{Binding CurrentAccount.Address, FallbackValue=''}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     <Panel Grid.Column="3" Classes="navBadge">
                       <Border Classes="badge" IsVisible="{Binding !IsCurrentAccountExpanded}">
@@ -974,14 +1015,14 @@
                     </Panel>
                   </Grid>
                 </Button>
-                <Button Grid.Column="1" Name="CurrentAccountHealth" Classes="icon small accountHealth" IsVisible="{Binding CurrentAccount.HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
+                <Panel Grid.Column="1" Classes="navExtra"><Button Name="CurrentAccountHealth" Classes="icon small accountHealth" IsVisible="{Binding CurrentAccount.HasProblem, FallbackValue=False}" VerticalAlignment="Center" Margin="2,0,0,0"
                         Command="{Binding FixAccountCommand}" CommandParameter="{Binding CurrentAccount}"
                         ToolTip.Tip="{Binding CurrentAccount.HealthText, FallbackValue=''}" AutomationProperties.Name="{Binding CurrentAccount.HealthText, FallbackValue=''}">
                   <Panel>
                     <ContentControl Content="{ui:Icon Offline, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding CurrentAccount.IsOffline, FallbackValue=False}" />
                     <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding !CurrentAccount.IsOffline, FallbackValue=False}" />
                   </Panel>
-                </Button>
+                </Button></Panel>
               </Grid>
               <StackPanel Name="CurrentAccountFolders" Spacing="2" IsVisible="{Binding IsCurrentAccountExpanded}">
               <ListBox Name="SystemFolderList" Classes="nav tree" IsVisible="{Binding HasAccounts}"
@@ -1019,7 +1060,7 @@
 
               <StackPanel Classes="navSection" Spacing="2" IsVisible="{Binding Mailbox.HasUserFolders, FallbackValue=False}">
                 <Grid ColumnDefinitions="*,Auto">
-                  <Button Name="CurrentUserFoldersToggle" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0,10,0"
+                  <Button Name="CurrentUserFoldersToggle" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                           Command="{Binding ToggleCurrentUserFoldersCommand}" AutomationProperties.Name="{Binding CurrentAccount.UserFoldersTitle, FallbackValue=''}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Panel Width="14">
@@ -1029,10 +1070,10 @@
                       <TextBlock Classes="navLabel" Text="{Binding CurrentAccount.UserFoldersTitle, FallbackValue=''}" />
                     </StackPanel>
                   </Button>
-                  <Button Grid.Column="1" Name="NewFolderButton" Classes="icon small" VerticalAlignment="Center" Margin="2,0,4,0" IsVisible="{Binding CanManageFolders}"
+                  <Panel Grid.Column="1" Classes="navExtra"><Button Name="NewFolderButton" Classes="icon small" VerticalAlignment="Center" Margin="2,0,4,0" IsVisible="{Binding CanManageFolders}"
                           Command="{Binding NewTopFolderCommand}" ToolTip.Tip="{l:Tr folder.menu.newFolder}" AutomationProperties.Name="{l:Tr folder.menu.newFolder}">
                     <ContentControl Content="{ui:Icon Add, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Nav.Muted}" />
-                  </Button>
+                  </Button></Panel>
                 </Grid>
                 <ListBox Name="UserFolderList" Classes="nav tree" ItemsSource="{Binding Mailbox.UserFolders}" IsVisible="{Binding ShowCurrentUserFolders}"
                          AutomationProperties.Name="{l:Tr nav.folders}" ItemTemplate="{StaticResource FolderRow}" />
@@ -1047,21 +1088,36 @@
 
             <StackPanel Grid.Row="2" Name="AccountActions" Spacing="2" Margin="12,0,12,12" IsVisible="{Binding HasAccounts}">
               <Border Classes="divider" Margin="4,0,4,8" />
-              <Button Name="NavAddAccount" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+              <Button Name="NavUpdate" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
+                      Command="{Binding OpenUpdatesCommand}" IsVisible="{Binding Updates.IsAttention, FallbackValue=False}"
+                      AutomationProperties.Name="{Binding Updates.AttentionText, FallbackValue=''}" ToolTip.Tip="{Binding Updates.AttentionText, FallbackValue=''}">
+                <StackPanel Orientation="Horizontal">
+                  <ui:IconView Classes="navIcon" Kind="Download" Foreground="{DynamicResource Brush.Primary}" />
+                  <TextBlock Classes="navLabel" Text="{Binding Updates.AttentionText, FallbackValue=''}" FontWeight="SemiBold" />
+                </StackPanel>
+              </Button>
+              <Button Name="NavAddAccount" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                       Command="{Binding AddAccountCommand}" AutomationProperties.Name="{l:Tr nav.addAccount}" ToolTip.Tip="{l:Tr nav.addAccount}">
                 <StackPanel Orientation="Horizontal">
                   <ui:IconView Classes="navIcon" Kind="Add" />
                   <TextBlock Classes="navLabel" Text="{l:Tr nav.addAccount}" />
                 </StackPanel>
               </Button>
-              <Button Name="NavCleanup" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+              <Button Name="NavCleanup" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                       Command="{Binding OpenCleanupCommand}" IsVisible="{Binding HasCleanup}" AutomationProperties.Name="{l:Tr cleanup.title}" ToolTip.Tip="{l:Tr cleanup.tip}">
                 <StackPanel Orientation="Horizontal">
                   <ui:IconView Classes="navIcon" Kind="Trash" />
                   <TextBlock Classes="navLabel" Text="{l:Tr cleanup.title}" />
                 </StackPanel>
               </Button>
-              <Button Name="NavManageAccounts" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+              <Button Name="NavRules" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
+                      Command="{Binding OpenRulesPageCommand}" IsVisible="{Binding HasRules}" AutomationProperties.Name="{l:Tr rules.title}" ToolTip.Tip="{l:Tr settings.rules.text}">
+                <StackPanel Orientation="Horizontal">
+                  <ui:IconView Classes="navIcon" Kind="Filter" />
+                  <TextBlock Classes="navLabel" Text="{l:Tr rules.title}" />
+                </StackPanel>
+              </Button>
+              <Button Name="NavManageAccounts" Classes="icon navButton navRowLeft" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch"
                       Command="{Binding OpenAccountsCommand}" AutomationProperties.Name="{l:Tr nav.manageAccounts}" ToolTip.Tip="{l:Tr nav.manageAccounts}">
                 <StackPanel Orientation="Horizontal">
                   <ui:IconView Classes="navIcon" Kind="User" />

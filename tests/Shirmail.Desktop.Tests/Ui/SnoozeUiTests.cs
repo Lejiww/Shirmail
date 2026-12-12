@@ -5,6 +5,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Preferences;
+using Shirmail.Domain.Mail;
 using Shirmail.Desktop.ViewModels;
 
 namespace Shirmail.Desktop.Tests.Ui;
@@ -76,6 +77,61 @@ public sealed class SnoozeUiTests
         UiHarness.Run(() => page.BringBackCommand.ExecuteAsync(row));
         Assert.True(page.IsEmpty);
         UiHarness.WaitUntil(() => mailbox.Messages.Any(m => m.Summary.Subject == subject), "message back");
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_snooze_only_if_nobody_replies_reminds_or_stays_quiet(bool replied)
+    {
+        using var harness = new UiHarness("fr", AppTheme.Dark);
+        harness.Server["INBOX"].Add("Sam", "sam@example.org", "Devis en attente", "Je reviens vers vous.", UiHarness.Now.AddMinutes(40), seen: true, messageId: "<quote-1@example.org>");
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Summary.Subject == "Devis en attente");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+
+        var snoozing = shell.SnoozeCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ScheduleSendViewModel, "snooze dialog");
+        var dialog = (ScheduleSendViewModel)shell.Overlay!;
+        UiHarness.Pump();
+        var box = UiHarness.Find<CheckBox>(window, "UnlessRepliedBox");
+        Assert.True(box.IsVisible);
+        box.IsChecked = true;
+        Assert.True(dialog.UnlessReplied);
+        UiHarness.Pump();
+        UiHarness.Capture(window, "snooze-dialog-unless-replied");
+        dialog.SelectCommand.Execute(dialog.Options.Single(o => o.Key == "tomorrowMorning"));
+        dialog.ConfirmCommand.Execute(null);
+        UiHarness.Run(() => snoozing);
+        Assert.DoesNotContain(mailbox.Messages, m => m.Summary.Subject == "Devis en attente");
+
+        // The page of snoozed messages says the condition.
+        UiHarness.Run(() => shell.OpenSnoozedCommand.ExecuteAsync(null));
+        var page = Assert.IsType<SnoozedViewModel>(shell.Overlay);
+        Assert.Contains(page.Items, r => r.BackText.Contains(harness.Localizer.Format("snooze.backAt.unlessReplied", ("when", string.Empty)).Split(',')[^1].Trim(), StringComparison.Ordinal));
+        UiHarness.Pump();
+        UiHarness.Capture(window, "snoozed-list-unless-replied");
+        ((IOverlayPage)page).RequestClose();
+
+        if (replied)
+        {
+            harness.Server["INBOX"].Add("Sam", "sam@example.org", "Re: Devis en attente", "Voici le devis.", harness.Time.GetUtcNow().AddHours(2), inReplyTo: "<quote-1@example.org>");
+            UiHarness.Run(() => harness.Sync.ExecuteAsync(account.Id, null, CancellationToken.None));
+        }
+
+        harness.Time.Advance(TimeSpan.FromDays(1.5));
+        UiHarness.Run(() => shell.WakeSnoozedAsync(CancellationToken.None));
+        harness.WaitForServer();
+        UiHarness.WaitUntil(() => shell.SnoozedCount == 0, "snooze over");
+        var seen = harness.Server["INBOX"].Messages.Values.Single(m => m.Message.Subject == "Devis en attente").Message.Flags.HasFlag(MessageMarks.Seen);
+        // Answered: back as it was, read, with a word in the status bar; otherwise unread, to stand out.
+        Assert.Equal(replied, seen);
+        Assert.Equal(harness.Localizer.Plural(replied ? "snooze.answered" : "snooze.back", 1), shell.StatusMessage);
         window.Close();
     }
 }

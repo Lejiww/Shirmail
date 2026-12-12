@@ -42,7 +42,7 @@
           BorderThickness="1"
           CornerRadius="{DynamicResource Radius.Menu}"
           BoxShadow="{DynamicResource Shadow.Menu}">
-    <Grid ColumnDefinitions="*,Auto">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <!-- Pressed anywhere: opens what the notification is about -->
       <Button Name="PopupOpen" Classes="popupBody" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding AccessibleName}">
         <StackPanel Margin="14,12,4,14" Spacing="4">
@@ -63,6 +63,24 @@
       <Button Grid.Column="1" Name="PopupClose" Classes="icon close" VerticalAlignment="Top" Margin="0,6,6,0"
               Command="{Binding CloseCommand}" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
               AutomationProperties.Name="{l:Tr notify.close}" ToolTip.Tip="{l:Tr notify.close}" />
+      <!-- What can be done at once, without opening the window -->
+      <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" Name="PopupActions" ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}" Margin="12,0,6,6">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:NotificationActionViewModel">
+            <Button Classes="outline" Margin="0,0,6,6" Command="{Binding Command}" AutomationProperties.Name="{Binding Label}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ui:IconView Kind="{Binding Icon}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </Grid>
   </Border>
 </Window>

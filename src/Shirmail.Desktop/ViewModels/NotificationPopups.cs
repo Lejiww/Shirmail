@@ -22,8 +22,13 @@ public sealed partial class NotificationPopupViewModel : ObservableObject, IDisp
     private readonly Action? _clicked;
     private CancellationTokenSource? _countdown;
 
-    internal NotificationPopupViewModel(NotificationPopupsViewModel owner, NotificationKind kind, string title, string body, Action? clicked, TimeSpan duration)
+    internal NotificationPopupViewModel(NotificationPopupsViewModel owner, NotificationKind kind, string title, string body, Action? clicked, TimeSpan duration, IReadOnlyList<NotificationAction>? actions = null)
     {
+        Actions = [.. (actions ?? []).Select(a => new NotificationActionViewModel(a.Label, a.Icon, new RelayCommand(() =>
+        {
+            Close();
+            a.Run();
+        })))];
         _owner = owner;
         Kind = kind;
         Title = title;
@@ -42,6 +47,11 @@ public sealed partial class NotificationPopupViewModel : ObservableObject, IDisp
     public TimeSpan Duration { get; }
 
     public bool Stays => Duration <= TimeSpan.Zero;
+
+    /// <summary>What can be done with the subject of the notification without opening the window (possibly nothing).</summary>
+    public IReadOnlyList<NotificationActionViewModel> Actions { get; }
+
+    public bool HasActions => Actions.Count > 0;
 
     /// <summary>The kind of notification, above the title ("New mail", "Reminder", "Rule").</summary>
     public string Caption => _owner.Localizer[$"notify.kind.{Kind}"];
@@ -127,6 +137,12 @@ public sealed partial class NotificationPopupViewModel : ObservableObject, IDisp
     }
 }
 
+/// <summary>Something a notification offers to do at once: its label, its icon and what it does.</summary>
+public sealed record NotificationAction(string Label, Icons.IconKind Icon, Action Run);
+
+/// <summary>A button of a notification; pressed, it closes the notification and acts.</summary>
+public sealed record NotificationActionViewModel(string Label, Icons.IconKind Icon, System.Windows.Input.ICommand Command);
+
 /// <summary>
 /// Shirmail's own notifications shown at the moment, newest last. The window layer shows one small window for each,
 /// stacked in the corner of the screen; at most <see cref="MaxShown"/> at a time, the oldest going first.
@@ -157,9 +173,9 @@ public sealed class NotificationPopupsViewModel
     /// <summary>A window layer shows the notifications (without one, the system's notifications are used).</summary>
     public bool HasHost { get; set; }
 
-    public NotificationPopupViewModel Show(NotificationKind kind, string title, string body, Action? clicked, TimeSpan duration)
+    public NotificationPopupViewModel Show(NotificationKind kind, string title, string body, Action? clicked, TimeSpan duration, IReadOnlyList<NotificationAction>? actions = null)
     {
-        var popup = new NotificationPopupViewModel(this, kind, title ?? string.Empty, body ?? string.Empty, clicked, duration);
+        var popup = new NotificationPopupViewModel(this, kind, title ?? string.Empty, body ?? string.Empty, clicked, duration, actions);
         while (Items.Count >= MaxShown)
         {
             Items[0].CloseCommand.Execute(null);

@@ -271,6 +271,30 @@ public sealed partial class RulesViewModel : ObservableObject, IOverlayPage
         EditorChanged();
     }
 
+    /// <summary>
+    /// Leaves the rule or the journal shown for the list of rules (the Back of a narrow screen, where they are
+    /// pages of their own); false when the list is already what is shown.
+    /// </summary>
+    public bool LeaveDetail()
+    {
+        if (IsJournalShown)
+        {
+            IsJournalShown = false;
+            return true;
+        }
+
+        if (!IsEditing)
+        {
+            return false;
+        }
+
+        SelectedItem = null;
+        IsNew = false;
+        ClearFeedback();
+        OnPropertyChanged(nameof(IsEmpty));
+        return true;
+    }
+
     [RelayCommand]
     private void New() => StartNew(RuleField.From, string.Empty, string.Empty);
 

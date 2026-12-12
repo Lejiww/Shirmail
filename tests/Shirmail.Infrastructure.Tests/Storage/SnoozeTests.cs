@@ -82,4 +82,86 @@ public sealed class SnoozeTests : IAsyncLifetime
 
         public void Advance(TimeSpan by) => _now += by;
     }
+
+    private async Task<Domain.Mail.MessageSummary> InboxMessageAsync(string subject)
+    {
+        var inbox = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Role == SpecialFolder.Inbox);
+        return (await _db.Mail.GetMessagesAsync(inbox.Id, 0, 50, false, Ct)).Single(m => m.Subject == subject);
+    }
+
+    [Fact]
+    public async Task A_snooze_unless_replied_with_no_reply_comes_back_unread()
+    {
+        var later = await InboxMessageAsync("Later");
+        await _snooze.SnoozeUnlessRepliedAsync([later.Key], _time.GetUtcNow().AddHours(3), Ct);
+        Assert.Equal([later.Key], await _snooze.ListUnlessRepliedAsync(_account.Id, Ct));
+
+        _time.Advance(TimeSpan.FromHours(3));
+        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+        await _processor.WhenIdleAsync(_account.Id);
+
+        Assert.False(_server["INBOX"].Messages.Values.Single(m => m.Message.Subject == "Later").Message.Flags.HasFlag(MessageMarks.Seen));
+    }
+
+    /// <summary>A message arrives after the snooze was set and is put in the conversation of "Later".</summary>
+    private async Task ArrivesAsync(Domain.Mail.MessageSummary later, string from, DateTimeOffset date)
+    {
+        _server["INBOX"].Add("Re: Later", date);
+        var access = new MailAccess(_db.Accounts, TestCredentials.For(new StaticVault("pw")), _server, NullLogger<MailAccess>.Instance);
+        await new SynchronizeAccount(access, _db.Mail, _processor, NullLogger<SynchronizeAccount>.Instance).ExecuteAsync(_account.Id, null, Ct);
+        await using var connection = await _db.Database.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE messages SET thread_id = $t, from_address = $from WHERE subject = 'Re: Later';";
+        command.Parameters.AddWithValue("$t", later.ThreadId);
+        command.Parameters.AddWithValue("$from", from);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_snooze_unless_replied_is_dropped_quietly_when_someone_else_wrote_in_the_conversation()
+    {
+        var later = await InboxMessageAsync("Later");
+        await _snooze.SnoozeUnlessRepliedAsync([later.Key], _time.GetUtcNow().AddHours(3), Ct);
+        await ArrivesAsync(later, "sam@example.org", DateTimeOffset.UtcNow);
+
+        _time.Advance(TimeSpan.FromHours(3));
+        Assert.Equal(new SnoozeWake(0, 1), await _snooze.WakeAsync(Ct));
+        await _processor.WhenIdleAsync(_account.Id);
+
+        // Back in its list as it was: still read, on the server too.
+        Assert.Contains("Later", await InboxAsync());
+        Assert.Empty(await _snooze.ListAsync(_account.Id, Ct));
+        Assert.True(_server["INBOX"].Messages.Values.Single(m => m.Message.Subject == "Later").Message.Flags.HasFlag(MessageMarks.Seen));
+    }
+
+    [Fact]
+    public async Task A_message_of_the_account_itself_is_no_reply()
+    {
+        var later = await InboxMessageAsync("Later");
+        await _snooze.SnoozeUnlessRepliedAsync([later.Key], _time.GetUtcNow().AddHours(3), Ct);
+        await ArrivesAsync(later, _account.EmailAddress.ToUpperInvariant(), DateTimeOffset.UtcNow);
+
+        _time.Advance(TimeSpan.FromHours(3));
+        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_message_known_before_the_snooze_or_older_than_the_snoozed_one_is_no_reply()
+    {
+        var later = await InboxMessageAsync("Later");
+        // Older than the snoozed message, although it arrives afterwards (a folder read again).
+        await _snooze.SnoozeUnlessRepliedAsync([later.Key], _time.GetUtcNow().AddHours(3), Ct);
+        await ArrivesAsync(later, "sam@example.org", DateTimeOffset.UtcNow.AddDays(-2));
+        await using (var connection = await _db.Database.OpenAsync(Ct))
+        await using (var command = connection.CreateCommand())
+        {
+            // Already there when the snooze was set, in the same conversation.
+            command.CommandText = "UPDATE messages SET thread_id = $t, from_address = 'sam@example.org' WHERE subject = 'Now';";
+            command.Parameters.AddWithValue("$t", later.ThreadId);
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+
+        _time.Advance(TimeSpan.FromHours(3));
+        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+    }
 }

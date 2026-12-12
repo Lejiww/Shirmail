@@ -33,6 +33,8 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     private readonly AttachmentDownloads _downloads;
     private readonly IFileDialogs _files;
     private readonly MessageImages _images;
+    private readonly MessageHeaders? _headers;
+    private readonly Shirmail.Application.Preferences.IPreferencesStore? _preferencesStore;
     private readonly PreferencesSession _preferences;
     private readonly HtmlEditorSupport _webView;
     private readonly Application.Calendar.MeetingInvitations? _meetings;
@@ -75,6 +77,8 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         _downloads = services.Downloads;
         _files = services.Files;
         _images = services.Images;
+        _headers = services.Headers;
+        _preferencesStore = services.PreferencesStore;
         _preferences = services.Preferences;
         _undoWindow = services.UndoWindow;
         _expansion = services.Expansion;
@@ -260,7 +264,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>A reading pane of its own, for a message opened in a separate window.</summary>
-    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone };
+    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone };
 
     private QuoteTexts QuoteTexts(MessageItemViewModel item) => MeetingTexts.Quote(item.Summary, item.Subject, _localizer);
 

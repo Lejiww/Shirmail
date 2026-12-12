@@ -93,6 +93,7 @@
         <DockPanel.ContextMenu>
           <ContextMenu>
             <MenuItem Header="{l:Tr folder.menu.markRead}" Icon="{ui:Icon MarkRead, SizeKey=Size.Icon.Small}" IsVisible="{Binding HasUnread}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).MarkFolderReadCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+            <MenuItem Header="{l:Tr folder.menu.empty}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" IsVisible="{Binding CanEmpty}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).EmptyFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <Separator IsVisible="{Binding HasUnread}" />
             <MenuItem Header="{l:Tr folder.menu.newSubfolder}" Icon="{ui:Icon Add, SizeKey=Size.Icon.Small}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).NewFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
             <MenuItem Header="{l:Tr folder.menu.newFolder}" Icon="{ui:Icon Folder, SizeKey=Size.Icon.Small}" Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).NewTopFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
@@ -169,8 +170,16 @@
         </MenuItem.Styles>
       </MenuItem>
       <Separator />
+      <!-- About the sender: in the menu itself, a sub-menu is awkward under a finger -->
+      <MenuItem Header="{l:Tr sender.unsubscribe}" Icon="{ui:Icon Bell, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasUnsubscribe, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).UnsubscribeFromSenderCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr sender.deleteAll}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasCleanup, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).DeleteAllFromSenderCommand, FallbackValue={x:Null}}" />
+      <MenuItem Header="{l:Tr sender.block}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSenderLists, FallbackValue=False}"
+                Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).BlockSenderCommand, FallbackValue={x:Null}}" />
       <MenuItem Header="{l:Tr rules.fromMessage}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasRules, FallbackValue=False}"
                 Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).CreateRuleFromMessageCommand, FallbackValue={x:Null}}" />
+      <Separator />
       <MenuItem Header="{l:Tr snooze.action}" Icon="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
                 Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}" />
       <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="Delete"
@@ -1484,11 +1493,26 @@
                     <TextBlock Classes="navLabel" Text="{l:Tr nav.addAccount}" />
                   </StackPanel>
                 </Button>
+                <Button Name="NavUpdate" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                        Command="{Binding OpenUpdatesCommand}" IsVisible="{Binding Updates.IsAttention, FallbackValue=False}"
+                        AutomationProperties.Name="{Binding Updates.AttentionText, FallbackValue=''}" ToolTip.Tip="{Binding Updates.AttentionText, FallbackValue=''}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Download" Foreground="{DynamicResource Brush.Primary}" />
+                    <TextBlock Classes="navLabel" Text="{Binding Updates.AttentionText, FallbackValue=''}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
                 <Button Name="NavCleanup" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
                         Command="{Binding OpenCleanupCommand}" IsVisible="{Binding HasCleanup}" AutomationProperties.Name="{l:Tr cleanup.title}" ToolTip.Tip="{l:Tr cleanup.tip}">
                   <StackPanel Orientation="Horizontal">
                     <ui:IconView Classes="navIcon" Kind="Trash" />
                     <TextBlock Classes="navLabel" Text="{l:Tr cleanup.title}" />
+                  </StackPanel>
+                </Button>
+                <Button Name="NavRules" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
+                        Command="{Binding OpenRulesPageCommand}" IsVisible="{Binding HasRules}" AutomationProperties.Name="{l:Tr rules.title}" ToolTip.Tip="{l:Tr settings.rules.text}">
+                  <StackPanel Orientation="Horizontal">
+                    <ui:IconView Classes="navIcon" Kind="Filter" />
+                    <TextBlock Classes="navLabel" Text="{l:Tr rules.title}" />
                   </StackPanel>
                 </Button>
                 <Button Name="NavManageAccounts" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,0"
