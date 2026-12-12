@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -61,6 +62,9 @@ public sealed partial class MessageContentView : UserControl
     private bool _postScheduled;
     private string? _shownConversation;
 
+    // Addresses found in the text of the message, for the text blocks shown without the web view.
+    private IReadOnlyList<TextLink> _bodyLinks = [];
+
     // Attachment preview: a second web view, without scripts, that loads one file and nothing else.
     private NativeWebView.Controls.NativeWebView? _previewWeb;
     private Task? _previewStarting;
@@ -71,6 +75,12 @@ public sealed partial class MessageContentView : UserControl
         InitializeComponent();
         HtmlBody.LinkClicked += OnLinkClicked;
         HtmlBody.ImageLoad += OnImageLoad;
+        foreach (var block in new[] { ReadingBody, FillReadingBody })
+        {
+            block.AddHandler(PointerReleasedEvent, OnBodyTextReleased, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+            block.PointerMoved += OnBodyTextMoved;
+        }
+
         if (DeviceTraits.IsPhone)
         {
             ArrangeForPhone();
@@ -152,6 +162,7 @@ public sealed partial class MessageContentView : UserControl
         }
 
         UpdateBuiltInRenderer();
+        ShowBodyText();
         StartWebIfNeeded();
         ShowInWeb();
     }
@@ -185,7 +196,7 @@ public sealed partial class MessageContentView : UserControl
     /// <summary>The conversation page follows the theme of the window (its cards, not the messages).</summary>
     private void OnThemeChanged(object? sender, EventArgs e)
     {
-        if (_reading?.IsThread == true)
+        if (_reading is { IsThread: true } or { ShowText: true })
         {
             SchedulePost();
         }
@@ -259,6 +270,90 @@ public sealed partial class MessageContentView : UserControl
         }
     }
 
+    /// <summary>
+    /// Without the web view, the text of the message shows in a text block: the addresses written in it are
+    /// underlined, and a click on one opens it like any link (the real address is shown first).
+    /// </summary>
+    private void ShowBodyText()
+    {
+        var text = _reading?.Body ?? string.Empty;
+        _bodyLinks = TextLinks.Find(text);
+        foreach (var block in new[] { ReadingBody, FillReadingBody })
+        {
+            block.Inlines?.Clear();
+            if (_bodyLinks.Count == 0)
+            {
+                block.Text = text;
+                continue;
+            }
+
+            block.Text = null;
+            var inlines = block.Inlines ??= [];
+            var from = 0;
+            foreach (var link in _bodyLinks)
+            {
+                if (link.Start > from)
+                {
+                    inlines.Add(new Run(text[from..link.Start]));
+                }
+
+                var run = new Run(text.Substring(link.Start, link.Length)) { TextDecorations = TextDecorations.Underline };
+                run.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("Brush.Text.Link"));
+                inlines.Add(run);
+                from = link.Start + link.Length;
+            }
+
+            if (from < text.Length)
+            {
+                inlines.Add(new Run(text[from..]));
+            }
+        }
+    }
+
+    /// <summary>The link under a point of a text block, or null.</summary>
+    private TextLink? BodyLinkAt(SelectableTextBlock block, Point point)
+    {
+        if (_bodyLinks.Count == 0)
+        {
+            return null;
+        }
+
+        // The rectangles of the address itself: a point after the end of a line is not on the address before it.
+        var place = new Point(point.X - block.Padding.Left, point.Y - block.Padding.Top);
+        foreach (var link in _bodyLinks)
+        {
+            foreach (var part in block.TextLayout.HitTestTextRange(link.Start, link.Length))
+            {
+                if (part.Contains(place))
+                {
+                    return link;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A click on an address, not the end of a selection.</summary>
+    private void OnBodyTextReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (sender is SelectableTextBlock block && e.InitialPressMouseButton == MouseButton.Left
+            && block.SelectionStart == block.SelectionEnd && BodyLinkAt(block, e.GetPosition(block)) is { } link)
+        {
+            OpenLink(link.Address);
+        }
+    }
+
+    private void OnBodyTextMoved(object? sender, PointerEventArgs e)
+    {
+        if (sender is SelectableTextBlock block)
+        {
+            block.Cursor = BodyLinkAt(block, e.GetPosition(block)) is null ? Cursor.Default : LinkCursor;
+        }
+    }
+
+    private static readonly Cursor LinkCursor = new(StandardCursorType.Hand);
+
     internal static bool IsAllowedImage(string? source) =>
         source is not null && source.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)
         && !source.StartsWith("data:image/svg", StringComparison.OrdinalIgnoreCase);
@@ -307,6 +402,11 @@ public sealed partial class MessageContentView : UserControl
         {
             case nameof(ReadingViewModel.Html):
             case nameof(ReadingViewModel.IsThread):
+            case nameof(ReadingViewModel.ShowText):
+                SchedulePost();
+                break;
+            case nameof(ReadingViewModel.Body):
+                ShowBodyText();
                 SchedulePost();
                 break;
             case nameof(ReadingViewModel.UsesWebView):
@@ -570,6 +670,12 @@ public sealed partial class MessageContentView : UserControl
             _shownConversation = model.ConversationId;
             payload = JsonSerializer.Serialize(new { type = "thread", fresh, model, colors = ThreadColors(model) }, ThreadJson);
         }
+        else if (_reading.ShowText)
+        {
+            // The text of the message, on the colours of the theme; the page makes links of the addresses in it.
+            _shownConversation = null;
+            payload = JsonSerializer.Serialize(new { type = "show", text = _reading.Body, colors = PageColors(ThreadBrushes) });
+        }
         else
         {
             _shownConversation = null;
@@ -602,6 +708,11 @@ public sealed partial class MessageContentView : UserControl
             .Concat(model.Items.Where(i => i.AvatarBrushKey.Length > 0).SelectMany(i => new[] { i.AvatarBrushKey, i.AvatarBrushKey + ".Foreground" }))
             .Concat(model.Items.SelectMany(i => i.Files).Select(f => f.KindBrushKey))
             .Distinct(StringComparer.Ordinal);
+        return PageColors(keys);
+    }
+
+    private Dictionary<string, string> PageColors(IEnumerable<string> keys)
+    {
         var colors = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var key in keys)
         {

@@ -196,7 +196,7 @@
       </StackPanel>
     </Border>
     <StackPanel Name="InlineBody" Spacing="16">
-      <SelectableTextBlock Name="ReadingBody" Text="{Binding Body}" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720" HorizontalAlignment="Left"
+      <SelectableTextBlock Name="ReadingBody" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720" HorizontalAlignment="Left"
                            FontSize="{DynamicResource FontSize.Body}" IsVisible="{Binding ShowText}" />
 
       <!-- Sanitized HTML, rendered without scripts by the built-in renderer; HTML mail is designed for a light page, kept in both themes.
@@ -288,7 +288,7 @@
     </Grid>
     <Panel Name="FillMessage" IsVisible="{Binding !IsPreviewing}">
       <ScrollViewer Name="FillTextScroll" IsVisible="{Binding ShowTextArea}" HorizontalScrollBarVisibility="Disabled">
-        <SelectableTextBlock Name="FillReadingBody" Text="{Binding Body}" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720"
+        <SelectableTextBlock Name="FillReadingBody" TextWrapping="Wrap" LineHeight="{DynamicResource LineHeight.Body}" MaxWidth="720"
                              HorizontalAlignment="Left" FontSize="{DynamicResource FontSize.Body}" Margin="0,0,0,16" />
       </ScrollViewer>
       <Border Name="FillHtmlFrame" IsVisible="{Binding ShowHtmlArea}" Background="{DynamicResource Brush.Html.Background}"

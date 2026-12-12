@@ -70,6 +70,85 @@
     fitted.set(frame, observer);
   };
 
+  // ---- Addresses written as text (a web address, a mail address) become links. They open like the others:
+  // the application shows the real address and asks first. Same rules as the application's own detection. ----
+  const linkPattern = /\b(?:https?:\/\/|www\.)[^\s<>"]+|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/gi;
+  const trailingPunctuation = '.,;:!?\'"»”’*';
+  const openers = { ')': '(', ']': '[', '}': '{' };
+  const countOf = (text, wanted) => text.split(wanted).length - 1;
+  const maxLinks = 2000;
+
+  // The punctuation of the sentence around an address is not part of it; a bracket it opened is.
+  const trimLink = (written) => {
+    let end = written.length;
+    while (end > 0) {
+      const last = written[end - 1];
+      const part = written.slice(0, end);
+      if (trailingPunctuation.includes(last) || (openers[last] && countOf(part, last) > countOf(part, openers[last]))) {
+        end--;
+      } else {
+        break;
+      }
+    }
+
+    return written.slice(0, end);
+  };
+
+  const addressOf = (written) => {
+    if (/^www\./i.test(written)) {
+      return written.length > 4 ? 'https://' + written : null;
+    }
+
+    if (/^https?:\/\//i.test(written)) {
+      return written.length > written.indexOf('//') + 2 ? written : null;
+    }
+
+    return written.includes('@') ? 'mailto:' + written : null;
+  };
+
+  const linkify = (root) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (parent && !parent.closest('a, style, script, textarea, title, button, select')) {
+        nodes.push(node);
+      }
+    }
+
+    let made = 0;
+    for (const node of nodes) {
+      const text = node.nodeValue || '';
+      const parts = [];
+      let from = 0;
+      linkPattern.lastIndex = 0;
+      for (let match = linkPattern.exec(text); match && made < maxLinks; match = linkPattern.exec(text)) {
+        const written = trimLink(match[0]);
+        const address = addressOf(written);
+        if (!address) {
+          continue;
+        }
+
+        const link = document.createElement('a');
+        link.setAttribute('href', address);
+        link.textContent = written;
+        parts.push(text.slice(from, match.index), link);
+        from = match.index + written.length;
+        linkPattern.lastIndex = from;
+        made++;
+      }
+
+      if (parts.length > 0) {
+        parts.push(text.slice(from));
+        node.replaceWith(...parts);
+      }
+
+      if (made >= maxLinks) {
+        break;
+      }
+    }
+  };
+
   // Attributes of the message's <body> that shape its look; they move to the wrapper.
   const bodyAttributes = ['style', 'class', 'bgcolor', 'text', 'dir', 'lang', 'align'];
 
@@ -91,16 +170,32 @@
     }
 
     wrapper.append(...Array.from(doc.body.childNodes, (node) => document.importNode(node, true)));
+    linkify(wrapper);
     return { styles, wrapper };
   };
 
-  const show = (html) => {
+  // A message alone: its HTML on its light page, or its text on the colours of the application. Nothing to
+  // show yet (the next message loads): the page keeps its colours, so that it does not flash.
+  const show = (message) => {
     document.body.classList.remove('thread');
     thread.replaceChildren();
     cards.clear();
-    const { styles, wrapper } = parseMessage(html);
-    box.replaceChildren(...styles, wrapper);
-    fitToWidth(box, wrapper);
+    if (typeof message.text === 'string') {
+      applyColors(message.colors || {});
+      document.body.classList.add('plain');
+      const text = element('pre', 'text', message.text);
+      linkify(text);
+      box.replaceChildren(text);
+      fitted.get(box)?.disconnect();
+    } else if (message.html === '') {
+      box.replaceChildren();
+    } else {
+      document.body.classList.remove('plain');
+      const { styles, wrapper } = parseMessage(message.html);
+      box.replaceChildren(...styles, wrapper);
+      fitToWidth(box, wrapper);
+    }
+
     window.scrollTo(0, 0);
   };
 
@@ -198,6 +293,7 @@
   // The body of a message, isolated in a shadow root; returns the elements of its quoted history.
   const renderBody = (container, item) => {
     const root = container.attachShadow({ mode: 'closed' });
+    watchLinks(root);
     const style = element('style');
     style.textContent = shadowStyle;
     const mail = element('div', 'mail');
@@ -219,6 +315,8 @@
         mail.append(rest);
         quoted = [rest];
       }
+
+      linkify(mail);
 
       root.append(style, mail);
     }
@@ -401,6 +499,7 @@
     texts = model.texts;
     actions = model.actions === true;
     applyColors(colors);
+    document.body.classList.remove('plain');
     document.body.classList.add('thread');
     box.replaceChildren();
     if (message.fresh) {
@@ -460,8 +559,9 @@
     }
   };
 
-  // Links never navigate here: the application shows the real address and asks first. Clicks inside
-  // a message of a conversation come from its shadow root: the link is found on the event's path.
+  // Links never navigate here: the application shows the real address and asks first. A message of a
+  // conversation lives in a closed shadow root, which hides its nodes from the page: its clicks are
+  // watched on the root itself.
   const linkOf = (event) => {
     for (const node of event.composedPath()) {
       if (node instanceof Element && node.matches('a[href]')) {
@@ -471,7 +571,7 @@
 
     return null;
   };
-  document.addEventListener('click', (event) => {
+  const onLinkClick = (event) => {
     const link = linkOf(event);
     if (link) {
       event.preventDefault();
@@ -480,12 +580,17 @@
         post({ type: 'link', href: link.href });
       }
     }
-  }, true);
-  document.addEventListener('auxclick', (event) => {
+  };
+  const onLinkAuxClick = (event) => {
     if (linkOf(event)) {
       event.preventDefault();
     }
-  }, true);
+  };
+  const watchLinks = (root) => {
+    root.addEventListener('click', onLinkClick, true);
+    root.addEventListener('auxclick', onLinkAuxClick, true);
+  };
+  watchLinks(document);
   document.addEventListener('dragstart', (event) => event.preventDefault(), true);
 
   // Shortcuts of the application (archive, delete, reply…), except what scrolling the page, selecting
@@ -519,8 +624,8 @@
         return;
       }
 
-      if (message && message.type === 'show' && typeof message.html === 'string') {
-        show(message.html);
+      if (message && message.type === 'show' && (typeof message.html === 'string' || typeof message.text === 'string')) {
+        show(message);
       } else if (message && message.type === 'thread' && message.model && Array.isArray(message.model.items)) {
         showThread(message);
       }

@@ -53,6 +53,31 @@ public sealed class WebReaderUiTests
     }
 
     [AvaloniaFact]
+    public void A_text_message_shows_in_the_web_view_page_and_in_a_text_block_only_without_it()
+    {
+        var harness = new UiHarness { WebView = new HtmlEditorSupport(true, "editor.html", Path.GetTempPath(), "reader.html") };
+        using var _ = harness;
+        harness.Server["INBOX"].Add("Paul Martin", "paul@example.org", "Plan du chantier", "Le plan : https://plans.example.org/chantier", UiHarness.Now, seen: true);
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var reading = shell.Mailbox!.Reading;
+        shell.Mailbox.SelectedMessage = shell.Mailbox.Messages.Single(m => m.Subject == "Plan du chantier");
+        UiHarness.WaitUntil(() => reading.IsLoaded, "message loaded");
+
+        // The page of the web view shows the text: the system selects, copies and shares it, and its addresses are links.
+        Assert.True(reading.UsesWebView);
+        Assert.True(reading.ShowText);
+        Assert.True(reading.ShowHtmlArea);
+        Assert.False(reading.ShowTextArea);
+
+        // No web view: the text block of the application takes over.
+        reading.OnWebViewFailed();
+        Assert.True(reading.ShowTextArea);
+        Assert.False(reading.ShowHtmlArea);
+    }
+
+    [AvaloniaFact]
     public void Web_view_that_cannot_start_hands_the_message_to_the_built_in_renderer()
     {
         var (harness, shell, window, mailbox) = Open();

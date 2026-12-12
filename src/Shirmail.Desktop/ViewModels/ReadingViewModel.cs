@@ -91,8 +91,11 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// <summary>In a conversation, each message lists its attachments in its own card, under its text.</summary>
     public bool ShowAttachmentsPanel => HasAttachments && !IsThread;
 
-    /// <summary>The text of a plain-text message, in its own area (a conversation shows it in its card).</summary>
-    public bool ShowTextArea => ShowText && !IsThread;
+    /// <summary>
+    /// The text of a message in a text block of the application: only without the web view, whose page shows
+    /// the text otherwise (the system's own selection, copy and sharing, and the addresses written as links).
+    /// </summary>
+    public bool ShowTextArea => ShowText && !UsesWebView;
 
     /// <summary>The message selected in the list, expanded in the conversation (the user can fold it).</summary>
     public bool IsFocusExpanded { get; private set; } = true;
@@ -532,7 +535,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     public bool ShowText => IsLoaded && !ShowHtml;
 
     /// <summary>Kept visible while the next message loads: toggling a native WebView2 can leave it blank.</summary>
-    public bool ShowHtmlArea => IsThread || ShowHtml || IsLoading;
+    public bool ShowHtmlArea => IsThread || ShowHtml || IsLoading || (ShowText && UsesWebView);
 
     /// <summary>An HTML message shown as text (old cache or the user's choice).</summary>
     public bool ShowSafeTextNotice => ShowText && WasHtml;

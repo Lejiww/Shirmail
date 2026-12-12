@@ -3,6 +3,8 @@
 // Based on Shirmail, created by Lejiww
 
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Shirmail.Application.Preferences;
@@ -88,6 +90,60 @@ public sealed class HtmlReadingUiTests
         Assert.True(reading.ShowText);
         reading.State = ReadingState.Unavailable;
         Assert.False(reading.ShowHtmlArea);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_address_written_in_a_text_message_is_a_link_that_asks_before_opening()
+    {
+        var harness = new UiHarness();
+        using var _ = harness;
+        const string body = "Bonjour,\nle plan est sur https://plans.example.org/chantier (version 2).\nPaul";
+        harness.Server["INBOX"].Add("Paul Martin", "paul@example.org", "Plan du chantier", body, UiHarness.Now, seen: true);
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Subject == "Plan du chantier");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Pump();
+
+        // The text is whole, and still selectable; the address is one underlined run of it.
+        var block = UiHarness.Find<SelectableTextBlock>(window, "ReadingBody");
+        Assert.True(block.IsVisible);
+        Assert.Equal(mailbox.Reading.Body, block.Inlines!.Text);
+        var link = Assert.Single(block.Inlines!.OfType<Avalonia.Controls.Documents.Run>(), run => run.TextDecorations is not null);
+        Assert.Equal("https://plans.example.org/chantier", link.Text);
+
+        // A click on it: the real address is shown first, nothing opens by itself.
+        var launched = new List<Uri>();
+        var view = block.FindAncestorOfType<MessageContentView>()!;
+        view.LaunchOverride = uri =>
+        {
+            launched.Add(uri);
+            return Task.CompletedTask;
+        };
+        var start = mailbox.Reading.Body.IndexOf("https://", StringComparison.Ordinal);
+        var place = block.TextLayout.HitTestTextPosition(start + 3);
+        var point = block.TranslatePoint(new Avalonia.Point(place.X + 1 + block.Padding.Left, place.Y + (place.Height / 2) + block.Padding.Top), window)!.Value;
+        window.MouseDown(point, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(point, Avalonia.Input.MouseButton.Left);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "link confirmation");
+        Assert.Empty(launched);
+        var confirm = (ConfirmViewModel)shell.Overlay!;
+        Assert.Contains("https://plans.example.org/chantier", confirm.Message, StringComparison.Ordinal);
+        confirm.ConfirmCommand.Execute(null);
+        UiHarness.WaitUntil(() => launched.Count == 1, "link opened");
+        Assert.Equal(new Uri("https://plans.example.org/chantier"), launched[0]);
+
+        // A click beside the address opens nothing.
+        var beside = block.TranslatePoint(new Avalonia.Point(2 + block.Padding.Left, 4 + block.Padding.Top), window)!.Value;
+        window.MouseDown(beside, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(beside, Avalonia.Input.MouseButton.Left);
+        UiHarness.Pump();
+        Assert.False(shell.Overlay is ConfirmViewModel);
+        Assert.Single(launched);
         window.Close();
     }
 

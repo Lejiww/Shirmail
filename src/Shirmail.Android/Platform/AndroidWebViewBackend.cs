@@ -227,7 +227,7 @@ internal sealed class AndroidWebViewBackend : INativeWebViewBackend, INativeWebV
         }
 
         // A new frame for each attachment: the host releases it when it detaches, the web view stays.
-        _frame = new FrameLayout(_web.Context!);
+        _frame = new TouchFrame(_web.Context!);
         _frame.AddView(_web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         return new NativePlatformHandle(_frame.Handle, "android.view.View");
     }
@@ -450,6 +450,28 @@ internal sealed class AndroidWebViewBackend : INativeWebViewBackend, INativeWebV
         var mime = contentType.Split(';')[0].Trim();
         var reason = status is >= 200 and < 300 ? "OK" : "Blocked";
         return new WebResourceResponse(mime, "utf-8", status, reason, new Dictionary<string, string>(), new MemoryStream(Encoding.UTF8.GetBytes(body)));
+    }
+
+    /// <summary>
+    /// The frame of a web view. A finger put on the page gives it the system focus at once, and the application
+    /// leaves it there for the whole gesture: a page that loses the focus under the finger drops the text being
+    /// selected (no highlight, no handles, no menu to copy or share).
+    /// </summary>
+    private sealed class TouchFrame(Context context) : FrameLayout(context)
+    {
+        public override bool DispatchTouchEvent(MotionEvent? e)
+        {
+            if (e?.ActionMasked == MotionEventActions.Down)
+            {
+                KeepFocusIn(true);
+                if (GetChildAt(0) is { HasFocus: false } page)
+                {
+                    page.RequestFocus();
+                }
+            }
+
+            return base.DispatchTouchEvent(e);
+        }
     }
 
     private sealed class Client(AndroidWebViewBackend owner) : WebViewClient
