@@ -264,6 +264,33 @@
   "settings.backup.title": "Sauvegarde",
   "settings.backup.heading": "Garder vos réglages dans un fichier",
   "settings.backup.text": "L’apparence, les notifications, la confidentialité et vos autres choix des Paramètres. Aucun compte, aucun mot de passe et aucun message n’entre dans le fichier.",
+  "settings.backup.accounts.heading": "Emporter vos comptes sur un autre appareil",
+  "settings.backup.accounts.text": "Vos comptes avec leurs mots de passe et leurs connexions, dans un fichier chiffré par une phrase secrète de votre choix. La restauration ajoute les comptes du fichier qui ne sont pas encore ici ; un compte déjà présent n'est jamais modifié. Les messages ne sont pas dans le fichier : ils sont téléchargés à nouveau depuis vos fournisseurs.",
+  "settings.backup.accounts.passphrase": "Phrase secrète du fichier de comptes",
+  "settings.backup.accounts.passphrase.hint": "Au moins 8 caractères pour enregistrer. La phrase secrète n'est conservée nulle part : sans elle, le fichier ne peut pas être ouvert.",
+  "settings.backup.accounts.save": "Enregistrer les comptes…",
+  "settings.backup.accounts.restore": "Restaurer des comptes…",
+  "settings.backup.accounts.saved": {
+    "one": "1 compte enregistré dans le fichier chiffré.",
+    "other": "{count} comptes enregistrés dans le fichier chiffré."
+  },
+  "settings.backup.accounts.restored": {
+    "one": "1 compte ajouté.",
+    "other": "{count} comptes ajoutés."
+  },
+  "settings.backup.accounts.alreadyThere": {
+    "one": "1 compte était déjà présent et a été laissé tel quel.",
+    "other": "{count} comptes étaient déjà présents et ont été laissés tels quels."
+  },
+  "settings.backup.accounts.unusable": {
+    "one": "1 entrée du fichier n'est pas un compte valide et a été ignorée.",
+    "other": "{count} entrées du fichier ne sont pas des comptes valides et ont été ignorées."
+  },
+  "settings.backup.accounts.status.WeakPassphrase": "La phrase secrète doit compter au moins 8 caractères.",
+  "settings.backup.accounts.status.NoAccount": "Il n'y a aucun compte à enregistrer.",
+  "settings.backup.accounts.status.NotABackup": "Ce fichier n'est pas un fichier de comptes Shirmail. Rien n'a été modifié.",
+  "settings.backup.accounts.status.WrongPassphrase": "La phrase secrète n'ouvre pas ce fichier, ou le fichier a été altéré. Rien n'a été modifié.",
+  "settings.backup.accounts.status.SecretVaultUnavailable": "Le coffre d'identifiants de cet appareil est inutilisable : les mots de passe ne peuvent être ni lus ni conservés. Déverrouillez-le puis réessayez.",
   "settings.backup.save": "Enregistrer les réglages…",
   "settings.backup.restore": "Restaurer depuis un fichier…",
   "settings.backup.saved": "Réglages enregistrés dans le fichier.",

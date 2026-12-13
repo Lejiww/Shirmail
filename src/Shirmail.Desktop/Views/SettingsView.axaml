@@ -506,6 +506,27 @@
                     </StackPanel>
                   </Grid>
                 </Border>
+                <!-- The accounts as an encrypted file: to move to another device -->
+                <Border Name="AccountsBackupRow" Classes="group" IsVisible="{Binding HasAccountsBackup}">
+                  <Grid Classes="row">
+                    <StackPanel Spacing="10">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.backup.accounts.heading}" TextWrapping="Wrap" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.backup.accounts.text}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <TextBox Name="AccountsPassphrase" Classes="field" MaxWidth="360" HorizontalAlignment="Left" Text="{Binding AccountsPassphrase}" PasswordChar="•"
+                               TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="False"
+                               PlaceholderText="{l:Tr settings.backup.accounts.passphrase}" AutomationProperties.Name="{l:Tr settings.backup.accounts.passphrase}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.backup.accounts.passphrase.hint}" TextWrapping="Wrap" />
+                      <TextBlock Name="AccountsBackupStatus" Classes="rowText" Text="{Binding AccountsBackupStatus}" TextWrapping="Wrap" IsVisible="{Binding HasAccountsBackupStatus}"
+                                 AutomationProperties.LiveSetting="Polite" />
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Name="AccountsBackupSave" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.backup.accounts.save}" Command="{Binding SaveAccountsCommand}" />
+                        <Button Name="AccountsBackupRestore" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.backup.accounts.restore}" Command="{Binding RestoreAccountsCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Grid>
+                </Border>
               </StackPanel>
             </StackPanel>
 

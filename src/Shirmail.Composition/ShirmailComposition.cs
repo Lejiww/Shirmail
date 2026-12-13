@@ -123,6 +123,7 @@ public static class ShirmailComposition
         services.AddTransient<TestAccountConnection>();
         services.AddTransient<AddAccount>();
         services.AddTransient<ManageAccounts>();
+        services.AddTransient<AccountTransfer>();
         services.AddTransient<EditAccountConnection>();
         services.AddSingleton<AccountPictures>();
         services.AddSingleton<AccountCredentials>();
@@ -215,6 +216,7 @@ public static class ShirmailComposition
             Startup = services.GetRequiredService<IStartupRegistration>(),
             Updates = updates,
             Storage = services.GetRequiredService<DeviceStorage>(),
+            AccountTransfer = services.GetRequiredService<AccountTransfer>(),
             LanguageCatalog = services.GetRequiredService<LanguageCatalog>(),
             AssistantActivity = assistants.Activity,
             AssistantProgram = AssistantProgram(),

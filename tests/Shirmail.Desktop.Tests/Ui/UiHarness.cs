@@ -287,6 +287,7 @@ internal sealed class UiHarness : IDisposable
         {
             Updates = Updates,
             Storage = new DeviceStorage(Accounts, MailStore, NullLogger<DeviceStorage>.Instance),
+            AccountTransfer = new AccountTransfer(Accounts, Vault, Time, NullLogger<AccountTransfer>.Instance),
             AssistantActivity = AssistantActivity,
             AssistantProgram = AssistantProgram,
             LanguageCatalog = LanguageCatalog,

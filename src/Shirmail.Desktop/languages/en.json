@@ -264,6 +264,33 @@
   "settings.backup.title": "Backup",
   "settings.backup.heading": "Keep your settings in a file",
   "settings.backup.text": "Appearance, notifications, privacy and your other choices in Settings. No account, no password and no message goes into the file.",
+  "settings.backup.accounts.heading": "Move your accounts to another device",
+  "settings.backup.accounts.text": "Your accounts with their passwords and sign-ins, in a file encrypted with a passphrase you choose. Restoring adds the accounts of the file that are not here yet; an account already here is never changed. Messages are not in the file: they are downloaded again from your providers.",
+  "settings.backup.accounts.passphrase": "Passphrase of the accounts file",
+  "settings.backup.accounts.passphrase.hint": "At least 8 characters to save. The passphrase is not kept anywhere: without it, the file cannot be opened.",
+  "settings.backup.accounts.save": "Save accounts…",
+  "settings.backup.accounts.restore": "Restore accounts…",
+  "settings.backup.accounts.saved": {
+    "one": "1 account saved to the encrypted file.",
+    "other": "{count} accounts saved to the encrypted file."
+  },
+  "settings.backup.accounts.restored": {
+    "one": "1 account added.",
+    "other": "{count} accounts added."
+  },
+  "settings.backup.accounts.alreadyThere": {
+    "one": "1 account was already here and was left as it is.",
+    "other": "{count} accounts were already here and were left as they are."
+  },
+  "settings.backup.accounts.unusable": {
+    "one": "1 entry of the file is not a valid account and was skipped.",
+    "other": "{count} entries of the file are not valid accounts and were skipped."
+  },
+  "settings.backup.accounts.status.WeakPassphrase": "The passphrase needs at least 8 characters.",
+  "settings.backup.accounts.status.NoAccount": "There is no account to save.",
+  "settings.backup.accounts.status.NotABackup": "This file is not a Shirmail accounts file. Nothing was changed.",
+  "settings.backup.accounts.status.WrongPassphrase": "The passphrase does not open this file, or the file was altered. Nothing was changed.",
+  "settings.backup.accounts.status.SecretVaultUnavailable": "The credential store of this device cannot be used, so passwords cannot be read or kept. Unlock it and try again.",
   "settings.backup.save": "Save settings…",
   "settings.backup.restore": "Restore from a file…",
   "settings.backup.saved": "Settings saved to the file.",

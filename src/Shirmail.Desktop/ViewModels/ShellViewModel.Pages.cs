@@ -67,6 +67,15 @@ public sealed partial class ShellViewModel
         };
         // Settings read from a file: the page is opened again, on the values it now has.
         dialog.Restored += (_, _) => UiTasks.Observe(ReopenSettingsAsync(dialog));
+        dialog.AccountsRestored += (_, added) =>
+        {
+            foreach (var account in added)
+            {
+                CloseNewAccountToAssistants(account.Id);
+            }
+
+            UiTasks.Observe(ReloadAccountsAsync(HasAccounts ? null : added[0].Id, CancellationToken.None));
+        };
         UiTasks.Observe(dialog.LoadStorageAsync());
         var accounts = CreateAccountsPage();
         await accounts.LoadAsync(CancellationToken.None);

@@ -42,6 +42,7 @@
 
 ## New in this version
 
+- **Move your accounts to another device**: Settings → General → Backup writes them, passwords and sign-ins included, to a file encrypted with a passphrase you choose; restoring adds the accounts that are not there yet.
 - **Stacks**, a new page: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
 - **Four mail layouts**: Classic, Reading pane below, List only and Table, picked from drawings in Settings → Appearance.
 - **A richer message list**: the beginning of each message on zero, one or two lines, three densities, sender pictures on or off, and quick actions on hover (archive, delete, read or unread, star).
@@ -190,6 +191,7 @@ You can continue safely (the connection goes from your computer straight to Goog
 |---|---|---|
 | Messages cache, drafts, outbox | local SQLite database | **encrypted**, never contains a password |
 | Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service, Android Keystore) | never on disk in clear |
+| Accounts file (Settings → General → Backup), only if you write one | where you save it | **always encrypted** with a passphrase you choose (AES-256-GCM); to move your accounts to another device |
 | Logs | local, kept 7 days | technical events only: no address, no content, no secret |
 
 Shirmail sends **no telemetry** and connects to the mail, calendar and sign-in servers of the accounts you add. One exception, which you can switch off in Settings → General → Updates: when it starts, then once a day, it asks GitHub which version of Shirmail is the latest. That request carries no identifier and nothing about you or your mail. Shirmail can then download the package of the new version for your copy (Windows installer or archive, AppImage, DEB, RPM, Arch, macOS, Android), check its SHA-256 against the release, and install it when you click.
