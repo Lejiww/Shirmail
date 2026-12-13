@@ -27,10 +27,17 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/cleanup-dark.png" alt="The Clean-up window: space used on the server, then one row per sender with its message count, size and unread count, and the buttons Unsubscribe, Archive all and Delete all" width="900">
+  <img src=".github/assets/stacks-dark.png" alt="The Stacks page in the dark theme: the stacks ordered by size and the card of Shopping Deals" width="900">
 </p>
 <p align="center">
-  <sub><strong>Clean-up, by sender.</strong> How full the mailbox is at your provider, then who fills it: for each sender, unsubscribe, archive everything or move everything to the Trash. Starred messages stay where they are.</sub>
+  <sub><strong>Stacks, ordered by size.</strong> One row per sender, with how many messages it sent and how much room they take: who fills the mailbox shows at a glance. Each stack opens on its rhythm, its figures and its messages.</sub>
+</p>
+
+<p align="center">
+  <img src=".github/assets/cleanup-dark.png" alt="The Clean-up window on the same mailbox: space used on the server, then one row per sender, Shopping Deals first with 3,847 messages and 1.8 GB, and the buttons Unsubscribe, Archive all and Delete all" width="900">
+</p>
+<p align="center">
+  <sub><strong>Clean-up, by sender.</strong> Then act on what you saw: for each sender, unsubscribe, archive everything or move everything to the Trash. Starred messages stay where they are.</sub>
 </p>
 
 ## New in this version
@@ -84,7 +91,7 @@ Order the stacks by size to see at once who fills the mailbox. Pick a stack to s
 Stacks group the messages **already downloaded to your device**, and say so: the page shows how many that is out of what the server holds, downloads older messages in one click, and leads to the setting of how many messages each folder lists at first.
 
 <p align="center">
-  <img src=".github/assets/stacks-light.png" alt="The Stacks page ordered by size: Shopping Deals with 3,847 messages and 1.8 GB, Daily Newsletter, Travel Offers and Social Notifications, and the card of the first with its 12-week rhythm, its figures, its actions and its messages" width="900">
+  <img src=".github/assets/stacks-dark.png" alt="The Stacks page in the dark theme: the stacks ordered by size and the card of Shopping Deals" width="900">
 </p>
 
 <p align="center">

@@ -232,13 +232,14 @@ public sealed class ShowcaseScreenshotTests
     [InlineData(AppTheme.Dark)]
     public void Cleanup_by_sender(AppTheme theme)
     {
-        var (harness, shell, window) = Open(theme);
+        // The same mailbox as the Stacks capture: what Stacks showed, Clean-up acts on.
+        var (harness, shell, window) = Open(theme, AddYearsOfBulkMail);
         using var _ = harness;
         UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
         var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
         UiHarness.Run(() => page.AnalyseCommand.ExecuteAsync(null));
         UiHarness.Pump();
-        Assert.Equal("offers@deals.example.com", page.Senders[0].Address);
+        Assert.Equal(["deals@shopping.example.com", "daily@newsletter.example.net", "offers@travel.example.com", "notify@social.example.org"], page.Senders.Take(4).Select(s => s.Address));
         UiHarness.Capture(window, $"showcase-cleanup-{theme.ToString().ToLowerInvariant()}");
         window.Close();
     }

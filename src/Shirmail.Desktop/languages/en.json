@@ -2344,6 +2344,15 @@
   "stacks.showAllMessages": "Show all messages",
   "stacks.showAllSenders": "Show all senders",
   "stacks.sync.sending": "Sending to the server…",
+  "stacks.markedRead": {
+    "one": "1 message marked as read.",
+    "other": "{count} messages marked as read."
+  },
+  "stacks.markedRead.none": "Every message of this stack is already read.",
+  "stacks.sync.refused": {
+    "one": "The server refused the change: it was undone, and the messages are back where they were.",
+    "other": "The server refused {count} changes: they were undone, and the messages are back where they were."
+  },
   "stacks.sync.done": "The server is up to date.",
   "stacks.sync.waiting": "The server cannot be reached: the change is kept here and will be sent as soon as it answers.",
   "assistants.newAccount.closed": "{account} is closed to assistants. Open it to them in Settings, Assistants if you want.",
@@ -2407,6 +2416,7 @@
   "stacks.senders.title": "Senders in this stack",
   "stacks.sender.open": "Show this sender's stack",
   "stacks.messages.title": "Messages",
+  "stacks.rule.for": "Create a rule for…",
   "stacks.rule": "Create a rule…",
   "stacks.cleanup": "Open in Clean-up",
   "stacks.cleanup.tip": "Open Clean-up on this sender: unsubscribe, clear its old mail, create a rule"

@@ -128,7 +128,11 @@ public sealed record MessageStack(string Key, StackGrouping Grouping, StackRow L
 }
 
 /// <summary>What a stack's card lists: its newest messages, and who wrote in it (the latest first) out of how many senders.</summary>
-public sealed record StackDetails(IReadOnlyList<StackRow> Messages, IReadOnlyList<StackSender> Senders, int SenderCount);
+public sealed record StackDetails(IReadOnlyList<StackRow> Messages, IReadOnlyList<StackSender> Senders, int SenderCount)
+{
+    /// <summary>The accounts that received the messages of the stack.</summary>
+    public IReadOnlyList<AccountId> Accounts { get; init; } = [];
+}
 
 /// <summary>A message of a stack as the group actions need it: where it is and its marks.</summary>
 public sealed record StackTarget(AccountId AccountId, MessageKey Key, FolderId FolderId, MessageMarks Flags);

@@ -352,7 +352,16 @@
                     <MenuFlyout Placement="BottomEdgeAlignedLeft">
                       <MenuItem Name="StackPin" Header="{l:Tr stacks.pin}" Command="{Binding TogglePinCommand}" IsVisible="{Binding !SelectedStack.IsPinned, FallbackValue=False}" Icon="{ui:Icon Pin, SizeKey=Size.Icon.Body}" />
                       <MenuItem Name="StackUnpin" Header="{l:Tr stacks.unpin}" Command="{Binding TogglePinCommand}" IsVisible="{Binding SelectedStack.IsPinned, FallbackValue=False}" Icon="{ui:Icon Pin, SizeKey=Size.Icon.Body}" />
-                      <MenuItem Name="StackCreateRule" Header="{l:Tr stacks.rule}" Command="{Binding CreateRuleCommand}" IsEnabled="{Binding CanCreateRule}" IsVisible="{Binding SelectedStack.CanWrite, FallbackValue=False}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackCreateRule" Header="{l:Tr stacks.rule}" Command="{Binding CreateRuleCommand}" IsEnabled="{Binding CanCreateRule}" IsVisible="{Binding SelectedStack.CreatesRuleDirectly, FallbackValue=False}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackCreateRuleFor" Header="{l:Tr stacks.rule.for}" IsEnabled="{Binding CanCreateRule}" IsVisible="{Binding SelectedStack.AsksRuleAccount, FallbackValue=False}"
+                                ItemsSource="{Binding SelectedStack.Accounts, FallbackValue={x:Null}}" Icon="{ui:Icon Filter, SizeKey=Size.Icon.Body}">
+                        <MenuItem.Styles>
+                          <Style Selector="MenuItem#StackCreateRuleFor > MenuItem" x:DataType="vm:StackAccountItem">
+                            <Setter Property="Header" Value="{Binding Address}" />
+                            <Setter Property="Command" Value="{Binding CreateRule}" />
+                          </Style>
+                        </MenuItem.Styles>
+                      </MenuItem>
                       <MenuItem Name="StackCleanup" Header="{l:Tr stacks.cleanup}" Command="{Binding OpenCleanupCommand}" IsEnabled="{Binding CanOpenCleanup}" IsVisible="{Binding SelectedStack.IsBulk, FallbackValue=False}" ToolTip.Tip="{l:Tr stacks.cleanup.tip}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
                       <Separator />
                       <MenuItem Name="StackDelete" Header="{l:Tr stacks.delete}" Command="{Binding DeleteAllCommand}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />

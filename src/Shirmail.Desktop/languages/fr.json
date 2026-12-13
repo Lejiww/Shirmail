@@ -2344,6 +2344,15 @@
   "stacks.showAllMessages": "Afficher tous les messages",
   "stacks.showAllSenders": "Afficher tous les expéditeurs",
   "stacks.sync.sending": "Envoi au serveur…",
+  "stacks.markedRead": {
+    "one": "1 message marqué comme lu.",
+    "other": "{count} messages marqués comme lus."
+  },
+  "stacks.markedRead.none": "Tous les messages de cette pile sont déjà lus.",
+  "stacks.sync.refused": {
+    "one": "Le serveur a refusé le changement : il a été annulé, et les messages sont revenus à leur place.",
+    "other": "Le serveur a refusé {count} changements : ils ont été annulés, et les messages sont revenus à leur place."
+  },
   "stacks.sync.done": "Le serveur est à jour.",
   "stacks.sync.waiting": "Le serveur est injoignable : le changement est conservé ici et sera envoyé dès qu'il répondra.",
   "assistants.newAccount.closed": "{account} est fermé aux assistants. Ouvrez-le-leur dans Paramètres, Assistants si vous le souhaitez.",
@@ -2407,6 +2416,7 @@
   "stacks.senders.title": "Expéditeurs de cette pile",
   "stacks.sender.open": "Afficher la pile de cet expéditeur",
   "stacks.messages.title": "Messages",
+  "stacks.rule.for": "Créer une règle pour…",
   "stacks.rule": "Créer une règle…",
   "stacks.cleanup": "Ouvrir dans Ménage",
   "stacks.cleanup.tip": "Ouvrir le Ménage sur cet expéditeur : se désabonner, vider ses anciens messages, créer une règle"

@@ -58,7 +58,8 @@ public sealed partial class ShellViewModel : IStacksHost
 
     bool IStacksHost.CanCreateStackRule => HasRules;
 
-    Task IStacksHost.CreateStackRuleAsync(string sender) => OpenRulesAsync(sender);
+    Task IStacksHost.CreateStackRuleAsync(AccountId accountId, string sender) =>
+        OpenRulesAsync(sender, Accounts.Select(a => a.Account).FirstOrDefault(a => a.Id == accountId));
 
     bool IStacksHost.CanOpenStackCleanup => HasCleanup;
 

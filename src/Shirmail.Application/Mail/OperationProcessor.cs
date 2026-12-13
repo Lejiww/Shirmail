@@ -43,6 +43,18 @@ public sealed partial class OperationProcessor
     private readonly Dictionary<AccountId, Task> _running = [];
     private readonly HashSet<AccountId> _again = [];
 
+    // Changes the server refused for good, per account, since the application started.
+    private readonly Dictionary<AccountId, long> _refused = [];
+
+    /// <summary>How many changes of an account the server refused (and were undone) since the start: compared before and after an action.</summary>
+    public long RefusedTotal(AccountId accountId)
+    {
+        lock (_lock)
+        {
+            return _refused.GetValueOrDefault(accountId);
+        }
+    }
+
     public OperationProcessor(MailAccess access, IPendingOperationStore queue, IMailStore store, ILogger<OperationProcessor> logger, AccountLocks? locks = null)
     {
         _access = access;
@@ -183,6 +195,11 @@ public sealed partial class OperationProcessor
 
         if (rejected > 0)
         {
+            lock (_lock)
+            {
+                _refused[accountId] = _refused.GetValueOrDefault(accountId) + rejected;
+            }
+
             ServerReplied?.Invoke(this, new ServerReply(accountId, new SyncReport(SyncStatus.Success), rejected));
         }
 

@@ -113,7 +113,19 @@ public sealed partial class SqliteMailStore
             }
         }
 
-        return new StackDetails(rows, people, total);
+        var accounts = new List<AccountId>();
+        await using (var command = StackCommand(connection, query))
+        {
+            command.CommandText += " SELECT account_id FROM s WHERE k = $key GROUP BY account_id ORDER BY MAX(date_utc) DESC;";
+            command.Parameters.AddWithValue("$key", key);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                accounts.Add(new AccountId(Guid.ParseExact(reader.GetString(0), "N")));
+            }
+        }
+
+        return new StackDetails(rows, people, total) { Accounts = accounts };
     }, cancellationToken);
 
     public Task<IReadOnlyList<StackTarget>> GetStackTargetsAsync(StackQuery query, string key, CancellationToken cancellationToken) => Task.Run(async () =>

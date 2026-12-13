@@ -79,12 +79,13 @@ public sealed class StacksUiTests
         var more = UiHarness.Find<Button>(window, "StackMore");
         Assert.True(more.IsEffectivelyVisible);
         var menu = Assert.IsType<MenuFlyout>(more.Flyout).Items.OfType<MenuItem>().ToDictionary(i => i.Name!);
-        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCleanup", "StackDelete"], menu.Keys);
+        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCreateRuleFor", "StackCleanup", "StackDelete"], menu.Keys);
         more.Flyout!.ShowAt(more);
         UiHarness.Pump();
         Assert.True(menu["StackPin"].IsVisible && !menu["StackUnpin"].IsVisible);
         Assert.True(menu["StackCleanup"].IsVisible, "a newsletter leads to Clean-up");
         Assert.True(menu["StackCreateRule"].IsVisible);
+        Assert.False(menu["StackCreateRuleFor"].IsVisible, "one account received it: no account to pick");
         Assert.Same(page.DeleteAllCommand, menu["StackDelete"].Command);
         more.Flyout.Hide();
         UiHarness.Pump();
@@ -398,6 +399,108 @@ public sealed class StacksUiTests
         // Nothing reached the server, and the stack is gone here: the change waits in the queue.
         Assert.Equal(4, inbox.Messages.Values.Count(m => m.Message.From?.Address == "offers@deals.example.com"));
         Assert.DoesNotContain(page.Stacks, s => s.Stack.Key == "offers@deals.example.com");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void When_the_server_refuses_the_change_the_notice_says_it_was_undone_and_the_stack_comes_back()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        for (var i = 1; i <= 4; i++)
+        {
+            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i}", "Limited offer.", UiHarness.Now.AddDays(-i), seen: true);
+        }
+
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        harness.Server.RefuseWrites = true;
+
+        var pending = page.DeleteAllCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "confirmation");
+        ((ConfirmViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+        UiHarness.Run(() => pending);
+
+        // Never "up to date": the server has nothing of it, and what was done here was undone.
+        UiHarness.WaitUntil(() => shell.StatusMessage?.StartsWith("The server refused", StringComparison.Ordinal) == true, "the refusal is told");
+        Assert.Contains("undone", shell.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(4, inbox.Messages.Values.Count(m => m.Message.From?.Address == "offers@deals.example.com"));
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Stacks.Any(s => s.Stack.Key == "offers@deals.example.com" && s.Stack.Count == 4), "the stack is back");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_rule_created_from_a_stack_is_written_for_the_account_that_received_it()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        inbox.Add("The Weekly Digest", "digest@weekly.example", "Five stories worth your time", "A calmer inbox.", UiHarness.Now.AddHours(-30), kind: MailKind.Newsletter, listId: "<digest.weekly.example>");
+        var first = UiHarness.Run(harness.AddAccountAsync);
+        var second = UiHarness.Run(() => harness.AddAccountAsync("Bob", "bob@example.org"));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(first.Id, null, CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(second.Id, null, CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        var stack = page.SelectedStack!;
+        UiHarness.Pump();
+
+        // Both accounts received this sender: the menu asks which one the rule is for.
+        Assert.Equal(new[] { first.Id, second.Id }.OrderBy(i => i.Value), stack.Accounts.Select(a => a.Id).OrderBy(i => i.Value));
+        Assert.True(stack.AsksRuleAccount);
+        Assert.False(stack.CreatesRuleDirectly);
+        var more = UiHarness.Find<Button>(window, "StackMore");
+        var menu = Assert.IsType<MenuFlyout>(more.Flyout).Items.OfType<MenuItem>().ToDictionary(i => i.Name!);
+        more.Flyout!.ShowAt(more);
+        UiHarness.Pump();
+        Assert.False(menu["StackCreateRule"].IsVisible);
+        Assert.True(menu["StackCreateRuleFor"].IsVisible);
+        Assert.Equal(2, menu["StackCreateRuleFor"].ItemCount);
+        more.Flyout.Hide();
+
+        foreach (var account in new[] { second, first })
+        {
+            var choice = stack.Accounts.Single(a => a.Id == account.Id);
+            Assert.Equal(account.EmailAddress, choice.Address);
+            choice.CreateRule.Execute(null);
+            UiHarness.WaitUntil(() => shell.Overlay is RulesViewModel, "the rules of the account picked");
+            var rules = (RulesViewModel)shell.Overlay!;
+            Assert.Equal(account.EmailAddress, rules.AccountText);
+            Assert.True(rules.IsEditing);
+            rules.CloseCommand.Execute(null);
+            UiHarness.Pump();
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Marking_a_stack_read_says_how_many_messages_and_what_the_server_made_of_it()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        Assert.Equal(1, page.SelectedStack!.Stack.Unread);
+
+        UiHarness.Run(() => page.MarkAllReadCommand.ExecuteAsync(null));
+        UiHarness.WaitUntil(() => shell.StatusMessage == "1 message marked as read. The server is up to date.", "the server has the change");
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Stacks.First(s => s.Stack.Key == "digest@weekly.example").Stack.Unread == 0, "the stack is read");
+
+        // Asked again, nothing is left to mark: said, not claimed as done.
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        UiHarness.Run(() => page.MarkAllReadCommand.ExecuteAsync(null));
+        Assert.Equal("Every message of this stack is already read.", shell.StatusMessage);
         window.Close();
     }
 }

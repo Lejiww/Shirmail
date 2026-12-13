@@ -341,16 +341,23 @@ public sealed partial class ShellViewModel
     public bool HasRules => _services.Rules is not null && _services.Cleanup is not null;
 
     /// <summary>The "Rules" page of the account shown; <paramref name="sender"/> starts a rule for that sender.</summary>
-    public async Task OpenRulesAsync(string? sender)
+    public Task OpenRulesAsync(string? sender) => OpenRulesAsync(sender, null);
+
+    /// <summary>
+    /// The Rules page of <paramref name="account"/> (the account shown when none is given): a rule belongs to one
+    /// account, so a rule started from a message or a stack is written for the account that received it.
+    /// </summary>
+    public async Task OpenRulesAsync(string? sender, Shirmail.Domain.Accounts.Account? account)
     {
         if (_services.Rules is not { } rules || _services.Cleanup is not { } cleanup || Mailbox is not { } mailbox)
         {
             return;
         }
 
-        var folders = await _services.Mail.GetFoldersAsync(mailbox.Account.Id, CancellationToken.None);
+        var owner = account ?? mailbox.Account;
+        var folders = await _services.Mail.GetFoldersAsync(owner.Id, CancellationToken.None);
         var templates = _services.Templates is { } store ? await store.ListAsync(CancellationToken.None) : [];
-        var page = new RulesViewModel(rules, cleanup, this, _services.Localizer, mailbox.Account, folders, () => AfterCleanupAsync(CancellationToken.None), templates);
+        var page = new RulesViewModel(rules, cleanup, this, _services.Localizer, owner, folders, () => AfterCleanupAsync(CancellationToken.None), templates);
         await page.LoadAsync(CancellationToken.None);
         if (!string.IsNullOrWhiteSpace(sender))
         {
@@ -366,7 +373,7 @@ public sealed partial class ShellViewModel
 
     /// <summary>"Create a rule" on a message: the Rules page, a new rule for its sender.</summary>
     [RelayCommand]
-    private Task CreateRuleFromMessageAsync() => OpenRulesAsync(Mailbox?.SelectedMessage?.Summary.From?.Address);
+    private Task CreateRuleFromMessageAsync() => OpenRulesAsync(Mailbox?.SelectedMessage?.Summary.From?.Address, Mailbox?.SelectedMessage?.Owner);
 
     public bool HasMessageDetails => _services.Headers is not null;
 

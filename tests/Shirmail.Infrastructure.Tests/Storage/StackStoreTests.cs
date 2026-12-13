@@ -210,6 +210,7 @@ public sealed class StackStoreTests : IAsyncLifetime
         Assert.Equal([1d, 2d, 3d], details.Messages.Select(m => (Now - m.Message.Date).TotalDays));
         Assert.All(details.Messages, m => Assert.Equal(MailKind.Newsletter, m.Kind));
         Assert.Equal(2, details.SenderCount);
+        Assert.Equal([_account.Id], details.Accounts);
         var sender = Assert.Single(details.Senders);
         Assert.Equal(("digest@weekly.example", "Digest", 2, 1), (sender.Address, sender.Name, sender.Count, sender.Unread));
         Assert.Equal(Now.AddDays(-3), sender.First);

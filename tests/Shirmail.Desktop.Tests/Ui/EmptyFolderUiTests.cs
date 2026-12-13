@@ -64,6 +64,10 @@ public sealed class EmptyFolderUiTests
         Assert.Equal(inboxBefore, harness.Server["INBOX"].Messages.Count);
         Assert.Contains($"{before} messages", shell.StatusMessage, StringComparison.Ordinal);
 
+        // The synchronization that follows does not wipe the notice of what was just done.
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        Assert.Contains($"{before} messages", shell.StatusMessage, StringComparison.Ordinal);
+
         // Already empty: said, nothing asked.
         UiHarness.Run(() => shell.EmptyFolderCommand.ExecuteAsync(trash));
         Assert.Null(shell.Overlay);

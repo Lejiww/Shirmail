@@ -26,8 +26,8 @@ public interface IStacksHost
     /// <summary>Mail rules are available: a stack of one sender offers a rule for it.</summary>
     bool CanCreateStackRule { get; }
 
-    /// <summary>The Rules page, a new rule for this sender.</summary>
-    Task CreateStackRuleAsync(string sender);
+    /// <summary>The Rules page of an account, a new rule for this sender.</summary>
+    Task CreateStackRuleAsync(AccountId accountId, string sender);
 
     /// <summary>The Clean-up window (senders, subscriptions, old and large mail).</summary>
     bool CanOpenStackCleanup { get; }
@@ -147,6 +147,8 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private async Task LoadDetailsAsync(StackItemViewModel item, StackQuery query)
     {
         var details = await _mail.GetStackDetailsAsync(query, item.Stack.Key, StackItemViewModel.MessagesShown, StackItemViewModel.SendersShown, CancellationToken.None);
+        item.Accounts = [.. details.Accounts.Select(id => new StackAccountItem(id, query.AccountAddresses.GetValueOrDefault(id, string.Empty),
+            new AsyncRelayCommand(() => CreateRuleAsync(item, id))))];
         item.Show(details);
     }
 
@@ -393,9 +395,22 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             return;
         }
 
-        foreach (var group in (await TargetsAsync(stack)).Where(m => !m.Flags.HasFlag(MessageMarks.Seen)).GroupBy(m => m.AccountId))
+        var unread = (await TargetsAsync(stack)).Where(m => !m.Flags.HasFlag(MessageMarks.Seen)).GroupBy(m => m.AccountId).ToList();
+        var watch = _actions.WatchServer([.. unread.Select(g => g.Key)]);
+        var marked = 0;
+        foreach (var group in unread)
         {
-            await _actions.MarkReadAsync(group.Key, [.. group.Select(m => m.Key)], true, CancellationToken.None);
+            var result = await _actions.MarkReadAsync(group.Key, [.. group.Select(m => m.Key)], true, CancellationToken.None);
+            marked += result.Succeeded ? group.Count() : 0;
+        }
+
+        if (marked > 0)
+        {
+            NotifyChange(_localizer.Plural("stacks.markedRead", marked), watch);
+        }
+        else
+        {
+            _host.Notify(_localizer["stacks.markedRead.none"]);
         }
 
         await AfterChangeAsync();
@@ -410,20 +425,17 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         var archived = 0;
-        var changed = new List<AccountId>();
-        foreach (var group in (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Archive)).GroupBy(m => m.AccountId))
+        var toArchive = (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Archive)).GroupBy(m => m.AccountId).ToList();
+        var watch = _actions.WatchServer([.. toArchive.Select(g => g.Key)]);
+        foreach (var group in toArchive)
         {
             var result = await _actions.ArchiveAsync(group.Key, [.. group.Select(m => m.Key)], CancellationToken.None);
-            if (result.Succeeded)
-            {
-                archived += group.Count();
-                changed.Add(group.Key);
-            }
+            archived += result.Succeeded ? group.Count() : 0;
         }
 
         if (archived > 0)
         {
-            NotifyChange(_localizer.Plural("stacks.archived", archived), changed);
+            NotifyChange(_localizer.Plural("stacks.archived", archived), watch);
         }
         else
         {
@@ -500,15 +512,11 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         var deleted = 0;
-        var changed = new List<AccountId>();
+        var watch = _actions.WatchServer([.. groups.Select(g => g.Key)]);
         foreach (var group in groups)
         {
             var result = await _actions.DeleteAsync(group.Key, [.. group.Select(m => m.Key)], permanentConfirmed: false, CancellationToken.None);
-            if (result.Succeeded)
-            {
-                deleted += group.Count();
-                changed.Add(group.Key);
-            }
+            deleted += result.Succeeded ? group.Count() : 0;
         }
 
         var done = deleted == count
@@ -516,7 +524,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             : _localizer.Format("stacks.delete.partial", ("done", deleted.ToString(_localizer.Culture)), ("total", count.ToString(_localizer.Culture)));
         if (deleted > 0)
         {
-            NotifyChange(done, changed);
+            NotifyChange(done, watch);
         }
         else
         {
@@ -537,8 +545,11 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task CreateRuleAsync() =>
-        SelectedStack is { CanWrite: true } stack && _host.CanCreateStackRule ? _host.CreateStackRuleAsync(stack.Stack.Address!) : Task.CompletedTask;
+    private Task CreateRuleAsync() => SelectedStack is { } stack ? CreateRuleAsync(stack, stack.Stack.Latest.AccountId) : Task.CompletedTask;
+
+    /// <summary>A rule belongs to one account: the one that received the stack, or the one picked when several did.</summary>
+    private Task CreateRuleAsync(StackItemViewModel stack, AccountId accountId) =>
+        stack.CanWrite && _host.CanCreateStackRule ? _host.CreateStackRuleAsync(accountId, stack.Stack.Address!) : Task.CompletedTask;
 
     public bool CanCreateRule => _host.CanCreateStackRule;
 
@@ -583,18 +594,31 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     /// Says what was done, then what became of it on the server: the change is made here at once and sent in the
     /// background, so the two are told apart.
     /// </summary>
-    private void NotifyChange(string message, IReadOnlyCollection<AccountId> accounts)
+    private void NotifyChange(string message, ServerWatch watch)
     {
         _host.Notify(message + " " + _localizer["stacks.sync.sending"]);
-        UiTasks.Observe(TellServerStateAsync(message, accounts));
+        UiTasks.Observe(TellServerStateAsync(message, watch));
     }
 
-    private async Task TellServerStateAsync(string message, IReadOnlyCollection<AccountId> accounts)
+    private async Task TellServerStateAsync(string message, ServerWatch watch)
     {
-        var sent = await _actions.WhenServerHasAsync(accounts, CancellationToken.None);
-        // The window's own notice of an unreachable server is shown first: this one, which also says what was done, stays.
+        var outcome = await _actions.WhenServerRepliedAsync(watch, CancellationToken.None);
+        // The window's own notice of an unreachable server or of a refusal is shown first: this one, which also says what was done, stays.
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
-        _host.Notify(message + " " + _localizer[sent ? "stacks.sync.done" : "stacks.sync.waiting"]);
+        switch (outcome.State)
+        {
+            case ServerState.Refused:
+                // The change was undone here from the server's state: the stacks are read again and nothing claims it was done.
+                _host.Notify(_localizer.Plural("stacks.sync.refused", outcome.Refused));
+                await AfterChangeAsync();
+                break;
+            case ServerState.Waiting:
+                _host.Notify(message + " " + _localizer["stacks.sync.waiting"]);
+                break;
+            default:
+                _host.Notify(message + " " + _localizer["stacks.sync.done"]);
+                break;
+        }
     }
 
     public bool CanOpenCleanup => _host.CanOpenStackCleanup;
@@ -813,6 +837,14 @@ public sealed class StackItemViewModel : ObservableObject
 
     public IReadOnlyList<StackMessageItem> Messages { get; private set; } = [];
 
+    /// <summary>The accounts that received the stack, each with the command that creates a rule for it.</summary>
+    public IReadOnlyList<StackAccountItem> Accounts { get; set; } = [];
+
+    /// <summary>Several accounts received this sender: a rule is created for the one picked.</summary>
+    public bool AsksRuleAccount => CanWrite && Accounts.Count > 1;
+
+    public bool CreatesRuleDirectly => CanWrite && Accounts.Count <= 1;
+
     /// <summary>The card lists every message of the stack, not only the newest ones.</summary>
     public bool ShowsAllMessages { get; private set; }
 
@@ -854,6 +886,9 @@ public sealed class StackItemViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
     }
 }
+
+/// <summary>An account that received a stack, in the choice of where a rule goes.</summary>
+public sealed record StackAccountItem(AccountId Id, string Address, System.Windows.Input.ICommand CreateRule);
 
 /// <summary>A message on a stack's card.</summary>
 public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTimeOffset now)

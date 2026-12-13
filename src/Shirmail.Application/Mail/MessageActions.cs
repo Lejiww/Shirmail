@@ -16,6 +16,20 @@ public enum ActionStatus
     ConfirmationRequired,
 }
 
+/// <summary>What the server refused per account when a group of actions began (see <see cref="MessageActions.WatchServer"/>).</summary>
+public sealed record ServerWatch(IReadOnlyDictionary<AccountId, long> Refused);
+
+/// <summary>What became of changes on the server: it has them, they wait for it, or it refused some.</summary>
+public enum ServerState
+{
+    Confirmed,
+    Waiting,
+    Refused,
+}
+
+/// <summary><paramref name="Refused"/>: changes the server refused, undone in the local cache.</summary>
+public sealed record ServerOutcome(ServerState State, int Refused);
+
 /// <summary>
 /// Result of a message action. <see cref="ActionStatus.Applied"/>: in the local cache at once, sent to the server in
 /// the background (<see cref="OperationProcessor.ServerReplied"/> says what the server made of it).
@@ -59,21 +73,48 @@ public sealed class MessageActions
     /// <summary>Completes when the changes of an account were sent (or could not be): tests, closing.</summary>
     public Task WhenSentAsync(AccountId accountId) => _processor.WhenIdleAsync(accountId);
 
-    /// <summary>
-    /// Waits for the background sends of these accounts, then says whether the server has every change: false when
-    /// some still wait in the queue (server out of reach), to be sent by the next action or synchronization.
-    /// </summary>
-    public async Task<bool> WhenServerHasAsync(IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    /// <summary>Taken before a group of actions on these accounts, to tell afterwards what the server made of them.</summary>
+    public ServerWatch WatchServer(IReadOnlyCollection<AccountId> accounts)
     {
         ArgumentNullException.ThrowIfNull(accounts);
+        return new ServerWatch(accounts.Distinct().ToDictionary(a => a, _processor.RefusedTotal));
+    }
+
+    /// <summary>
+    /// Waits for the background sends of the accounts watched, then says what the server made of the changes made
+    /// since <paramref name="watch"/>: it has them all, some wait for it (out of reach), or it refused some, which
+    /// were undone here. A change refused once is sent a second time before the answer is given.
+    /// </summary>
+    public async Task<ServerOutcome> WhenServerRepliedAsync(ServerWatch watch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
         var waiting = 0;
-        foreach (var account in accounts)
+        var refused = 0L;
+        foreach (var (account, before) in watch.Refused)
         {
-            await _processor.WhenIdleAsync(account).WaitAsync(cancellationToken).ConfigureAwait(false);
-            waiting += await _queue.CountPendingAsync(account, cancellationToken).ConfigureAwait(false);
+            var pending = 0;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                await _processor.WhenIdleAsync(account).WaitAsync(cancellationToken).ConfigureAwait(false);
+                pending = await _queue.CountPendingAsync(account, cancellationToken).ConfigureAwait(false);
+                if (pending == 0)
+                {
+                    break;
+                }
+
+                if (pass == 0)
+                {
+                    _processor.RequestFlush(account);
+                }
+            }
+
+            waiting += pending;
+            refused += _processor.RefusedTotal(account) - before;
         }
 
-        return waiting == 0;
+        return refused > 0 ? new ServerOutcome(ServerState.Refused, (int)refused)
+            : waiting > 0 ? new ServerOutcome(ServerState.Waiting, 0)
+            : new ServerOutcome(ServerState.Confirmed, 0);
     }
 
     public Task<ActionResult> MarkReadAsync(AccountId accountId, IReadOnlyList<MessageKey> keys, bool read, CancellationToken cancellationToken) =>

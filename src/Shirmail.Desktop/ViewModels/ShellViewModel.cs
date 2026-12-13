@@ -893,8 +893,14 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
             return;
         }
 
+        // A banner of a failed or offline pass goes with the new attempt; the notice of an action just done stays its time.
+        var clearsBanner = !IsInformation;
         Sync = SyncIndicator.Syncing;
-        StatusMessage = string.Empty;
+        if (clearsBanner)
+        {
+            StatusMessage = string.Empty;
+        }
+
         SyncReport report;
         var unifiedNew = new List<(Account Account, SortedSyncReport Sorted)>();
 
@@ -995,7 +1001,8 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         var localizer = _services.Localizer;
         (Sync, StatusMessage) = report.Status switch
         {
-            SyncStatus.Success => (SyncIndicator.Idle, string.Empty),
+            // Success lifts the banner of a failure; the notice of an action just done is not a banner and stays its time.
+            SyncStatus.Success => (SyncIndicator.Idle, IsInformation ? StatusMessage : string.Empty),
             SyncStatus.ServerError when report.ServerOutcome is ProbeOutcome.Unreachable or ProbeOutcome.Timeout =>
                 (SyncIndicator.Offline, localizer["sync.offline"]),
             SyncStatus.ServerError => (SyncIndicator.Error, localizer.Format("sync.error", ("reason", localizer[$"probe.outcome.{report.ServerOutcome}"]))),
