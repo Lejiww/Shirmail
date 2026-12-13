@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Tests.Ui;
+using Shirmail.Domain.Accounts;
 using Shirmail.Mcp;
 
 namespace Shirmail.Desktop.Tests.Assistants;
@@ -112,6 +113,61 @@ public sealed class AssistantToolsTests
         Assert.True(missing["result"]!["isError"]!.GetValue<bool>());
         var badArguments = CallRaw(server, "list_messages", []);
         Assert.True(badArguments["result"]!["isError"]!.GetValue<bool>());
+    }
+
+    [AvaloniaFact]
+    public void An_account_closed_to_assistants_is_not_shown_and_a_limited_one_only_does_what_it_allows()
+    {
+        using var harness = new UiHarness();
+        var personal = UiHarness.Run(harness.AddAccountAsync);
+        var work = UiHarness.Run(() => harness.AddAccountAsync("Hélène (work)", "helene@work.example"));
+        var (server, policy, _) = Create(harness);
+        long Inbox(Account account) => Call(server, "list_folders", new JsonObject { ["account"] = account.EmailAddress }).AsArray()
+            .First(f => (string?)f!["role"] == "inbox")!["id"]!.GetValue<long>();
+        long First(long folder) => Call(server, "list_messages", new JsonObject { ["folder_id"] = folder, ["limit"] = 1 })["messages"]!.AsArray()[0]!["id"]!.GetValue<long>();
+        static string Error(JsonNode reply)
+        {
+            Assert.True(reply["result"]!["isError"]!.GetValue<bool>());
+            return (string)reply["result"]!["content"]![0]!["text"]!;
+        }
+
+        Call(server, "sync", new JsonObject { ["account"] = personal.EmailAddress });
+        Call(server, "sync", new JsonObject { ["account"] = work.EmailAddress });
+        var (workInbox, personalInbox) = (Inbox(work), Inbox(personal));
+        var (workMessage, personalMessage) = (First(workInbox), First(personalInbox));
+        Assert.Equal(2, Call(server, "list_accounts", []).AsArray().Count);
+
+        // Closed: the account, its folders and its messages answer as if they did not exist.
+        policy.Limits[work.Id.Value] = null;
+        var listed = Assert.Single(Call(server, "list_accounts", []).AsArray())!;
+        Assert.Equal(personal.EmailAddress, (string?)listed["address"]);
+        Assert.Equal("everything", (string?)listed["access"]);
+        Assert.StartsWith("No account", Error(CallRaw(server, "list_folders", new JsonObject { ["account"] = work.EmailAddress })), StringComparison.Ordinal);
+        Assert.StartsWith("No account", Error(CallRaw(server, "search_messages", new JsonObject { ["account"] = work.Id.Value.ToString(), ["query"] = "a" })), StringComparison.Ordinal);
+        Assert.StartsWith("No folder", Error(CallRaw(server, "list_messages", new JsonObject { ["folder_id"] = workInbox })), StringComparison.Ordinal);
+        Assert.StartsWith("No folder", Error(CallRaw(server, "get_message", new JsonObject { ["message_id"] = workMessage })), StringComparison.Ordinal);
+        Assert.StartsWith("No account", Error(CallRaw(server, "list_rules", new JsonObject { ["account"] = work.EmailAddress })), StringComparison.Ordinal);
+
+        // One call naming a message of the closed account changes nothing, not even the message it may touch.
+        Call(server, "mark_read", new JsonObject { ["message_ids"] = new JsonArray(personalMessage), ["read"] = true });
+        Assert.StartsWith("Unknown message", Error(CallRaw(server, "mark_read", new JsonObject { ["message_ids"] = new JsonArray(personalMessage, workMessage), ["read"] = false })), StringComparison.Ordinal);
+        var kept = Call(server, "list_messages", new JsonObject { ["folder_id"] = personalInbox })["messages"]!.AsArray().Single(m => m!["id"]!.GetValue<long>() == personalMessage)!;
+        Assert.False(kept["unread"]!.GetValue<bool>());
+
+        // Read only: it is read, and every change is refused with what the account allows.
+        policy.Limits[work.Id.Value] = AssistantAccess.Read;
+        Assert.Equal("read", (string?)Call(server, "list_accounts", []).AsArray().Single(a => (string?)a!["address"] == work.EmailAddress)!["access"]);
+        Assert.False(string.IsNullOrEmpty((string?)Call(server, "get_message", new JsonObject { ["message_id"] = workMessage })["subject"]));
+        Assert.Contains("read only with this account", Error(CallRaw(server, "set_star", new JsonObject { ["message_ids"] = new JsonArray(workMessage) })), StringComparison.Ordinal);
+        Assert.Contains("read only with this account", Error(CallRaw(server, "sync", new JsonObject { ["account"] = work.EmailAddress })), StringComparison.Ordinal);
+        Assert.Contains("read only with this account", Error(CallRaw(server, "save_draft", new JsonObject { ["account"] = work.EmailAddress, ["subject"] = "Hello" })), StringComparison.Ordinal);
+        Assert.Contains("read only with this account", Error(CallRaw(server, "reply", new JsonObject { ["message_id"] = workMessage, ["body"] = "Yes." })), StringComparison.Ordinal);
+        Call(server, "set_star", new JsonObject { ["message_ids"] = new JsonArray(personalMessage) });
+
+        // A limit never gives more than the general access.
+        policy.Access = AssistantAccess.Read;
+        policy.Limits[work.Id.Value] = AssistantAccess.Organize;
+        Assert.Equal("read", (string?)Call(server, "list_accounts", []).AsArray().Single(a => (string?)a!["address"] == work.EmailAddress)!["access"]);
     }
 
     [AvaloniaFact]
@@ -270,6 +326,12 @@ public sealed class AssistantToolsTests
         public bool Enabled { get; set; } = true;
 
         public AssistantAccess Access { get; set; } = AssistantAccess.Full;
+
+        /// <summary>The accounts with less than the general access (null: closed).</summary>
+        public Dictionary<Guid, AssistantAccess?> Limits { get; } = [];
+
+        public AssistantAccess? AccessFor(Guid account) =>
+            Limits.TryGetValue(account, out var limit) ? (limit is { } access ? (AssistantAccess)Math.Min((int)access, (int)Access) : null) : Access;
 
         public bool ConfirmsSending { get; set; } = true;
     }

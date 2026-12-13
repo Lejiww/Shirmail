@@ -29,6 +29,8 @@ public sealed class AssistantGate(PreferencesSession session, Localizer localize
 
     public AssistantAccess Access => session.Current.AssistantAccess;
 
+    public AssistantAccess? AccessFor(Guid account) => AssistantAccountLimits.For(session.Current, account);
+
     public bool ConfirmsSending => session.Current.AssistantConfirmsSending;
 
     public Task<bool> ApproveSendAsync(SendApproval message, CancellationToken cancellationToken)

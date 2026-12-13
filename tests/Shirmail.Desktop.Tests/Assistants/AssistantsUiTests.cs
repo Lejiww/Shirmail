@@ -71,6 +71,57 @@ public sealed class AssistantsUiTests
     }
 
     [AvaloniaTheory]
+    [InlineData(AppTheme.Light, "en")]
+    [InlineData(AppTheme.Dark, "fr")]
+    public void Each_account_can_be_given_less_or_closed_to_assistants(AppTheme theme, string language)
+    {
+        using var harness = new UiHarness(language, theme);
+        var personal = UiHarness.Run(harness.AddAccountAsync);
+        var work = UiHarness.Run(() => harness.AddAccountAsync("Hélène (work)", "helene@work.example"));
+        harness.Session.Current = harness.Session.Current with { AssistantsEnabled = true, AssistantAccess = AssistantAccess.Full };
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Assistants));
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
+        UiHarness.Run(() => Task.Delay(200));
+        UiHarness.Pump();
+        var gate = new AssistantGate(harness.Session, harness.Localizer);
+
+        Assert.True(UiHarness.Find<StackPanel>(window, "AssistantAccountsGroup").IsEffectivelyVisible);
+        Assert.Equal([personal.EmailAddress, work.EmailAddress], settings.AssistantAccounts.Select(a => a.Address).Order(StringComparer.Ordinal));
+        var row = settings.AssistantAccounts.Single(a => a.Account == work.Id.Value);
+        Assert.True(row.Selected!.Follows);
+        Assert.Equal(4, row.Options.Count);
+        Assert.Equal(AssistantAccess.Full, gate.AccessFor(work.Id.Value));
+
+        // Closed: nothing for this account, the other keeps the general access.
+        row.Selected = row.Options[^1];
+        Assert.Equal(new AssistantAccountLimit(work.Id.Value, null), Assert.Single(harness.Session.Current.AssistantAccountLimits));
+        Assert.Null(gate.AccessFor(work.Id.Value));
+        Assert.Equal(AssistantAccess.Full, gate.AccessFor(personal.Id.Value));
+
+        // Read only for this account.
+        row.Selected = row.Options.Single(o => o is { Follows: false, Access: AssistantAccess.Read });
+        Assert.Equal(AssistantAccess.Read, gate.AccessFor(work.Id.Value));
+        UiHarness.Pump();
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-assistants-accounts-{theme.ToString().ToLowerInvariant()}-{language}");
+
+        // The general access lowered: the choices follow, and the limit kept is still shown.
+        settings.SelectedAssistantAccess = settings.AssistantAccessOptions.Single(o => o.Value == AssistantAccess.Organize);
+        row = settings.AssistantAccounts.Single(a => a.Account == work.Id.Value);
+        Assert.Equal(3, row.Options.Count);
+        Assert.Equal(AssistantAccess.Read, row.Selected!.Access);
+        Assert.Equal(AssistantAccess.Organize, gate.AccessFor(personal.Id.Value));
+
+        // Back to the general access: the limit is gone.
+        row.Selected = row.Options[0];
+        Assert.Empty(harness.Session.Current.AssistantAccountLimits);
+        Assert.Equal(AssistantAccess.Organize, gate.AccessFor(work.Id.Value));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void Shirmail_asks_in_its_window_before_an_assistant_sends_and_the_answer_decides(bool approve)

@@ -21,11 +21,39 @@ public sealed partial class ConfirmViewModel : ObservableObject, IOverlayQuestio
         IsDestructive = destructive;
     }
 
+    /// <summary>A confirmation with a choice: a check box under the text, which may change what the text says.</summary>
+    public ConfirmViewModel(string title, Func<bool, string> message, string optionLabel, bool optionChecked, string confirmLabel, string cancelLabel, bool destructive)
+        : this(title, message(optionChecked), confirmLabel, cancelLabel, destructive)
+    {
+        _messageFor = message;
+        OptionLabel = optionLabel;
+        OptionChecked = optionChecked;
+    }
+
+    private readonly Func<bool, string>? _messageFor;
+
     public event EventHandler? Closed;
 
     public string Title { get; }
 
-    public string Message { get; }
+    [ObservableProperty]
+    public partial string Message { get; private set; }
+
+    /// <summary>Text of the check box, when the question comes with a choice.</summary>
+    public string? OptionLabel { get; }
+
+    public bool HasOption => OptionLabel is not null;
+
+    [ObservableProperty]
+    public partial bool OptionChecked { get; set; }
+
+    partial void OnOptionCheckedChanged(bool value)
+    {
+        if (_messageFor is { } message)
+        {
+            Message = message(value);
+        }
+    }
 
     public string ConfirmLabel { get; }
 

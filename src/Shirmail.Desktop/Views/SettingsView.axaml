@@ -1259,6 +1259,28 @@
                 </StackPanel>
               </Border>
 
+              <StackPanel Name="AssistantAccountsGroup" Spacing="8" IsVisible="{Binding HasAssistantAccounts}" IsEnabled="{Binding AssistantsEnabled}">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.assistants.accounts.title}" />
+                <Border Classes="group">
+                  <Grid Classes="row">
+                    <StackPanel Spacing="10">
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.assistants.accounts.text}" TextWrapping="Wrap" />
+                      <ItemsControl Name="AssistantAccountsList" ItemsSource="{Binding AssistantAccounts}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:AssistantAccountRow">
+                            <Grid ColumnDefinitions="*,Auto" MinHeight="48">
+                              <TextBlock Classes="rowTitle" VerticalAlignment="Center" Margin="0,0,12,0" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
+                              <ComboBox Grid.Column="1" Classes="field" VerticalAlignment="Center" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}"
+                                        AutomationProperties.Name="{Binding Address}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+
               <StackPanel Name="AssistantConnectGroup" Spacing="8">
                 <TextBlock Classes="groupTitle" Text="{l:Tr settings.assistants.connect.title}" />
                 <Border Classes="group">

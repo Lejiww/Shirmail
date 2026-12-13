@@ -81,6 +81,13 @@ public sealed partial class ShellViewModel
         return AskAsync(dialog, h => dialog.Closed += h, dialog.Answer);
     }
 
+    /// <summary>A confirmation with a check box: null when refused, otherwise whether the box was checked.</summary>
+    public async Task<bool?> ConfirmWithOptionAsync(string title, Func<bool, string> message, string optionLabel, bool optionChecked, string confirmLabel, bool destructive)
+    {
+        var dialog = new ConfirmViewModel(title, message, optionLabel, optionChecked, confirmLabel, _services.Localizer["action.cancel"], destructive);
+        return await AskAsync(dialog, h => dialog.Closed += h, dialog.Answer) ? dialog.OptionChecked : null;
+    }
+
     /// <summary>A question that closes by itself (as refused) after <paramref name="timeout"/> or when <paramref name="cancellationToken"/> stops.</summary>
     public async Task<bool> ConfirmAsync(string title, string message, string confirmLabel, bool destructive, TimeSpan timeout, CancellationToken cancellationToken)
     {

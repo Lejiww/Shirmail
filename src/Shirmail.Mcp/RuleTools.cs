@@ -213,6 +213,7 @@ public sealed class RuleTools(MailboxServices services, MailboxTools mailbox)
         {
             if ((await services.Rules.ListAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(r => r.Id == id) is { } rule)
             {
+                mailbox.Guard(account.Id, $"No rule {id}. See list_rules.");
                 return rule;
             }
         }

@@ -30,6 +30,7 @@
         <TextBlock Name="ConfirmTitle" Classes="subtitle" Text="{Binding Title}" TextWrapping="Wrap" />
       </StackPanel>
       <TextBlock Name="ConfirmMessage" Classes="secondary" Text="{Binding Message}" TextWrapping="Wrap" />
+      <CheckBox Name="ConfirmOption" Content="{Binding OptionLabel}" IsChecked="{Binding OptionChecked}" IsVisible="{Binding HasOption}" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
         <Button Name="ConfirmCancelButton" Classes="outline" Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsCancel="True" />
         <Button Name="ConfirmButton" Classes="primary" Classes.danger="{Binding IsDestructive}" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}" />

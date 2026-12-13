@@ -309,6 +309,10 @@
   "settings.assistants.access.Organize.text": "Also mark read, star, move, archive, delete to the Trash, snooze, block senders, manage folders, rules and scripts.",
   "settings.assistants.access.Full": "Everything",
   "settings.assistants.access.Full.text": "Also write, reply, forward and send messages, unsubscribe, and rules that send mail.",
+  "settings.assistants.accounts.title": "Per account",
+  "settings.assistants.accounts.text": "Give assistants less with an account, or close it to them: a closed account is not shown to them at all.",
+  "settings.assistants.account.same": "Same as above",
+  "settings.assistants.account.none": "No access",
   "settings.assistants.confirm.title": "Ask me before a message is sent",
   "settings.assistants.confirm.text": "Shirmail shows each message an assistant wants to send and waits for your answer. Without an answer within 5 minutes, it is not sent.",
   "settings.assistants.connect.title": "Connect an assistant",
@@ -2322,9 +2326,21 @@
   },
   "stacks.delete.title": "Delete this stack?",
   "stacks.delete.message": {
-    "one": "Its message goes to the Trash.",
-    "other": "Its {count} messages go to the Trash."
+    "one": "1 message goes to the Trash.",
+    "other": "{count} messages go to the Trash."
   },
+  "stacks.delete.account": {
+    "one": "{account}: 1 message",
+    "other": "{account}: {count} messages"
+  },
+  "stacks.delete.starred": {
+    "one": "The starred message is kept.",
+    "other": "The {count} starred messages are kept."
+  },
+  "stacks.delete.keepStarred": "Keep starred messages",
+  "stacks.delete.none": "Nothing to delete: these messages are already in the Trash.",
+  "stacks.delete.onlyStarred": "Nothing was deleted: the messages left are starred, and starred messages are kept.",
+  "stacks.delete.partial": "{done} of {total} messages deleted. The others could not be: check the connection and try again.",
   "stacks.delete.confirm": "Delete",
   "stacks.deleted": {
     "one": "1 message deleted.",
@@ -2350,8 +2366,8 @@
     "one": "1 message over the last 12 weeks",
     "other": "{count} messages over the last 12 weeks"
   },
-  "stacks.exposure": "Most of this mail comes from senders that first wrote after {sender}: this address may have been passed on ({count} new senders since).",
-  "stacks.exposure.short": "New senders since the first one: this address may have been passed on",
+  "stacks.exposure": "{count} senders started writing to this address after {sender}, the first one. If you gave it to {sender} only, it may have been passed on.",
+  "stacks.exposure.short": "New senders since the first one",
   "stacks.moreMessages": {
     "one": "And 1 more message.",
     "other": "And {count} more messages."
@@ -2377,6 +2393,7 @@
   "stacks.pin": "Pin",
   "stacks.unpin": "Unpin",
   "stacks.delete": "Delete all",
+  "stacks.more": "More",
   "stacks.senders.title": "Senders in this stack",
   "stacks.sender.open": "Show this sender's stack",
   "stacks.messages.title": "Messages",

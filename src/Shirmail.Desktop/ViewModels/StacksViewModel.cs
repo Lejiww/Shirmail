@@ -41,6 +41,9 @@ public interface IStacksHost
 
     Task<bool> ConfirmAsync(string title, string message, string confirm, bool destructive);
 
+    /// <summary>A confirmation with a check box: null when refused, otherwise whether the box was checked.</summary>
+    Task<bool?> ConfirmWithOptionAsync(string title, Func<bool, string> message, string optionLabel, bool optionChecked, string confirmLabel, bool destructive);
+
     void Notify(string message);
 
     /// <summary>The mail changed here (read, archived, deleted): the mail view and its counters follow.</summary>
@@ -65,8 +68,11 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private readonly IPreferencesStore? _store;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
-    private IReadOnlyList<StackRow> _rows = [];
+    private IReadOnlyList<MessageStack> _stacks = [];
     private IReadOnlyList<MailFolder> _folders = [];
+    private StackQuery? _query;
+    private StackCoverage _coverage = new(0, 0);
+    private string? _wantedKey;
     private CancellationTokenSource? _loading;
     private bool _applying;
 
@@ -127,6 +133,21 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     public partial StackItemViewModel? SelectedStack { get; set; }
+
+    /// <summary>The card of a stack lists its messages and senders: they are read when it opens.</summary>
+    partial void OnSelectedStackChanged(StackItemViewModel? value)
+    {
+        if (value is { HasDetails: false } && _query is { } query)
+        {
+            UiTasks.Observe(LoadDetailsAsync(value, query));
+        }
+    }
+
+    private async Task LoadDetailsAsync(StackItemViewModel item, StackQuery query)
+    {
+        var details = await _mail.GetStackDetailsAsync(query, item.Stack.Key, StackItemViewModel.MessagesShown, StackItemViewModel.SendersShown, CancellationToken.None);
+        item.Show(details);
+    }
 
     public bool HasSelection => SelectedStack is not null;
 
@@ -192,11 +213,28 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             var scope = SelectedScope?.Value ?? StackScope.Inboxes;
             var accounts = _host.StackAccounts.Select(a => a.Id).ToHashSet();
             var folders = (await _mail.GetAllFoldersAsync(token)).Where(f => accounts.Contains(f.AccountId) && f.IsSelectable && InScope(f, scope)).ToList();
-            var rows = await _mail.GetStackRowsAsync([.. folders.Select(f => f.Id)], token);
+            var now = _time.GetUtcNow();
+            var grouping = SelectedGrouping?.Value ?? StackGrouping.Sender;
+            var query = new StackQuery([.. folders.Select(f => f.Id)], grouping, _host.StackAccounts.ToDictionary(a => a.Id, a => a.EmailAddress), now)
+            {
+                Since = (SelectedPeriod?.Value ?? StackPeriod.Any) switch
+                {
+                    StackPeriod.Week => now.AddDays(-7),
+                    StackPeriod.Month => now.AddMonths(-1),
+                    StackPeriod.Year => now.AddYears(-1),
+                    _ => null,
+                },
+                UnreadOnly = UnreadOnly,
+            };
+            var pinned = _preferences.Current.PinnedStacks.ToHashSet(StringComparer.Ordinal);
+            var stacks = await _mail.GetStacksAsync(query, SelectedOrder?.Value ?? StackOrder.Latest, pinned, token);
+            var coverage = await _mail.GetStackCoverageAsync(query.Folders, token);
             token.ThrowIfCancellationRequested();
             _folders = folders;
-            _rows = rows;
-            Regroup();
+            _query = query;
+            _stacks = stacks;
+            _coverage = coverage;
+            Show();
             HasLoaded = true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -217,39 +255,29 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         _ => folder.Role is not (SpecialFolder.Sent or SpecialFolder.Drafts or SpecialFolder.Trash or SpecialFolder.Junk),
     };
 
-    /// <summary>Groups what was read again, keeping the stack shown when it is still there.</summary>
-    private void Regroup()
+    /// <summary>Lists the stacks read, keeping the stack shown when it is still there.</summary>
+    private void Show()
     {
-        var now = _time.GetUtcNow();
-        var since = (SelectedPeriod?.Value ?? StackPeriod.Any) switch
-        {
-            StackPeriod.Week => now.AddDays(-7),
-            StackPeriod.Month => now.AddMonths(-1),
-            StackPeriod.Year => now.AddYears(-1),
-            _ => DateTimeOffset.MinValue,
-        };
-        var rows = _rows.Where(r => r.Message.Date >= since && (!UnreadOnly || r.Message.IsUnread));
-        var grouping = SelectedGrouping?.Value ?? StackGrouping.Sender;
-        var addresses = _host.StackAccounts.ToDictionary(a => a.Id, a => a.EmailAddress);
-        var pinned = _preferences.Current.PinnedStacks.ToHashSet(StringComparer.Ordinal);
-        var stacks = MessageStacks.Build(rows, grouping, SelectedOrder?.Value ?? StackOrder.Latest, pinned, addresses);
+        var now = _query?.Now ?? _time.GetUtcNow();
+        var grouping = _query?.Grouping ?? StackGrouping.Sender;
         var names = _host.StackAccounts.ToDictionary(a => a.Id, a => a.DisplayName);
-        var selectedKey = SelectedStack?.Stack.PinKey;
+        var selectedKey = _wantedKey ?? SelectedStack?.Stack.PinKey;
+        _wantedKey = null;
         Stacks.Clear();
-        foreach (var stack in stacks)
+        foreach (var stack in _stacks)
         {
             Stacks.Add(new StackItemViewModel(stack, _localizer, now, names));
         }
 
         SelectedStack = Stacks.FirstOrDefault(s => s.Stack.PinKey == selectedKey);
-        Summary = _localizer.Plural($"stacks.summary.{grouping}", stacks.Count);
-        var cached = _rows.Count;
+        Summary = _localizer.Plural($"stacks.summary.{grouping}", _stacks.Count);
+        var cached = _coverage.Messages;
         var onServer = _folders.Sum(f => (long)f.TotalCount);
         HasMoreOnServer = onServer > cached;
         CoverageText = HasMoreOnServer
             ? _localizer.Format("stacks.coverage.partial", ("cached", cached.ToString("N0", _localizer.Culture)), ("total", onServer.ToString("N0", _localizer.Culture)))
             : _localizer.Plural("stacks.coverage.all", cached);
-        var unsorted = grouping is StackGrouping.Kind or StackGrouping.MailingList ? _rows.Count(r => r.Kind == MailKind.Unknown) : 0;
+        var unsorted = grouping is StackGrouping.Kind or StackGrouping.MailingList ? _coverage.Unsorted : 0;
         UnsortedText = unsorted > 0 ? _localizer.Plural("stacks.unsorted", unsorted) : string.Empty;
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(Subtitle));
@@ -289,7 +317,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
 
         if (HasLoaded)
         {
-            Regroup();
+            UiTasks.Observe(LoadAsync());
         }
     }
 
@@ -352,7 +380,8 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         Save(p => p with { PinnedStacks = pinned });
-        Regroup();
+        _stacks = MessageStacks.Arrange(_stacks, SelectedOrder?.Value ?? StackOrder.Latest, pinned.ToHashSet(StringComparer.Ordinal), _query?.AccountAddresses ?? new Dictionary<AccountId, string>());
+        Show();
     }
 
     [RelayCommand]
@@ -363,9 +392,9 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             return;
         }
 
-        foreach (var group in stack.Stack.Messages.Where(m => m.Message.IsUnread).GroupBy(m => m.AccountId))
+        foreach (var group in (await TargetsAsync(stack)).Where(m => !m.Flags.HasFlag(MessageMarks.Seen)).GroupBy(m => m.AccountId))
         {
-            await _actions.MarkReadAsync(group.Key, [.. group.Select(m => m.Message.Key)], true, CancellationToken.None);
+            await _actions.MarkReadAsync(group.Key, [.. group.Select(m => m.Key)], true, CancellationToken.None);
         }
 
         await AfterChangeAsync();
@@ -380,9 +409,9 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         var archived = 0;
-        foreach (var group in stack.Stack.Messages.Where(m => !IsInRole(m, SpecialFolder.Archive)).GroupBy(m => m.AccountId))
+        foreach (var group in (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Archive)).GroupBy(m => m.AccountId))
         {
-            var result = await _actions.ArchiveAsync(group.Key, [.. group.Select(m => m.Message.Key)], CancellationToken.None);
+            var result = await _actions.ArchiveAsync(group.Key, [.. group.Select(m => m.Key)], CancellationToken.None);
             archived += result.Succeeded ? group.Count() : 0;
         }
 
@@ -398,22 +427,74 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var count = stack.Stack.Count;
-        if (!await _host.ConfirmAsync(
-                _localizer["stacks.delete.title"],
-                _localizer.Plural("stacks.delete.message", count),
-                _localizer["stacks.delete.confirm"],
-                destructive: true))
+        // Nothing is deleted for good from here: what is already in the Trash stays there, and starred messages
+        // are kept unless the user says otherwise in the confirmation.
+        var outside = (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Trash)).ToList();
+        var starred = outside.Count(m => m.Flags.HasFlag(MessageMarks.Flagged));
+        if (outside.Count == 0)
+        {
+            _host.Notify(_localizer["stacks.delete.none"]);
+            return;
+        }
+
+        var addresses = _host.StackAccounts.ToDictionary(a => a.Id, a => a.EmailAddress);
+        List<IGrouping<AccountId, StackTarget>> Groups(bool keepStarred) =>
+            [.. outside.Where(m => !keepStarred || !m.Flags.HasFlag(MessageMarks.Flagged)).GroupBy(m => m.AccountId)];
+        string Text(bool keepStarred)
+        {
+            var kept = Groups(keepStarred);
+            var lines = new List<string> { _localizer.Plural("stacks.delete.message", kept.Sum(g => g.Count())) };
+            if (kept.Count > 1)
+            {
+                lines.AddRange(kept.Select(g => _localizer.Plural("stacks.delete.account", g.Count(), ("account", addresses.GetValueOrDefault(g.Key, string.Empty)))));
+            }
+
+            if (keepStarred && starred > 0)
+            {
+                lines.Add(_localizer.Plural("stacks.delete.starred", starred));
+            }
+
+            return string.Join(Environment.NewLine, lines);
+        }
+
+        bool keep;
+        if (starred == 0)
+        {
+            if (!await _host.ConfirmAsync(_localizer["stacks.delete.title"], Text(false), _localizer["stacks.delete.confirm"], destructive: true))
+            {
+                return;
+            }
+
+            keep = false;
+        }
+        else if (await _host.ConfirmWithOptionAsync(_localizer["stacks.delete.title"], Text, _localizer["stacks.delete.keepStarred"], optionChecked: true,
+                     _localizer["stacks.delete.confirm"], destructive: true) is { } answer)
+        {
+            keep = answer;
+        }
+        else
         {
             return;
         }
 
-        foreach (var group in stack.Stack.Messages.GroupBy(m => m.AccountId))
+        var groups = Groups(keep);
+        var count = groups.Sum(g => g.Count());
+        if (count == 0)
         {
-            await _actions.DeleteAsync(group.Key, [.. group.Select(m => m.Message.Key)], permanentConfirmed: false, CancellationToken.None);
+            _host.Notify(_localizer["stacks.delete.onlyStarred"]);
+            return;
         }
 
-        _host.Notify(_localizer.Plural("stacks.deleted", count));
+        var deleted = 0;
+        foreach (var group in groups)
+        {
+            var result = await _actions.DeleteAsync(group.Key, [.. group.Select(m => m.Key)], permanentConfirmed: false, CancellationToken.None);
+            deleted += result.Succeeded ? group.Count() : 0;
+        }
+
+        _host.Notify(deleted == count
+            ? _localizer.Plural("stacks.deleted", deleted)
+            : _localizer.Format("stacks.delete.partial", ("done", deleted.ToString(_localizer.Culture)), ("total", count.ToString(_localizer.Culture))));
         await AfterChangeAsync();
     }
 
@@ -452,11 +533,23 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SelectedGrouping = GroupingOptions.First(o => o.Value == StackGrouping.Sender);
-        SelectedStack = Stacks.FirstOrDefault(s => s.Stack.Key == sender.Sender.Address);
+        // The stacks by sender are read again: that sender's is opened once they are there.
+        _wantedKey = $"{StackGrouping.Sender}:{sender.Sender.Address}";
+        if (SelectedGrouping?.Value == StackGrouping.Sender)
+        {
+            Show();
+        }
+        else
+        {
+            SelectedGrouping = GroupingOptions.First(o => o.Value == StackGrouping.Sender);
+        }
     }
 
-    private bool IsInRole(StackRow row, SpecialFolder role) => _folders.FirstOrDefault(f => f.Id == row.Message.FolderId)?.Role == role;
+    /// <summary>Every message of a stack, read when an action is asked on all of them.</summary>
+    private async Task<IReadOnlyList<StackTarget>> TargetsAsync(StackItemViewModel stack) =>
+        _query is { } query ? await _mail.GetStackTargetsAsync(query, stack.Stack.Key, CancellationToken.None) : [];
+
+    private bool IsInRole(StackTarget target, SpecialFolder role) => _folders.FirstOrDefault(f => f.Id == target.FolderId)?.Role == role;
 
     private async Task AfterChangeAsync()
     {
@@ -468,7 +561,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     {
         if (HasLoaded)
         {
-            Regroup();
+            Show();
         }
     }
 
@@ -499,12 +592,15 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
 }
 
 /// <summary>One row of the Stacks list, and the card shown when it is selected.</summary>
-public sealed class StackItemViewModel
+public sealed class StackItemViewModel : ObservableObject
 {
+    /// <summary>The most messages and senders a card lists.</summary>
+    public const int MessagesShown = 200;
+    public const int SendersShown = 50;
+
     private readonly Localizer _localizer;
     private readonly DateTimeOffset _now;
-    private IReadOnlyList<StackMessageItem>? _messages;
-    private IReadOnlyList<StackSenderItem>? _senders;
+    private int _senderCount;
 
     public StackItemViewModel(MessageStack stack, Localizer localizer, DateTimeOffset now, IReadOnlyDictionary<AccountId, string> accountNames)
     {
@@ -547,7 +643,7 @@ public sealed class StackItemViewModel
         Preview = IsSender || stack.Grouping == StackGrouping.MailingList
             ? latest.Preview
             : localizer.Format("stacks.latestFrom", ("sender", latest.From?.Label ?? string.Empty), ("subject", latest.Subject));
-        Exposure = MessageStacks.Exposure(stack);
+        Exposure = stack.Exposure;
         AccessibleName = localizer.Format("stacks.row.accessible", ("stack", Title), ("count", CountText), ("time", TimeText), ("subject", Subject));
     }
 
@@ -584,13 +680,13 @@ public sealed class StackItemViewModel
 
     /// <summary>Newsletters or list mail: Clean-up can leave them.</summary>
     public bool IsBulk => Stack.Grouping == StackGrouping.MailingList
-        || (Stack.Grouping == StackGrouping.Kind ? Stack.Kind is MailKind.Newsletter or MailKind.MailingList : Stack.Messages.Any(m => m.Kind is MailKind.Newsletter or MailKind.MailingList));
+        || (Stack.Grouping == StackGrouping.Kind ? Stack.Kind is MailKind.Newsletter or MailKind.MailingList : Stack.HasBulkMail);
 
     /// <summary>Under the name on the card: the address, the domain, or what the stack gathers.</summary>
     public string Detail => Stack.Grouping switch
     {
         StackGrouping.Sender or StackGrouping.Attachments or StackGrouping.Organization or StackGrouping.MailingList or StackGrouping.Account => Stack.Address ?? string.Empty,
-        _ => _localizer.Plural("stacks.senders", Stack.Senders().Count),
+        _ => HasDetails ? _localizer.Plural("stacks.senders", _senderCount) : string.Empty,
     };
 
     public string MessagesStat => Stack.Count.ToString("N0", _localizer.Culture);
@@ -611,13 +707,13 @@ public sealed class StackItemViewModel
     {
         get
         {
-            var weeks = Stack.Weekly(_now);
+            var weeks = Stack.Weekly;
             var max = Math.Max(1, weeks.Max());
             return [.. weeks.Select(w => Math.Max(2, WeekBarHeight * w / max))];
         }
     }
 
-    public string WeeksText => _localizer.Plural("stacks.weeks", Stack.Weekly(_now).Sum());
+    public string WeeksText => _localizer.Plural("stacks.weeks", Stack.Weekly.Sum());
 
     public AddressExposure? Exposure { get; }
 
@@ -630,13 +726,30 @@ public sealed class StackItemViewModel
     /// <summary>The stack gathers several senders: its card lists them (a kind, an address, a domain, a list, an account).</summary>
     public bool ShowsSenders => !IsSender;
 
-    public IReadOnlyList<StackSenderItem> Senders => _senders ??= [.. Stack.Senders().Take(50).Select(s => new StackSenderItem(s, _localizer, _now))];
+    /// <summary>The messages and senders of the card were read (they are when the stack is opened).</summary>
+    public bool HasDetails { get; private set; }
 
-    public IReadOnlyList<StackMessageItem> Messages => _messages ??= [.. Stack.Messages.Take(200).Select(m => new StackMessageItem(m, _localizer, _now))];
+    public IReadOnlyList<StackSenderItem> Senders { get; private set; } = [];
 
-    public bool HasMoreMessages => Stack.Count > 200;
+    public IReadOnlyList<StackMessageItem> Messages { get; private set; } = [];
 
-    public string MoreMessagesText => _localizer.Plural("stacks.moreMessages", Stack.Count - 200);
+    public bool HasMoreMessages => Stack.Count > MessagesShown;
+
+    public string MoreMessagesText => _localizer.Plural("stacks.moreMessages", Stack.Count - MessagesShown);
+
+    /// <summary>Fills the card with what was read for it.</summary>
+    public void Show(StackDetails details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        Messages = [.. details.Messages.Select(m => new StackMessageItem(m, _localizer, _now))];
+        Senders = [.. details.Senders.Select(s => new StackSenderItem(s, _localizer, _now))];
+        _senderCount = details.SenderCount;
+        HasDetails = true;
+        OnPropertyChanged(nameof(Messages));
+        OnPropertyChanged(nameof(Senders));
+        OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(HasDetails));
+    }
 }
 
 /// <summary>A message on a stack's card.</summary>

@@ -173,21 +173,63 @@ public sealed partial class MailboxTools(MailboxServices services)
 
     private async Task<JsonNode?> ListAccountsAsync(CancellationToken cancellationToken)
     {
-        var accounts = await services.Accounts.ListAsync(cancellationToken).ConfigureAwait(false);
-        return new JsonArray([.. accounts.Select(a => (JsonNode)new JsonObject { ["id"] = a.Id.Value.ToString(), ["name"] = a.DisplayName, ["address"] = a.EmailAddress })]);
+        var accounts = await OpenAccountsAsync(cancellationToken).ConfigureAwait(false);
+        return new JsonArray([.. accounts.Select(a => (JsonNode)new JsonObject
+        {
+            ["id"] = a.Id.Value.ToString(),
+            ["name"] = a.DisplayName,
+            ["address"] = a.EmailAddress,
+            ["access"] = AccessName(services.Policy.AccessFor(a.Id.Value) ?? AssistantAccess.Read),
+        })]);
+    }
+
+    /// <summary>The accounts open to assistants: one the user closed is not listed, as if it did not exist.</summary>
+    internal async Task<IReadOnlyList<Account>> OpenAccountsAsync(CancellationToken cancellationToken) =>
+        [.. (await services.Accounts.ListAsync(cancellationToken).ConfigureAwait(false)).Where(a => services.Policy.AccessFor(a.Id.Value) is not null)];
+
+    internal static string AccessName(AssistantAccess access) => access switch
+    {
+        AssistantAccess.Read => "read",
+        AssistantAccess.Organize => "organize",
+        _ => "everything",
+    };
+
+    /// <summary>
+    /// Refuses what the user does not allow with this account: a closed account answers like one that does not
+    /// exist, a limited one says what it allows.
+    /// </summary>
+    internal void Guard(AccountId account, string missing)
+    {
+        if (services.Policy.AccessFor(account.Value) is not { } allowed)
+        {
+            throw new ToolException(missing);
+        }
+
+        if (ToolCall.Needed > allowed)
+        {
+            throw new ToolException($"The user allows assistants to {AccessName(allowed)} only with this account (Settings, Assistants).");
+        }
     }
 
     internal async Task<Account> AccountAsync(string text, CancellationToken cancellationToken)
     {
+        var missing = $"No account '{text}'. See list_accounts.";
         var accounts = await services.Accounts.ListAsync(cancellationToken).ConfigureAwait(false);
-        return accounts.FirstOrDefault(a => Guid.TryParse(text, out var id) && a.Id.Value == id)
+        var account = accounts.FirstOrDefault(a => Guid.TryParse(text, out var id) && a.Id.Value == id)
             ?? accounts.FirstOrDefault(a => string.Equals(a.EmailAddress, text.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new ToolException($"No account '{text}'. See list_accounts.");
+            ?? throw new ToolException(missing);
+        Guard(account.Id, missing);
+        return account;
     }
 
-    internal async Task<MailFolder> FolderAsync(long id, CancellationToken cancellationToken) =>
-        (await services.Queries.GetAllFoldersAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Id.Value == id)
-        ?? throw new ToolException($"No folder {id}. See list_folders.");
+    internal async Task<MailFolder> FolderAsync(long id, CancellationToken cancellationToken)
+    {
+        var missing = $"No folder {id}. See list_folders.";
+        var folder = (await services.Queries.GetAllFoldersAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Id.Value == id)
+            ?? throw new ToolException(missing);
+        Guard(folder.AccountId, missing);
+        return folder;
+    }
 
     private async Task<JsonNode?> ListFoldersAsync(ToolArguments arguments, CancellationToken cancellationToken)
     {
@@ -501,7 +543,13 @@ public sealed partial class MailboxTools(MailboxServices services)
         }
 
         var folders = (await services.Queries.GetAllFoldersAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.Id, f => f.AccountId);
-        return [.. messages.GroupBy(m => folders[m.FolderId]).Select(g => (g.Key, (IReadOnlyList<MessageKey>)[.. g.Select(m => m.Key)]))];
+        var groups = messages.GroupBy(m => folders[m.FolderId]).ToList();
+        foreach (var group in groups)
+        {
+            Guard(group.Key, $"Unknown message id(s): {string.Join(", ", group.Select(m => m.Key.Value))}.");
+        }
+
+        return [.. groups.Select(g => (g.Key, (IReadOnlyList<MessageKey>)[.. g.Select(m => m.Key)]))];
     }
 
     private async Task<JsonNode?> MoveAsync(ToolArguments arguments, CancellationToken cancellationToken)
@@ -728,6 +776,7 @@ public sealed partial class MailboxTools(MailboxServices services)
     {
         var id = arguments.Number("draft_id");
         var draft = await services.Composer.GetAsync(new DraftId(id), cancellationToken).ConfigureAwait(false) ?? throw new ToolException($"No draft {id}.");
+        Guard(draft.AccountId, $"No draft {id}.");
         var account = (await services.Accounts.ListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.Id == draft.AccountId)
             ?? throw new ToolException("The account of the draft no longer exists.");
         return await SendAsync(draft, account, cancellationToken).ConfigureAwait(false);
@@ -736,7 +785,8 @@ public sealed partial class MailboxTools(MailboxServices services)
     private async Task<JsonNode?> DeleteDraftAsync(ToolArguments arguments, CancellationToken cancellationToken)
     {
         var id = new DraftId(arguments.Number("draft_id"));
-        _ = await services.Composer.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw new ToolException($"No draft {id.Value}.");
+        var draft = await services.Composer.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw new ToolException($"No draft {id.Value}.");
+        Guard(draft.AccountId, $"No draft {id.Value}.");
         await services.Composer.DiscardAsync(id, cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["deleted"] = true };
     }

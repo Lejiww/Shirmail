@@ -165,12 +165,12 @@ internal sealed class TestMailServer : IImapSessionFactory
         /// <summary>The "to" of every message added to this folder.</summary>
         public MailboxAddress Recipient { get; set; } = new("Hélène", "helene@example.org");
 
-        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null, MailKind? kind = null, string? listId = null)
+        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null, MailKind? kind = null, string? listId = null, long? size = null)
         {
             var uid = Messages.Keys.DefaultIfEmpty(0u).Max() + 1;
             var marks = (seen ? MessageMarks.Seen : MessageMarks.None) | (flagged ? MessageMarks.Flagged : MessageMarks.None);
             Messages[uid] = (
-                new RemoteMessage(uid, subject, new MailboxAddress(name, address), [Recipient], date, MessageText.ToPreview(body), marks, attachment, body.Length, messageId)
+                new RemoteMessage(uid, subject, new MailboxAddress(name, address), [Recipient], date, MessageText.ToPreview(body), marks, attachment, size ?? body.Length, messageId)
                 {
                     InReplyTo = inReplyTo,
                     References = inReplyTo is null ? [] : [inReplyTo],

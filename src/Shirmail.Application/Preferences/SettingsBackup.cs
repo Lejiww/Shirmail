@@ -39,7 +39,8 @@ public static class SettingsBackup
     public static byte[] Write(UserPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
-        return JsonSerializer.SerializeToUtf8Bytes(new Envelope(Marker, Format, preferences.Normalize()), JsonOptions);
+        // The file names no account: the limits set per account stay on this device.
+        return JsonSerializer.SerializeToUtf8Bytes(new Envelope(Marker, Format, preferences.Normalize() with { AssistantAccountLimits = [] }), JsonOptions);
     }
 
     /// <summary>
@@ -68,6 +69,7 @@ public static class SettingsBackup
                 NavigationCollapsed = current.NavigationCollapsed,
                 MessageListWidth = current.MessageListWidth,
                 TrayHintShown = current.TrayHintShown,
+                AssistantAccountLimits = current.AssistantAccountLimits,
             }).Normalize();
         }
         catch (JsonException)

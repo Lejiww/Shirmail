@@ -38,7 +38,7 @@
 - **Stacks**, a new page: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
 - **Four mail layouts**: Classic, Reading pane below, List only and Table, picked from drawings in Settings → Appearance.
 - **A richer message list**: the beginning of each message on zero, one or two lines, three densities, sender pictures on or off, and quick actions on hover (archive, delete, read or unread, star).
-- **AI assistants through MCP**: let an assistant read, sort and answer your mail, with the access you choose and your approval before anything is sent or deleted for good.
+- **AI assistants through MCP**: let an assistant read, sort and answer your mail, with the access you choose, account by account, and your approval before anything is sent or deleted for good.
 - **Built-in updates on every system**, checked against the release's SHA-256, and new **Linux packages**: `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.AppImage`.
 - **Translations without rebuilding**: drop a language file next to the application, and check it with one command.
 - **A safer Clean-up**: starred messages are always kept, and it explains what frees space and what does not.
@@ -84,7 +84,7 @@ Pick a stack to see its rhythm over the last 12 weeks, how often you replied, ho
 Stacks group the messages **already downloaded to your device**, and say so: the page shows how many that is out of what the server holds, downloads older messages in one click, and leads to the setting of how many messages each folder lists at first.
 
 <p align="center">
-  <img src=".github/assets/stacks-light.png" alt="The Stacks page: one row per sender, newest first, and the card of The Weekly Digest with its 12-week rhythm, its figures, its actions and its messages" width="900">
+  <img src=".github/assets/stacks-light.png" alt="The Stacks page: one row per sender, newest first, and the card of Mega Deals with its 12-week rhythm, its figures, its actions and its messages" width="900">
 </p>
 
 <p align="center">
@@ -114,7 +114,7 @@ Remote images are not loaded until you ask, so opening a newsletter does not rep
 
 ### Let an AI assistant manage your mail
 
-Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
+Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), you can give it less with one account or close an account to it entirely, Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
 
 ```json
 { "mcpServers": { "shirmail": { "command": "shirmail", "args": ["mcp"] } } }

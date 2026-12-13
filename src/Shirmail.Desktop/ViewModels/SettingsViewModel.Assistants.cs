@@ -17,6 +17,33 @@ public sealed record AssistantAccessOption(AssistantAccess Value, string Label, 
     public override string ToString() => Label;
 }
 
+/// <summary>A choice of what assistants may do with one account: the general access, less, or nothing.</summary>
+public sealed record AssistantAccountOption(bool Follows, AssistantAccess? Access, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>One account in the Assistants section, with the access chosen for it.</summary>
+public sealed partial class AssistantAccountRow(Guid account, string address, IReadOnlyList<AssistantAccountOption> options, AssistantAccountOption selected, Action<AssistantAccountRow> changed) : ObservableObject
+{
+    public Guid Account { get; } = account;
+
+    public string Address { get; } = address;
+
+    public IReadOnlyList<AssistantAccountOption> Options { get; } = options;
+
+    [ObservableProperty]
+    public partial AssistantAccountOption? Selected { get; set; } = selected;
+
+    partial void OnSelectedChanged(AssistantAccountOption? value)
+    {
+        if (value is not null)
+        {
+            changed(this);
+        }
+    }
+}
+
 /// <summary>One call of an assistant as the settings list it.</summary>
 public sealed record AssistantActivityRow(string Time, string Tool, string Outcome, bool IsRefused);
 
@@ -64,6 +91,11 @@ public sealed partial class SettingsViewModel
 
     [ObservableProperty]
     public partial bool AssistantConfirmsSending { get; set; }
+
+    /// <summary>The accounts, each with what assistants may do with it (shown with several accounts).</summary>
+    public ObservableCollection<AssistantAccountRow> AssistantAccounts { get; } = [];
+
+    public bool HasAssistantAccounts => AssistantAccounts.Count > 1;
 
     public string AssistantAccessText => SelectedAssistantAccess?.Text ?? string.Empty;
 
@@ -113,7 +145,61 @@ public sealed partial class SettingsViewModel
         if (value is not null)
         {
             Update(p => p with { AssistantAccess = value.Value });
+            RefreshAssistantAccounts();
         }
+    }
+
+    partial void OnAccountsSectionChanged(AccountsSettingsViewModel? oldValue, AccountsSettingsViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.Items.CollectionChanged -= OnAssistantAccountsChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.Items.CollectionChanged += OnAssistantAccountsChanged;
+        }
+
+        RefreshAssistantAccounts();
+    }
+
+    private void OnAssistantAccountsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RefreshAssistantAccounts();
+
+    /// <summary>The choices of an account: the general access, each access below it, and none.</summary>
+    private void RefreshAssistantAccounts()
+    {
+        var general = Preferences.AssistantAccess;
+        var options = new List<AssistantAccountOption> { new(true, general, _localizer["settings.assistants.account.same"]) };
+        options.AddRange(Enum.GetValues<AssistantAccess>().Where(a => a < general).OrderByDescending(a => a)
+            .Select(a => new AssistantAccountOption(false, a, _localizer[$"settings.assistants.access.{a}"])));
+        options.Add(new AssistantAccountOption(false, null, _localizer["settings.assistants.account.none"]));
+
+        AssistantAccounts.Clear();
+        foreach (var item in AccountsSection?.Items ?? [])
+        {
+            var limit = Preferences.AssistantAccountLimits.FirstOrDefault(l => l.Account == item.Account.Id.Value);
+            var selected = limit is null ? options[0] : options.FirstOrDefault(o => !o.Follows && o.Access == limit.Access) ?? options[0];
+            AssistantAccounts.Add(new AssistantAccountRow(item.Account.Id.Value, item.Account.EmailAddress, options, selected, OnAssistantAccountChosen));
+        }
+
+        OnPropertyChanged(nameof(HasAssistantAccounts));
+    }
+
+    private void OnAssistantAccountChosen(AssistantAccountRow row)
+    {
+        if (row.Selected is not { } choice)
+        {
+            return;
+        }
+
+        var limits = Preferences.AssistantAccountLimits.Where(l => l.Account != row.Account).ToList();
+        if (!choice.Follows)
+        {
+            limits.Add(new AssistantAccountLimit(row.Account, choice.Access));
+        }
+
+        Update(p => p with { AssistantAccountLimits = limits });
     }
 
     partial void OnAssistantConfirmsSendingChanged(bool value) => Update(p => p with { AssistantConfirmsSending = value });

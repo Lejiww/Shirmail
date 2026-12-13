@@ -36,9 +36,37 @@ public interface IAssistantPolicy
 {
     bool Enabled { get; }
 
+    /// <summary>The general access: the most an assistant may do, with any account.</summary>
     AssistantAccess Access { get; }
 
+    /// <summary>What an assistant may do with one account: the general access or less. Null: the account is closed to assistants.</summary>
+    AssistantAccess? AccessFor(Guid account);
+
     bool ConfirmsSending { get; }
+}
+
+/// <summary>
+/// The access the tool being run needs, known to everything it calls: each account, folder or message a tool
+/// reaches is checked against it, so that no tool can touch an account the user closed or limited.
+/// </summary>
+public static class ToolCall
+{
+    private static readonly AsyncLocal<AssistantAccess?> Current = new();
+
+    /// <summary>The access the running tool needs; the highest when no tool is running, so that nothing passes by default.</summary>
+    public static AssistantAccess Needed => Current.Value ?? AssistantAccess.Full;
+
+    public static IDisposable Begin(AssistantAccess needed)
+    {
+        var before = Current.Value;
+        Current.Value = needed;
+        return new Scope(before);
+    }
+
+    private sealed class Scope(AssistantAccess? before) : IDisposable
+    {
+        public void Dispose() => Current.Value = before;
+    }
 }
 
 public enum ActivityOutcome

@@ -66,21 +66,21 @@ public sealed class ShowcaseScreenshotTests
         var today = new DateTimeOffset(now.ToLocalTime().Date, now.ToLocalTime().Offset);
         for (var i = 0; i < 9; i++)
         {
-            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i + 1}: up to 70% off", "Limited offer.", today.AddDays(-30 - (i * 7)), seen: i % 3 != 0);
+            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i + 1}: up to 70% off", "Limited offer.", today.AddDays(-30 - (i * 7)), seen: i % 3 != 0, size: 48_000 + (i * 3_100));
         }
 
         for (var i = 0; i < 5; i++)
         {
-            inbox.Add("Daily Promo", "news@promo.example.net", $"Today's picks, edition {i + 1}", "Our selection.", today.AddDays(-20 - (i * 9)), seen: true);
+            inbox.Add("Daily Promo", "news@promo.example.net", $"Today's picks, edition {i + 1}", "Our selection.", today.AddDays(-20 - (i * 9)), seen: true, size: 36_500 + (i * 2_300));
         }
 
-        inbox.Add("Hannah Weber", "hannah.weber@example.com", "Photos from the offsite", "Here are the best shots from last week.", today.AddDays(-3).AddHours(15), attachment: true, seen: true);
-        inbox.Add("Travel desk", "travel@example.net", "Your trip to Lisbon is confirmed", "Your booking reference is ready.", today.AddDays(-2).AddHours(10), seen: true);
-        inbox.Add("Accounting", "billing@example.com", "Invoice INV-2048 paid", "Thank you, the payment has been received.", today.AddDays(-2).AddHours(8), attachment: true);
-        inbox.Add("The Weekly Digest", "digest@example.net", "Five stories worth your time", "A calmer inbox, better focus.", today.AddDays(-1).AddHours(18), html: DigestHtml, blockedImages: 3);
-        inbox.Add("Lucas Bernard", "lucas.bernard@example.com", "Re: Contract signed", "Great, everything is in order on our side.", today.AddDays(-1).AddHours(11), attachment: true);
-        inbox.Add("Maya Chen", "maya.chen@example.org", "Design review moved to 10:00", "Same room, just one hour earlier.", today.AddHours(8).AddMinutes(40), flagged: true);
-        inbox.Add("Olivia Grant", "olivia.grant@example.com", "Question about the new plan", "Could you tell me more about the options?", today.AddHours(9).AddMinutes(15));
+        inbox.Add("Hannah Weber", "hannah.weber@example.com", "Photos from the offsite", "Here are the best shots from last week.", today.AddDays(-3).AddHours(15), attachment: true, seen: true, size: 418_000);
+        inbox.Add("Travel desk", "travel@example.net", "Your trip to Lisbon is confirmed", "Your booking reference is ready.", today.AddDays(-2).AddHours(10), seen: true, size: 21_400);
+        inbox.Add("Accounting", "billing@example.com", "Invoice INV-2048 paid", "Thank you, the payment has been received.", today.AddDays(-2).AddHours(8), attachment: true, size: 96_300);
+        inbox.Add("The Weekly Digest", "digest@example.net", "Five stories worth your time", "A calmer inbox, better focus.", today.AddDays(-1).AddHours(18), html: DigestHtml, blockedImages: 3, size: 64_800);
+        inbox.Add("Lucas Bernard", "lucas.bernard@example.com", "Re: Contract signed", "Great, everything is in order on our side.", today.AddDays(-1).AddHours(11), attachment: true, size: 228_000);
+        inbox.Add("Maya Chen", "maya.chen@example.org", "Design review moved to 10:00", "Same room, just one hour earlier.", today.AddHours(8).AddMinutes(40), flagged: true, size: 6_200);
+        inbox.Add("Olivia Grant", "olivia.grant@example.com", "Question about the new plan", "Could you tell me more about the options?", today.AddHours(9).AddMinutes(15), size: 7_900);
         inbox.Add(
             "Emma Laurent",
             "emma.laurent@example.com",
@@ -88,7 +88,8 @@ public sealed class ShowcaseScreenshotTests
             "Hi Alex,\n\nThanks for the call this morning. As promised, here is our proposal for the new website, with the brief and a first mock-up of the home page.\n\nWe can start on Monday and deliver the first version within three weeks.\n\nLet me know if you have any questions.\n\nBest regards,\nEmma Laurent\nStudio Lumen",
             today.AddHours(10).AddMinutes(24),
             attachment: true,
-            attachments: [new AttachmentInfo("Project_brief.pdf", "application/pdf", 312 * 1024, "2"), new AttachmentInfo("Homepage_mockup.png", "image/png", 1_480_000, "3")]);
+            attachments: [new AttachmentInfo("Project_brief.pdf", "application/pdf", 312 * 1024, "2"), new AttachmentInfo("Homepage_mockup.png", "image/png", 1_480_000, "3")],
+            size: 470_000);
         server.Lists["offers@deals.example.com"] = "<https://deals.example.com/unsubscribe/7>";
         server.Lists["news@promo.example.net"] = "<https://promo.example.net/unsubscribe/3>";
         server.Lists["digest@example.net"] = "<https://digest.example.net/unsubscribe/1>";
@@ -96,11 +97,12 @@ public sealed class ShowcaseScreenshotTests
         return server;
     }
 
-    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, Action<TestMailServer>? prepare = null)
+    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, Action<TestMailServer>? prepare = null, MailLayout layout = MailLayout.Classic)
     {
         var server = Mailbox(UiHarness.Now);
         prepare?.Invoke(server);
         var harness = new UiHarness("en", theme, server: server);
+        harness.Session.Current = harness.Session.Current with { Layout = layout };
         UiHarness.Run(() => harness.AddAccountAsync(Persona, PersonaAddress));
         var shell = harness.CreateShell();
         var window = harness.ShowMainWindow(shell);
@@ -140,6 +142,37 @@ public sealed class ShowcaseScreenshotTests
         UiHarness.Run(() => Task.Delay(250));
         UiHarness.Pump();
         UiHarness.Capture(window, $"showcase-commands-{theme.ToString().ToLowerInvariant()}");
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void Stacks_by_sender(AppTheme theme)
+    {
+        var (harness, shell, window) = Open(theme);
+        using var _ = harness;
+        UiHarness.Run(() => shell.ShowStacksCommand.ExecuteAsync(null));
+        var page = shell.StacksPage!;
+        UiHarness.WaitUntil(() => page.HasLoaded && !page.IsLoading, "stacks grouped");
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<ScrollViewer>(window, "StackCardScroller").IsEffectivelyVisible);
+        UiHarness.Capture(window, $"showcase-stacks-{theme.ToString().ToLowerInvariant()}");
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
+    public void Table_layout(AppTheme theme)
+    {
+        var (harness, shell, window) = Open(theme, layout: MailLayout.Table);
+        using var _ = harness;
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<Border>(window, "TableHeader").IsEffectivelyVisible);
+        UiHarness.Capture(window, $"showcase-layout-{theme.ToString().ToLowerInvariant()}");
         window.Close();
     }
 

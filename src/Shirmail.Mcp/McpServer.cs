@@ -287,6 +287,7 @@ public sealed partial class McpServer
 
         try
         {
+            using var call = ToolCall.Begin(tool.Access);
             var result = await tool.Run(new ToolArguments(arguments), cancellationToken).ConfigureAwait(false);
             _activity.Record(name, ActivityOutcome.Done);
 

@@ -25,47 +25,41 @@ public sealed class MessageStacksTests
         return new StackRow(message, account ?? Home, kind, listId);
     }
 
-    private static IReadOnlyList<MessageStack> Build(IEnumerable<StackRow> rows, StackGrouping by, StackOrder order = StackOrder.Latest, params string[] pinned) =>
-        MessageStacks.Build(rows, by, order, new HashSet<string>(pinned), Addresses);
+    private static string? Key(StackRow row, StackGrouping by) => MessageStacks.KeyOf(
+        by, row.Message.From?.Address, row.Message.To.Select(t => t.Address), row.Kind, row.ListId, row.AccountId, row.Message.HasAttachments, Addresses);
+
+    private static MessageStack Stack(StackRow latest, StackGrouping by, int count = 1, int unread = 0, long size = 0) =>
+        new(Key(latest, by)!, by, latest) { Count = count, Unread = unread, Size = size, Name = latest.Message.From?.Name };
 
     [Fact]
-    public void By_sender_the_stack_with_the_newest_message_comes_first()
+    public void A_sender_is_one_stack_whatever_the_case_of_its_address()
     {
-        var rows = new[]
-        {
-            Row("maya@example.org", "Maya Chen", 5),
-            Row("emma@studio.example", "Emma Laurent", 1, unread: true),
-            Row("MAYA@example.org", "Maya Chen", 0, answered: true),
-            Row("emma@studio.example", "", 9),
-        };
-
-        var stacks = Build(rows, StackGrouping.Sender);
-
-        Assert.Equal(["maya@example.org", "emma@studio.example"], stacks.Select(s => s.Key));
-        Assert.Equal(2, stacks[0].Count);
-        Assert.Equal("Maya Chen", stacks[0].Name);
-        Assert.Equal(1, stacks[0].Answered);
-        Assert.Equal(1, stacks[1].Unread);
-        Assert.Equal(Now.AddDays(-9), stacks[1].First);
-        Assert.Equal("Emma Laurent", stacks[1].Name);
+        Assert.Equal("maya@example.org", Key(Row(" MAYA@example.org", "Maya Chen", 0), StackGrouping.Sender));
+        Assert.Equal(Key(Row("maya@example.org", "Maya", 5), StackGrouping.Sender), Key(Row("MAYA@example.org", "Maya Chen", 0), StackGrouping.Sender));
+        Assert.Null(Key(Row(" ", "Nobody", 0), StackGrouping.Sender));
+        Assert.Equal("studio.example", Key(Row("emma@mail.studio.example", "Emma", 0), StackGrouping.Organization));
     }
 
     [Fact]
     public void Pinned_stacks_stay_on_top_and_the_order_can_change()
     {
-        var rows = new[]
+        var stacks = new[]
         {
-            Row("a@one.example", "A", 0, size: 10),
-            Row("b@two.example", "B", 3, unread: true, size: 9000),
-            Row("b@two.example", "B", 4, unread: true),
-            Row("c@three.example", "C", 9),
+            Stack(Row("a@one.example", "A", 0), StackGrouping.Sender, size: 10),
+            Stack(Row("b@two.example", "B", 3, unread: true), StackGrouping.Sender, count: 2, unread: 2, size: 10_000),
+            Stack(Row("c@three.example", "C", 9), StackGrouping.Sender),
         };
+        IReadOnlyList<MessageStack> Arrange(StackOrder order, params string[] pinned) => MessageStacks.Arrange(stacks, order, new HashSet<string>(pinned), Addresses);
 
-        Assert.Equal("c@three.example", Build(rows, StackGrouping.Sender, StackOrder.Latest, "Sender:c@three.example")[0].Key);
-        Assert.True(Build(rows, StackGrouping.Sender, StackOrder.Latest, "Sender:c@three.example")[0].IsPinned);
-        Assert.Equal("b@two.example", Build(rows, StackGrouping.Sender, StackOrder.Unread)[0].Key);
-        Assert.Equal("b@two.example", Build(rows, StackGrouping.Sender, StackOrder.Count)[0].Key);
-        Assert.Equal("b@two.example", Build(rows, StackGrouping.Sender, StackOrder.Size)[0].Key);
+        Assert.Equal(["a@one.example", "b@two.example", "c@three.example"], Arrange(StackOrder.Latest).Select(s => s.Key));
+        Assert.Equal("c@three.example", Arrange(StackOrder.Latest, "Sender:c@three.example")[0].Key);
+        Assert.True(Arrange(StackOrder.Latest, "Sender:c@three.example")[0].IsPinned);
+        Assert.False(Arrange(StackOrder.Latest)[0].IsPinned);
+        Assert.Equal("b@two.example", Arrange(StackOrder.Unread)[0].Key);
+        Assert.Equal("b@two.example", Arrange(StackOrder.Count)[0].Key);
+        Assert.Equal("b@two.example", Arrange(StackOrder.Size)[0].Key);
+        Assert.Equal("B", Arrange(StackOrder.Size)[0].Name);
+        Assert.Equal("b@two.example", Arrange(StackOrder.Size)[0].Address);
     }
 
     [Theory]
@@ -80,50 +74,46 @@ public sealed class MessageStacksTests
     [Fact]
     public void By_kind_by_list_by_account_and_by_attachments()
     {
-        var rows = new[]
-        {
-            Row("anne@example.org", "Anne", 1),
-            Row("digest@weekly.example", "Digest", 2, MailKind.Newsletter, listId: "\"The Digest\" <digest.weekly.example>"),
-            Row("bob@guild.example", "Bob", 3, MailKind.MailingList, listId: "Design guild <design.lists.example>", attachments: true),
-            Row("eve@guild.example", "Eve", 4, MailKind.MailingList, listId: "<design.lists.example>", account: Work),
-            Row("old@example.org", "Old", 5, MailKind.Unknown),
-        };
+        var person = Row("anne@example.org", "Anne", 1);
+        var list = Row("bob@guild.example", "Bob", 3, MailKind.MailingList, listId: "Design guild <design.lists.example>", attachments: true);
+        var work = Row("eve@guild.example", "Eve", 4, MailKind.MailingList, listId: "<design.lists.example>", account: Work);
 
-        var kinds = Build(rows, StackGrouping.Kind);
-        Assert.Equal([MailKind.Person, MailKind.Newsletter, MailKind.MailingList, MailKind.Unknown], kinds.Select(s => s.Kind));
+        Assert.Equal("1", Key(person, StackGrouping.Kind));
+        Assert.Equal(MailKind.MailingList, MessageStacks.Arrange([Stack(list, StackGrouping.Kind)], StackOrder.Latest, new HashSet<string>(), Addresses)[0].Kind);
 
-        var lists = Build(rows, StackGrouping.MailingList);
-        Assert.Equal(["digest.weekly.example", "design.lists.example"], lists.Select(s => s.Key));
-        Assert.Equal("Design guild", lists[1].Name);
-        Assert.Equal(2, lists[1].Count);
+        Assert.Null(Key(person, StackGrouping.MailingList));
+        Assert.Equal("design.lists.example", Key(list, StackGrouping.MailingList));
+        Assert.Equal(Key(list, StackGrouping.MailingList), Key(work, StackGrouping.MailingList));
+        var named = MessageStacks.Arrange([Stack(list, StackGrouping.MailingList)], StackOrder.Latest, new HashSet<string>(), Addresses)[0];
+        Assert.Equal("Design guild", named.Name);
+        Assert.Equal("design.lists.example", named.Address);
 
-        var accounts = Build(rows, StackGrouping.Account);
-        Assert.Equal([Home, Work], accounts.Select(s => s.AccountId!.Value));
-        Assert.Equal("alex@work.example", accounts[1].Address);
+        var account = MessageStacks.Arrange([Stack(work, StackGrouping.Account)], StackOrder.Latest, new HashSet<string>(), Addresses)[0];
+        Assert.Equal(Work, account.AccountId);
+        Assert.Equal("alex@work.example", account.Address);
 
-        Assert.Equal("bob@guild.example", Assert.Single(Build(rows, StackGrouping.Attachments)).Key);
+        Assert.Null(Key(person, StackGrouping.Attachments));
+        Assert.Equal("bob@guild.example", Key(list, StackGrouping.Attachments));
     }
 
     [Fact]
     public void By_address_aliases_get_their_own_stack_and_a_passed_on_address_is_told()
     {
-        var rows = new List<StackRow>
-        {
-            Row("friend@example.net", "Friend", 1),
-            Row("shop@megadeals.example", "Mega Deals", 90, to: "alex+shop@example.org"),
-            Row("list@guild.example", "Guild", 3, to: "design@lists.example"),
-        };
-        rows.AddRange(Enumerable.Range(0, 4).Select(i => Row($"promo{i}@spam{i}.example", $"Promo {i}", 20 + i, to: "alex+shop@example.org")));
+        Assert.Equal("alex@example.org", Key(Row("friend@example.net", "Friend", 1), StackGrouping.Address));
+        Assert.Equal("alex+shop@example.org", Key(Row("shop@megadeals.example", "Mega Deals", 90, to: "Alex+Shop@example.org"), StackGrouping.Address));
+        Assert.Equal(MessageStacks.OtherAddressKey, Key(Row("list@guild.example", "Guild", 3, to: "design@lists.example"), StackGrouping.Address));
+        var other = MessageStacks.Arrange([Stack(Row("list@guild.example", "Guild", 3, to: "design@lists.example"), StackGrouping.Address)], StackOrder.Latest, new HashSet<string>(), Addresses)[0];
+        Assert.Null(other.Address);
+        Assert.Null(other.Name);
 
-        var stacks = Build(rows, StackGrouping.Address);
-
-        Assert.Equal(["alex@example.org", MessageStacks.OtherAddressKey, "alex+shop@example.org"], stacks.Select(s => s.Key));
-        Assert.Null(stacks[1].Address);
-        var exposure = MessageStacks.Exposure(stacks[2]);
+        var first = new StackSender("shop@megadeals.example", "Mega Deals", 1, 0, Now.AddDays(-90), Now.AddDays(-90));
+        var exposure = MessageStacks.ExposureOf("alex+shop@example.org", first, senders: 5, later: 4);
         Assert.NotNull(exposure);
         Assert.Equal("shop@megadeals.example", exposure.FirstSender.Address);
         Assert.Equal(4, exposure.LaterSenders);
-        Assert.Null(MessageStacks.Exposure(stacks[0]));
+        Assert.Null(MessageStacks.ExposureOf("alex+shop@example.org", first, senders: 5, later: 2));
+        Assert.Null(MessageStacks.ExposureOf("alex+shop@example.org", first, senders: 3, later: 3));
+        Assert.Null(MessageStacks.ExposureOf(MessageStacks.OtherAddressKey, first, senders: 9, later: 8));
     }
 
     [Fact]
@@ -133,17 +123,6 @@ public sealed class MessageStacksTests
         Assert.Null(MessageStacks.RecipientOf(message, "alex@gmail.com"));
         Assert.Equal("alex+news@gmail.com", MessageStacks.RecipientOf(Row("a@example.net", "A", 1, to: "alex+news@gmail.com").Message, "alex@gmail.com"));
         Assert.Equal("contact@example.org", MessageStacks.RecipientOf(Row("a@example.net", "A", 1, to: "contact@example.org").Message, "alex@example.org"));
-    }
-
-    [Fact]
-    public void Weekly_counts_cover_the_last_twelve_weeks()
-    {
-        var stack = Build([Row("a@example.org", "A", 0), Row("a@example.org", "A", 1), Row("a@example.org", "A", 8), Row("a@example.org", "A", 200)], StackGrouping.Sender)[0];
-        var weeks = stack.Weekly(Now);
-        Assert.Equal(12, weeks.Count);
-        Assert.Equal(2, weeks[^1]);
-        Assert.Equal(1, weeks[^2]);
-        Assert.Equal(3, weeks.Sum());
     }
 
     [Theory]

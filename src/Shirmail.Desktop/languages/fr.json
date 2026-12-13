@@ -309,6 +309,10 @@
   "settings.assistants.access.Organize.text": "Aussi marquer comme lu, étoiler, déplacer, archiver, mettre à la corbeille, reporter, bloquer des expéditeurs, gérer dossiers, règles et scripts.",
   "settings.assistants.access.Full": "Tout",
   "settings.assistants.access.Full.text": "Aussi écrire, répondre, transférer et envoyer des messages, se désabonner, et des règles qui envoient du courrier.",
+  "settings.assistants.accounts.title": "Par compte",
+  "settings.assistants.accounts.text": "Donnez moins de droits aux assistants sur un compte, ou fermez-le-leur : un compte fermé ne leur est pas montré du tout.",
+  "settings.assistants.account.same": "Comme ci-dessus",
+  "settings.assistants.account.none": "Aucun accès",
   "settings.assistants.confirm.title": "Me demander avant l’envoi d’un message",
   "settings.assistants.confirm.text": "Shirmail affiche chaque message qu’un assistant veut envoyer et attend votre réponse. Sans réponse en 5 minutes, il n’est pas envoyé.",
   "settings.assistants.connect.title": "Connecter un assistant",
@@ -2322,9 +2326,21 @@
   },
   "stacks.delete.title": "Supprimer cette pile ?",
   "stacks.delete.message": {
-    "one": "Son message va dans la corbeille.",
-    "other": "Ses {count} messages vont dans la corbeille."
+    "one": "1 message va dans la corbeille.",
+    "other": "{count} messages vont dans la corbeille."
   },
+  "stacks.delete.account": {
+    "one": "{account} : 1 message",
+    "other": "{account} : {count} messages"
+  },
+  "stacks.delete.starred": {
+    "one": "Le message suivi est conservé.",
+    "other": "Les {count} messages suivis sont conservés."
+  },
+  "stacks.delete.keepStarred": "Conserver les messages suivis",
+  "stacks.delete.none": "Rien à supprimer : ces messages sont déjà dans la corbeille.",
+  "stacks.delete.onlyStarred": "Rien n'a été supprimé : les messages restants sont suivis, et les messages suivis sont conservés.",
+  "stacks.delete.partial": "{done} messages supprimés sur {total}. Les autres n'ont pas pu l'être : vérifiez la connexion et réessayez.",
   "stacks.delete.confirm": "Supprimer",
   "stacks.deleted": {
     "one": "1 message supprimé.",
@@ -2350,8 +2366,8 @@
     "one": "1 message sur les 12 dernières semaines",
     "other": "{count} messages sur les 12 dernières semaines"
   },
-  "stacks.exposure": "La plupart de ces messages viennent d'expéditeurs apparus après {sender} : cette adresse a peut-être été transmise ({count} nouveaux expéditeurs depuis).",
-  "stacks.exposure.short": "De nouveaux expéditeurs depuis le premier : cette adresse a peut-être été transmise",
+  "stacks.exposure": "{count} expéditeurs ont commencé à écrire à cette adresse après {sender}, le premier. Si vous ne l'aviez donnée qu'à {sender}, elle a peut-être été transmise.",
+  "stacks.exposure.short": "De nouveaux expéditeurs depuis le premier",
   "stacks.moreMessages": {
     "one": "Et 1 autre message.",
     "other": "Et {count} autres messages."
@@ -2377,6 +2393,7 @@
   "stacks.pin": "Épingler",
   "stacks.unpin": "Désépingler",
   "stacks.delete": "Tout supprimer",
+  "stacks.more": "Plus",
   "stacks.senders.title": "Expéditeurs de cette pile",
   "stacks.sender.open": "Afficher la pile de cet expéditeur",
   "stacks.messages.title": "Messages",

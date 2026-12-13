@@ -49,9 +49,24 @@ public sealed partial class MailQueries
     public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken) => _store.GetMessagesAsync(keys, cancellationToken);
 
     /// <summary>Folders the navigation shows unfolded.</summary>
-    /// <summary>Cached messages of these folders for the Stacks page, newest first (at most <see cref="MessageStacks.MaxRows"/>).</summary>
-    public Task<IReadOnlyList<StackRow>> GetStackRowsAsync(IReadOnlyList<FolderId> folderIds, CancellationToken cancellationToken) =>
-        _store.GetStackRowsAsync(folderIds, MessageStacks.MaxRows, cancellationToken);
+    /// <summary>The stacks of the Stacks page, named and in order, pinned ones first.</summary>
+    public async Task<IReadOnlyList<MessageStack>> GetStacksAsync(StackQuery query, StackOrder order, IReadOnlySet<string> pinned, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var stacks = await _store.GetStacksAsync(query, cancellationToken).ConfigureAwait(false);
+        return MessageStacks.Arrange(stacks, order, pinned, query.AccountAddresses);
+    }
+
+    /// <summary>What a stack's card lists: its newest messages and its senders.</summary>
+    public Task<StackDetails> GetStackDetailsAsync(StackQuery query, string key, int messages, int senders, CancellationToken cancellationToken) =>
+        _store.GetStackDetailsAsync(query, key, messages, senders, cancellationToken);
+
+    /// <summary>Every message of a stack, for an action on all of them.</summary>
+    public Task<IReadOnlyList<StackTarget>> GetStackTargetsAsync(StackQuery query, string key, CancellationToken cancellationToken) =>
+        _store.GetStackTargetsAsync(query, key, cancellationToken);
+
+    public Task<StackCoverage> GetStackCoverageAsync(IReadOnlyList<FolderId> folderIds, CancellationToken cancellationToken) =>
+        _store.GetStackCoverageAsync(folderIds, cancellationToken);
 
     public Task<IReadOnlySet<FolderId>> GetExpandedFoldersAsync(CancellationToken cancellationToken) => _store.GetExpandedFoldersAsync(cancellationToken);
 

@@ -77,12 +77,16 @@ public sealed record StackSender(string Address, string? Name, int Count, int Un
 }
 
 /// <summary>
-/// One stack: the messages that share a sender, a domain, a kind, an address, a list or an account,
-/// newest first. <see cref="Key"/> is stable for the same grouping (pinning).
+/// One stack: what the messages sharing a sender, a domain, a kind, an address, a list or an account add up to,
+/// with the newest of them. The messages themselves are read when the stack is opened (<see cref="StackDetails"/>).
+/// <see cref="Key"/> is stable for the same grouping (pinning).
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711", Justification = "A stack of messages, the name of the page; not a stack collection.")]
-public sealed record MessageStack(string Key, StackGrouping Grouping, IReadOnlyList<StackRow> Messages)
+public sealed record MessageStack(string Key, StackGrouping Grouping, StackRow Latest)
 {
+    /// <summary>Weeks of the rhythm shown on a stack's card.</summary>
+    public const int Weeks = 12;
+
     /// <summary>Name of the stack when it has one: the sender's name, the list's name, the domain.</summary>
     public string? Name { get; init; }
 
@@ -98,63 +102,64 @@ public sealed record MessageStack(string Key, StackGrouping Grouping, IReadOnlyL
     /// <summary>Kept at the top of the list by the user.</summary>
     public bool IsPinned { get; init; }
 
-    public StackRow Latest => Messages[0];
+    public int Count { get; init; }
 
-    public int Count => Messages.Count;
+    public int Unread { get; init; }
 
-    public int Unread => Messages.Count(m => m.Message.IsUnread);
-
-    public long Size => Messages.Sum(m => m.Message.Size);
+    /// <summary>Space on the server (bytes).</summary>
+    public long Size { get; init; }
 
     /// <summary>Messages the user answered.</summary>
-    public int Answered => Messages.Count(m => m.Message.Flags.HasFlag(MessageMarks.Answered));
+    public int Answered { get; init; }
 
-    public DateTimeOffset First => Messages[^1].Message.Date;
+    /// <summary>Date of the oldest message.</summary>
+    public DateTimeOffset First { get; init; }
+
+    /// <summary>Messages per week over the last <see cref="Weeks"/> weeks, oldest week first.</summary>
+    public IReadOnlyList<int> Weekly { get; init; } = new int[Weeks];
+
+    /// <summary>The stack holds newsletters or mailing-list mail.</summary>
+    public bool HasBulkMail { get; init; }
+
+    /// <summary>Grouped by address: the address looks passed on (see <see cref="MessageStacks.ExposureOf"/>).</summary>
+    public AddressExposure? Exposure { get; init; }
 
     public string PinKey => $"{Grouping}:{Key}";
+}
 
-    /// <summary>Everyone who wrote in this stack, the latest first.</summary>
-    public IReadOnlyList<StackSender> Senders() =>
-        [.. Messages.Where(m => m.Message.From is not null)
-            .GroupBy(m => m.Message.From!.Address.Trim().ToLowerInvariant())
-            .Select(g => new StackSender(
-                g.Key,
-                g.Select(m => m.Message.From!.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)),
-                g.Count(),
-                g.Count(m => m.Message.IsUnread),
-                g.Min(m => m.Message.Date),
-                g.Max(m => m.Message.Date)))
-            .OrderByDescending(s => s.Last)];
+/// <summary>What a stack's card lists: its newest messages, and who wrote in it (the latest first) out of how many senders.</summary>
+public sealed record StackDetails(IReadOnlyList<StackRow> Messages, IReadOnlyList<StackSender> Senders, int SenderCount);
 
-    /// <summary>Messages per week over the last <paramref name="weeks"/> weeks, oldest week first.</summary>
-    public IReadOnlyList<int> Weekly(DateTimeOffset now, int weeks = 12)
-    {
-        var counts = new int[weeks];
-        foreach (var row in Messages)
-        {
-            var age = (int)Math.Floor((now - row.Message.Date).TotalDays / 7);
-            if (age >= 0 && age < weeks)
-            {
-                counts[weeks - 1 - age]++;
-            }
-        }
+/// <summary>A message of a stack as the group actions need it: where it is and its marks.</summary>
+public sealed record StackTarget(AccountId AccountId, MessageKey Key, FolderId FolderId, MessageMarks Flags);
 
-        return counts;
-    }
+/// <summary>How many messages the Stacks page reads on this device, and how many of them have no kind yet.</summary>
+public sealed record StackCoverage(int Messages, int Unsorted);
+
+/// <summary>
+/// What the Stacks page asks the cache: the folders read, the grouping, the filters, each account's own address
+/// (grouping by address) and the present time (the weeks of the rhythm).
+/// </summary>
+public sealed record StackQuery(IReadOnlyList<FolderId> Folders, StackGrouping Grouping, IReadOnlyDictionary<AccountId, string> AccountAddresses, DateTimeOffset Now)
+{
+    /// <summary>Only messages received since then.</summary>
+    public DateTimeOffset? Since { get; init; }
+
+    public bool UnreadOnly { get; init; }
 }
 
 /// <summary>
-/// An address the user gave out that many senders now write to: the first sender, and how many others
-/// first wrote after it. The address was probably passed on (Stacks grouped by address).
+/// An address the user gave out that several senders now write to: the first sender, and how many others
+/// first wrote after it (Stacks grouped by address).
 /// </summary>
 public sealed record AddressExposure(StackSender FirstSender, int LaterSenders);
 
-/// <summary>Groups cached messages into stacks (the Stacks page). Pure: everything it needs is given.</summary>
+/// <summary>
+/// The rules of the Stacks page: which stack a message belongs to, what a stack is called, in what order stacks
+/// come. Pure: the cache does the grouping with <see cref="KeyOf"/>, whatever the number of messages.
+/// </summary>
 public static class MessageStacks
 {
-    /// <summary>The most messages read for the Stacks page, newest first.</summary>
-    public const int MaxRows = 50_000;
-
     /// <summary>Senders that must have first written after the first one before an address looks passed on.</summary>
     public const int ExposureLaterSenders = 3;
 
@@ -162,30 +167,19 @@ public static class MessageStacks
     public const string OtherAddressKey = "*";
 
     /// <summary>
-    /// The stacks of <paramref name="rows"/>: grouped by <paramref name="grouping"/>, pinned ones first, then in
-    /// <paramref name="order"/>. <paramref name="accountAddresses"/> gives each account's own address (grouping by address).
+    /// The stacks as the page lists them: named, pinned ones first, then in <paramref name="order"/>.
     /// </summary>
-    public static IReadOnlyList<MessageStack> Build(
-        IEnumerable<StackRow> rows,
-        StackGrouping grouping,
+    public static IReadOnlyList<MessageStack> Arrange(
+        IEnumerable<MessageStack> stacks,
         StackOrder order,
         IReadOnlySet<string> pinned,
         IReadOnlyDictionary<AccountId, string> accountAddresses)
     {
-        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(stacks);
         ArgumentNullException.ThrowIfNull(pinned);
         ArgumentNullException.ThrowIfNull(accountAddresses);
-        var stacks = new List<MessageStack>();
-        foreach (var group in rows.Select(r => (Row: r, Key: KeyOf(r, grouping, accountAddresses)))
-                     .Where(x => x.Key is not null)
-                     .GroupBy(x => x.Key!, StringComparer.Ordinal))
-        {
-            var messages = group.Select(x => x.Row).OrderByDescending(r => r.Message.Date).ThenByDescending(r => r.Message.Key.Value).ToList();
-            var stack = Describe(new MessageStack(group.Key, grouping, messages), accountAddresses);
-            stacks.Add(stack with { IsPinned = pinned.Contains(stack.PinKey) });
-        }
-
-        IOrderedEnumerable<MessageStack> sorted = stacks.OrderByDescending(s => s.IsPinned);
+        var described = stacks.Select(s => Describe(s, accountAddresses)).Select(s => s with { IsPinned = pinned.Contains(s.PinKey) });
+        IOrderedEnumerable<MessageStack> sorted = described.OrderByDescending(s => s.IsPinned);
         sorted = order switch
         {
             StackOrder.Unread => sorted.ThenByDescending(s => s.Unread).ThenByDescending(s => s.Latest.Message.Date),
@@ -198,26 +192,17 @@ public static class MessageStacks
 
     /// <summary>
     /// For a stack of one of the user's addresses: the sender who first wrote to it, when at least
-    /// <see cref="ExposureLaterSenders"/> other senders only began afterwards. Null otherwise.
+    /// <see cref="ExposureLaterSenders"/> of its <paramref name="senders"/> only began more than a day afterwards
+    /// (<paramref name="later"/>). Null otherwise.
     /// </summary>
-    public static AddressExposure? Exposure(MessageStack stack)
+    public static AddressExposure? ExposureOf(string key, StackSender first, int senders, int later)
     {
-        ArgumentNullException.ThrowIfNull(stack);
-        if (stack.Grouping != StackGrouping.Address || stack.Key == OtherAddressKey)
-        {
-            return null;
-        }
-
-        var senders = stack.Senders().OrderBy(s => s.First).ToList();
-        if (senders.Count <= ExposureLaterSenders)
-        {
-            return null;
-        }
-
-        var first = senders[0];
-        var later = senders.Count(s => s.First > first.First.AddDays(1));
-        return later >= ExposureLaterSenders ? new AddressExposure(first, later) : null;
+        ArgumentNullException.ThrowIfNull(first);
+        return key != OtherAddressKey && senders > ExposureLaterSenders && later >= ExposureLaterSenders ? new AddressExposure(first, later) : null;
     }
+
+    /// <summary>A sender's address as stacks compare it.</summary>
+    public static string? SenderOf(string? address) => string.IsNullOrWhiteSpace(address) ? null : address.Trim().ToLowerInvariant();
 
     /// <summary>The domain people write from, without the mail servers' own prefixes (mail.example.org is example.org).</summary>
     public static string? OrganizationOf(string? address)
@@ -242,6 +227,13 @@ public static class MessageStacks
     public static string? RecipientOf(MessageSummary message, string? accountAddress)
     {
         ArgumentNullException.ThrowIfNull(message);
+        return RecipientOf(message.To.Select(t => t.Address), accountAddress);
+    }
+
+    /// <summary>The user's address among the recipients of a message (see the other overload).</summary>
+    public static string? RecipientOf(IEnumerable<string> recipients, string? accountAddress)
+    {
+        ArgumentNullException.ThrowIfNull(recipients);
         if (string.IsNullOrWhiteSpace(accountAddress) || accountAddress.LastIndexOf('@') is not (> 0 and var at))
         {
             return null;
@@ -251,9 +243,9 @@ public static class MessageStacks
         var domain = own[(at + 1)..];
         var local = own[..at];
         string? sameDomain = null;
-        foreach (var to in message.To)
+        foreach (var to in recipients)
         {
-            var address = to.Address.Trim().ToLowerInvariant();
+            var address = to.Trim().ToLowerInvariant();
             if (address == own)
             {
                 return address;
@@ -283,18 +275,32 @@ public static class MessageStacks
 
     private static bool IsSharedDomain(string domain) => SharedDomains.Contains(domain);
 
-    private static string? KeyOf(StackRow row, StackGrouping grouping, IReadOnlyDictionary<AccountId, string> accountAddresses)
+    /// <summary>
+    /// The stack a message belongs to under a grouping, or null when it belongs to none (no sender, no list, no file).
+    /// <paramref name="accountAddresses"/> gives each account's own address (grouping by address).
+    /// </summary>
+    public static string? KeyOf(
+        StackGrouping grouping,
+        string? from,
+        IEnumerable<string> recipients,
+        MailKind kind,
+        string? listId,
+        AccountId accountId,
+        bool hasAttachments,
+        IReadOnlyDictionary<AccountId, string> accountAddresses)
     {
-        var from = row.Message.From?.Address.Trim().ToLowerInvariant();
+        ArgumentNullException.ThrowIfNull(recipients);
+        ArgumentNullException.ThrowIfNull(accountAddresses);
+        var sender = SenderOf(from);
         return grouping switch
         {
-            StackGrouping.Sender => string.IsNullOrEmpty(from) ? null : from,
-            StackGrouping.Organization => OrganizationOf(from),
-            StackGrouping.Kind => ((int)row.Kind).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            StackGrouping.Address => RecipientOf(row.Message, accountAddresses.GetValueOrDefault(row.AccountId)) ?? OtherAddressKey,
-            StackGrouping.MailingList => MailingList.Parse(row.ListId)?.Id,
-            StackGrouping.Account => row.AccountId.Value.ToString(),
-            StackGrouping.Attachments => row.Message.HasAttachments && !string.IsNullOrEmpty(from) ? from : null,
+            StackGrouping.Sender => sender,
+            StackGrouping.Organization => OrganizationOf(sender),
+            StackGrouping.Kind => ((int)kind).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            StackGrouping.Address => RecipientOf(recipients, accountAddresses.GetValueOrDefault(accountId)) ?? OtherAddressKey,
+            StackGrouping.MailingList => MailingList.Parse(listId)?.Id,
+            StackGrouping.Account => accountId.Value.ToString(),
+            StackGrouping.Attachments => hasAttachments ? sender : null,
             _ => null,
         };
     }
@@ -302,19 +308,14 @@ public static class MessageStacks
     private static MessageStack Describe(MessageStack stack, IReadOnlyDictionary<AccountId, string> accountAddresses)
     {
         var latest = stack.Latest;
-        var name = stack.Messages.Select(m => m.Message.From?.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
         return stack.Grouping switch
         {
-            StackGrouping.Sender or StackGrouping.Attachments => stack with { Name = name, Address = stack.Key },
+            StackGrouping.Sender or StackGrouping.Attachments => stack with { Address = stack.Key },
             StackGrouping.Organization => stack with { Name = stack.Key, Address = stack.Key },
-            StackGrouping.Kind => stack with { Kind = latest.Kind },
-            StackGrouping.Address => stack with { Address = stack.Key == OtherAddressKey ? null : stack.Key },
-            StackGrouping.MailingList => stack with
-            {
-                Name = stack.Messages.Select(m => MailingList.Parse(m.ListId)?.Name).FirstOrDefault(n => n is not null) ?? stack.Key,
-                Address = stack.Key,
-            },
-            StackGrouping.Account => stack with { AccountId = latest.AccountId, Address = accountAddresses.GetValueOrDefault(latest.AccountId) },
+            StackGrouping.Kind => stack with { Name = null, Kind = latest.Kind },
+            StackGrouping.Address => stack with { Name = null, Address = stack.Key == OtherAddressKey ? null : stack.Key },
+            StackGrouping.MailingList => stack with { Name = MailingList.Parse(latest.ListId)?.Name ?? stack.Key, Address = stack.Key },
+            StackGrouping.Account => stack with { Name = null, AccountId = latest.AccountId, Address = accountAddresses.GetValueOrDefault(latest.AccountId) },
             _ => stack,
         };
     }

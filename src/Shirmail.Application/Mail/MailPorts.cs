@@ -272,10 +272,20 @@ public interface IMailStore
     Task<IReadOnlyList<uint>> GetUnclassifiedUidsAsync(FolderId folderId, int limit, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Cached messages of these folders for the Stacks page, newest first, at most <paramref name="limit"/>, with
-    /// their account and kind of mail (snoozed messages and server search results are left out, as in the list).
+    /// The stacks of the cached messages a query reads, grouped by the cache itself with
+    /// <see cref="MessageStacks.KeyOf"/>, whatever their number: totals and the newest message of each, in no
+    /// order (snoozed messages and server search results are left out, as in the list).
     /// </summary>
-    Task<IReadOnlyList<StackRow>> GetStackRowsAsync(IReadOnlyList<FolderId> folderIds, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MessageStack>> GetStacksAsync(StackQuery query, CancellationToken cancellationToken);
+
+    /// <summary>The newest messages of one stack and its senders (the latest first), each list cut at its limit.</summary>
+    Task<StackDetails> GetStackDetailsAsync(StackQuery query, string key, int messages, int senders, CancellationToken cancellationToken);
+
+    /// <summary>Every message of one stack, for an action on all of them.</summary>
+    Task<IReadOnlyList<StackTarget>> GetStackTargetsAsync(StackQuery query, string key, CancellationToken cancellationToken);
+
+    /// <summary>How many cached messages these folders give the Stacks page, without its filters.</summary>
+    Task<StackCoverage> GetStackCoverageAsync(IReadOnlyList<FolderId> folderIds, CancellationToken cancellationToken);
 
     /// <summary>Keeps the kind and list read again from the server for messages already cached.</summary>
     Task ApplyClassificationAsync(FolderId folderId, IReadOnlyList<RemoteMessage> messages, CancellationToken cancellationToken);

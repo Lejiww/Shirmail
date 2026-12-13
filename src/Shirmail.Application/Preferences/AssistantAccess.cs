@@ -16,3 +16,25 @@ public enum AssistantAccess
     /// <summary>Also write and send messages, unsubscribe, and rules that send mail.</summary>
     Full = 2,
 }
+
+/// <summary>
+/// A limit on what assistants may do with one account: a lower access than the general one, or none at all
+/// (<see cref="Access"/> null). An account without a limit follows the general access.
+/// </summary>
+public sealed record AssistantAccountLimit(Guid Account, AssistantAccess? Access);
+
+public static class AssistantAccountLimits
+{
+    /// <summary>What assistants may do with an account: the general access, lowered by the account's limit. Null: nothing.</summary>
+    public static AssistantAccess? For(UserPreferences preferences, Guid account)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        var limit = preferences.AssistantAccountLimits.FirstOrDefault(l => l.Account == account);
+        if (limit is null)
+        {
+            return preferences.AssistantAccess;
+        }
+
+        return limit.Access is { } access ? (AssistantAccess)Math.Min((int)access, (int)preferences.AssistantAccess) : null;
+    }
+}

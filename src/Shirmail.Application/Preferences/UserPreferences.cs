@@ -274,6 +274,11 @@ public sealed record UserPreferences
     /// <summary>What an assistant may do once allowed.</summary>
     public AssistantAccess AssistantAccess { get; init; } = AssistantAccess.Organize;
 
+    /// <summary>The accounts assistants may do less with than the general access, or nothing (per account, on this device).</summary>
+    public IReadOnlyList<AssistantAccountLimit> AssistantAccountLimits { get; init; } = [];
+
+    public const int MaxAssistantAccountLimits = 200;
+
     /// <summary>A message an assistant writes leaves only once the user has approved it in Shirmail.</summary>
     public bool AssistantConfirmsSending { get; init; } = true;
 
@@ -340,6 +345,14 @@ public sealed record UserPreferences
         StacksGrouping = Enum.IsDefined(StacksGrouping) ? StacksGrouping : Mail.StackGrouping.Sender,
         StacksOrder = Enum.IsDefined(StacksOrder) ? StacksOrder : Mail.StackOrder.Latest,
         StacksScope = Enum.IsDefined(StacksScope) ? StacksScope : Mail.StackScope.Inboxes,
+        AssistantAccess = Enum.IsDefined(AssistantAccess) ? AssistantAccess : AssistantAccess.Read,
+        AssistantAccountLimits = AssistantAccountLimits is null ? [] :
+        [
+            .. AssistantAccountLimits
+                .Where(l => l is not null && l.Account != Guid.Empty && (l.Access is not { } access || Enum.IsDefined(access)))
+                .DistinctBy(l => l.Account)
+                .Take(MaxAssistantAccountLimits),
+        ],
         PinnedStacks = PinnedStacks is null ? [] : [.. PinnedStacks.Where(k => !string.IsNullOrWhiteSpace(k) && k.Length <= 400).Distinct(StringComparer.Ordinal).Take(MaxPinnedStacks)],
         Preview = Enum.IsDefined(Preview) ? Preview : PreviewLines.One,
         MessageListHeight = double.IsFinite(MessageListHeight) && MessageListHeight > 0
