@@ -59,6 +59,23 @@ public sealed class MessageActions
     /// <summary>Completes when the changes of an account were sent (or could not be): tests, closing.</summary>
     public Task WhenSentAsync(AccountId accountId) => _processor.WhenIdleAsync(accountId);
 
+    /// <summary>
+    /// Waits for the background sends of these accounts, then says whether the server has every change: false when
+    /// some still wait in the queue (server out of reach), to be sent by the next action or synchronization.
+    /// </summary>
+    public async Task<bool> WhenServerHasAsync(IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        var waiting = 0;
+        foreach (var account in accounts)
+        {
+            await _processor.WhenIdleAsync(account).WaitAsync(cancellationToken).ConfigureAwait(false);
+            waiting += await _queue.CountPendingAsync(account, cancellationToken).ConfigureAwait(false);
+        }
+
+        return waiting == 0;
+    }
+
     public Task<ActionResult> MarkReadAsync(AccountId accountId, IReadOnlyList<MessageKey> keys, bool read, CancellationToken cancellationToken) =>
         SetFlagsAsync(accountId, keys, read ? MessageMarks.Seen : MessageMarks.None, read ? MessageMarks.None : MessageMarks.Seen, cancellationToken);
 

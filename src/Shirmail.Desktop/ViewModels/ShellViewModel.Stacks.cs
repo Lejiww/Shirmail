@@ -62,7 +62,8 @@ public sealed partial class ShellViewModel : IStacksHost
 
     bool IStacksHost.CanOpenStackCleanup => HasCleanup;
 
-    Task IStacksHost.OpenStackCleanupAsync() => OpenCleanupAsync();
+    Task IStacksHost.OpenStackCleanupAsync(AccountId accountId, string? sender) =>
+        OpenCleanupAsync(Accounts.Select(a => a.Account).FirstOrDefault(a => a.Id == accountId), sender);
 
     async Task IStacksHost.RefreshAfterStackChangeAsync()
     {

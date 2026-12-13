@@ -95,7 +95,7 @@ public sealed partial class SettingsViewModel
     /// <summary>The accounts, each with what assistants may do with it (shown with several accounts).</summary>
     public ObservableCollection<AssistantAccountRow> AssistantAccounts { get; } = [];
 
-    public bool HasAssistantAccounts => AssistantAccounts.Count > 1;
+    public bool HasAssistantAccounts => AssistantAccounts.Count > 1 || (AssistantAccounts.Count == 1 && Preferences.AssistantAccountLimits.Count > 0);
 
     public string AssistantAccessText => SelectedAssistantAccess?.Text ?? string.Empty;
 

@@ -310,7 +310,7 @@
   "settings.assistants.access.Full": "Everything",
   "settings.assistants.access.Full.text": "Also write, reply, forward and send messages, unsubscribe, and rules that send mail.",
   "settings.assistants.accounts.title": "Per account",
-  "settings.assistants.accounts.text": "Give assistants less with an account, or close it to them: a closed account is not shown to them at all.",
+  "settings.assistants.accounts.text": "Give assistants less with an account, or close it to them: a closed account is not shown to them at all. An account you add later starts closed.",
   "settings.assistants.account.same": "Same as above",
   "settings.assistants.account.none": "No access",
   "settings.assistants.confirm.title": "Ask me before a message is sent",
@@ -2250,7 +2250,7 @@
   "stacks.by.Kind": "Kind of mail",
   "stacks.by.Kind.text": "People, newsletters, notifications and mailing lists.",
   "stacks.by.Address": "Your address",
-  "stacks.by.Address.text": "Which of your addresses or aliases it was sent to: see who shares them.",
+  "stacks.by.Address.text": "Which of your addresses or aliases it was sent to, and who writes to each.",
   "stacks.by.MailingList": "Mailing list",
   "stacks.by.MailingList.text": "Each list together, whoever posts.",
   "stacks.by.Account": "Account",
@@ -2337,6 +2337,16 @@
     "one": "The starred message is kept.",
     "other": "The {count} starred messages are kept."
   },
+  "stacks.moreSenders": {
+    "one": "And 1 more sender.",
+    "other": "And {count} more senders."
+  },
+  "stacks.showAllMessages": "Show all messages",
+  "stacks.showAllSenders": "Show all senders",
+  "stacks.sync.sending": "Sending to the server…",
+  "stacks.sync.done": "The server is up to date.",
+  "stacks.sync.waiting": "The server cannot be reached: the change is kept here and will be sent as soon as it answers.",
+  "assistants.newAccount.closed": "{account} is closed to assistants. Open it to them in Settings, Assistants if you want.",
   "stacks.delete.keepStarred": "Keep starred messages",
   "stacks.delete.none": "Nothing to delete: these messages are already in the Trash.",
   "stacks.delete.onlyStarred": "Nothing was deleted: the messages left are starred, and starred messages are kept.",
@@ -2399,5 +2409,5 @@
   "stacks.messages.title": "Messages",
   "stacks.rule": "Create a rule…",
   "stacks.cleanup": "Open in Clean-up",
-  "stacks.cleanup.tip": "Unsubscribe from senders, or clear their old mail, in Clean-up"
+  "stacks.cleanup.tip": "Open Clean-up on this sender: unsubscribe, clear its old mail, create a rule"
 }

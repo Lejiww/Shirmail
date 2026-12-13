@@ -271,4 +271,133 @@ public sealed class StacksUiTests
         Assert.Equal(4, harness.Server["Trash"].Messages.Values.Count(m => m.Message.From?.Address == "offers@deals.example.com"));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_large_stack_opens_on_its_newest_messages_and_can_be_listed_whole_before_acting()
+    {
+        var harness = new UiHarness();
+        using var _ = harness;
+        var inbox = harness.Server["INBOX"];
+        for (var i = 0; i < 450; i++)
+        {
+            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i}", "Limited offer.", UiHarness.Now.AddHours(-i - 1), seen: true);
+        }
+
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        var stack = page.SelectedStack!;
+        UiHarness.Pump();
+
+        Assert.Equal(450, stack.Stack.Count);
+        Assert.Equal(200, stack.Messages.Count);
+        Assert.Equal("And 250 more messages.", UiHarness.Find<TextBlock>(window, "StackMoreMessages").Text);
+        var all = UiHarness.Find<Button>(window, "StackShowAllMessages");
+        Assert.True(all.IsEffectivelyVisible);
+        Assert.Equal("Show all messages", all.Content);
+
+        UiHarness.Run(() => page.ShowAllMessagesCommand.ExecuteAsync(null));
+        UiHarness.Pump();
+
+        Assert.Equal(450, stack.Messages.Count);
+        Assert.Equal("Flash sale #449", stack.Messages[^1].Subject);
+        Assert.False(stack.HasMoreMessages);
+        Assert.False(all.IsEffectivelyVisible);
+        // Only the rows in view are built, so a stack of thousands of messages stays light.
+        var list = UiHarness.Find<ItemsControl>(window, "StackMessages");
+        Assert.InRange(list.GetRealizedContainers().Count(), 1, 120);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Clean_up_opens_on_the_sender_of_the_stack_and_on_its_account()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        inbox.Add("The Weekly Digest", "digest@weekly.example", "Five stories worth your time", "A calmer inbox.", UiHarness.Now.AddHours(-30), kind: MailKind.Newsletter, listId: "<digest.weekly.example>");
+        UiHarness.Run(harness.AddAccountAsync);
+        var work = UiHarness.Run(() => harness.AddAccountAsync("Bob", "bob@example.org"));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        var owner = page.SelectedStack!.Stack.Latest.AccountId;
+
+        UiHarness.Run(() => page.OpenCleanupCommand.ExecuteAsync(null));
+        var cleanup = Assert.IsType<CleanupViewModel>(shell.Overlay);
+        UiHarness.WaitUntil(() => cleanup.Analysis is not null && !cleanup.IsWorking, "senders analysed");
+        UiHarness.Pump();
+
+        Assert.Equal(owner, cleanup.SelectedAccount.Id);
+        Assert.Equal(CleanupTab.Senders, cleanup.Tab);
+        Assert.Equal("digest@weekly.example", cleanup.SenderSearch);
+        Assert.All(cleanup.Senders, s => Assert.Equal("digest@weekly.example", s.Address));
+        Assert.NotEmpty(cleanup.Senders);
+        UiHarness.Capture(window, "stacks-to-cleanup");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void After_a_group_action_the_notice_tells_what_was_done_then_what_the_server_made_of_it()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        for (var i = 1; i <= 6; i++)
+        {
+            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i}", "Limited offer.", UiHarness.Now.AddDays(-i), seen: true);
+        }
+
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+
+        // The server answers: the notice ends on "up to date".
+        var pending = page.DeleteAllCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "confirmation");
+        ((ConfirmViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+        UiHarness.Run(() => pending);
+        UiHarness.WaitUntil(() => shell.StatusMessage == "6 messages deleted. The server is up to date.", "the server has the change");
+        Assert.Equal(6, harness.Server["Trash"].Messages.Values.Count(m => m.Message.From?.Address == "offers@deals.example.com"));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void When_the_server_cannot_be_reached_the_notice_says_the_change_waits()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        for (var i = 1; i <= 4; i++)
+        {
+            inbox.Add("Mega Deals", "offers@deals.example.com", $"Flash sale #{i}", "Limited offer.", UiHarness.Now.AddDays(-i), seen: true);
+        }
+
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        harness.Server.FailWith = Application.Accounts.ProbeOutcome.Unreachable;
+
+        var pending = page.DeleteAllCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "confirmation");
+        ((ConfirmViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+        UiHarness.Run(() => pending);
+        UiHarness.WaitUntil(() => shell.StatusMessage?.StartsWith("4 messages deleted. The server cannot be reached", StringComparison.Ordinal) == true, "the change waits for the server");
+        // Nothing reached the server, and the stack is gone here: the change waits in the queue.
+        Assert.Equal(4, inbox.Messages.Values.Count(m => m.Message.From?.Address == "offers@deals.example.com"));
+        Assert.DoesNotContain(page.Stacks, s => s.Stack.Key == "offers@deals.example.com");
+        window.Close();
+    }
 }

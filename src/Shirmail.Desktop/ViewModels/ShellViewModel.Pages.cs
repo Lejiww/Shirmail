@@ -391,7 +391,13 @@ public sealed partial class ShellViewModel
 
     /// <summary>The "Clean-up" page, on the account shown: senders, old and large mail, a report, all on the server.</summary>
     [RelayCommand]
-    private async Task OpenCleanupAsync()
+    private Task OpenCleanupAsync() => OpenCleanupAsync(null, null);
+
+    /// <summary>
+    /// Clean-up, on the account shown or on <paramref name="account"/>. With a <paramref name="sender"/> (from its
+    /// stack), the senders are analysed at once and the list is narrowed to that one.
+    /// </summary>
+    private async Task OpenCleanupAsync(Shirmail.Domain.Accounts.Account? account, string? sender)
     {
         if (_services.Cleanup is not { } cleanup || Mailbox is not { } mailbox)
         {
@@ -399,13 +405,22 @@ public sealed partial class ShellViewModel
         }
 
         var page = new CleanupViewModel(cleanup, _services.Senders, _services.Unsubscriber, this, _services.Localizer, _services.Time,
-            [.. Accounts.Select(a => a.Account)], mailbox.Account, () => AfterCleanupAsync(CancellationToken.None))
+            [.. Accounts.Select(a => a.Account)], account ?? mailbox.Account, () => AfterCleanupAsync(CancellationToken.None))
         {
             Rules = _services.Rules,
         };
         page.CloseRequested += (_, _) => RemoveOverlay(page);
         Overlay = page;
         await page.LoadAsync(CancellationToken.None);
+        if (!string.IsNullOrWhiteSpace(sender))
+        {
+            page.Tab = CleanupTab.Senders;
+            page.SenderSearch = sender;
+            if (page.Analysis is null && page.AnalyseCommand.CanExecute(null))
+            {
+                UiTasks.Observe(page.AnalyseCommand.ExecuteAsync(null));
+            }
+        }
     }
 
     /// <summary>

@@ -93,16 +93,46 @@ public sealed class ShowcaseScreenshotTests
         server.Lists["offers@deals.example.com"] = "<https://deals.example.com/unsubscribe/7>";
         server.Lists["news@promo.example.net"] = "<https://promo.example.net/unsubscribe/3>";
         server.Lists["digest@example.net"] = "<https://digest.example.net/unsubscribe/1>";
-        server.Quota = new MailQuota(11L * 1024 * 1024 * 1024, 15L * 1024 * 1024 * 1024);
+        server.Quota = new MailQuota(3_900_000_000, 15L * 1024 * 1024 * 1024);
         return server;
     }
 
-    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, Action<TestMailServer>? prepare = null, MailLayout layout = MailLayout.Classic)
+    /// <summary>
+    /// Years of mail from four bulk senders, as a mailbox that needs sorting out looks: thousands of messages and
+    /// hundreds of megabytes each, the newest ones older than the personal mail of the last days.
+    /// </summary>
+    private static void AddYearsOfBulkMail(TestMailServer server)
+    {
+        var inbox = server["INBOX"];
+        var today = new DateTimeOffset(UiHarness.Now.ToLocalTime().Date, UiHarness.Now.ToLocalTime().Offset);
+        (string Name, string Address, int Count, long Bytes, double HoursApart, string[] Subjects, string Preview)[] senders =
+        [
+            ("Shopping Deals", "deals@shopping.example.com", 3847, 1_932_000_000, 6.5, ["Today only: up to 70% off", "Your basket misses you", "New arrivals picked for you", "Last hours of the sale"], "Limited offer, while stocks last."),
+            ("Daily Newsletter", "daily@newsletter.example.net", 2154, 883_000_000, 24, ["Your morning briefing", "Five stories worth your time", "The day in ten minutes"], "The stories of the day, in one read."),
+            ("Travel Offers", "offers@travel.example.com", 1270, 644_000_000, 19, ["Weekend escapes from 49", "Fly south this winter", "Your next city break"], "Flights and hotels, selected for you."),
+            ("Social Notifications", "notify@social.example.org", 984, 343_000_000, 26, ["You have new notifications", "3 people reacted to your post", "Someone mentioned you"], "See what happened while you were away."),
+        ];
+        foreach (var (name, address, count, bytes, hoursApart, subjects, preview) in senders)
+        {
+            var average = bytes / count;
+            for (var i = 0; i < count; i++)
+            {
+                inbox.Add(name, address, subjects[i % subjects.Length], preview, today.AddDays(-2).AddHours(-(i * hoursApart) - (address.Length % 5)),
+                    seen: i % 4 != 0, size: average + (((i % 9) - 4) * (average / 40)));
+            }
+
+            server.Lists[address] = $"<https://{address[(address.IndexOf('@', StringComparison.Ordinal) + 1)..]}/unsubscribe>";
+        }
+
+        server.Quota = new MailQuota(4_400_000_000, 15L * 1024 * 1024 * 1024);
+    }
+
+    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, Action<TestMailServer>? prepare = null, MailLayout layout = MailLayout.Classic, int? syncWindow = null)
     {
         var server = Mailbox(UiHarness.Now);
         prepare?.Invoke(server);
         var harness = new UiHarness("en", theme, server: server);
-        harness.Session.Current = harness.Session.Current with { Layout = layout };
+        harness.Session.Current = harness.Session.Current with { Layout = layout, SyncWindow = syncWindow ?? harness.Session.Current.SyncWindow };
         UiHarness.Run(() => harness.AddAccountAsync(Persona, PersonaAddress));
         var shell = harness.CreateShell();
         var window = harness.ShowMainWindow(shell);
@@ -150,12 +180,16 @@ public sealed class ShowcaseScreenshotTests
     [InlineData(AppTheme.Dark)]
     public void Stacks_by_sender(AppTheme theme)
     {
-        var (harness, shell, window) = Open(theme);
+        var (harness, shell, window) = Open(theme, AddYearsOfBulkMail, syncWindow: UserPreferences.MaxSyncWindow);
         using var _ = harness;
         UiHarness.Run(() => shell.ShowStacksCommand.ExecuteAsync(null));
         var page = shell.StacksPage!;
         UiHarness.WaitUntil(() => page.HasLoaded && !page.IsLoading, "stacks grouped");
-        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "offers@deals.example.com");
+        page.SelectedOrder = page.OrderOptions.First(o => o.Value == StackOrder.Size);
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Stacks.Count > 0 && page.Stacks[0].Stack.Key == "deals@shopping.example.com", "the stacks that take the most room come first");
+        Assert.Equal(["Shopping Deals", "Daily Newsletter", "Travel Offers", "Social Notifications"], page.Stacks.Take(4).Select(s => s.Title));
+        Assert.Equal([3847, 2154, 1270, 984], page.Stacks.Take(4).Select(s => s.Stack.Count));
+        page.SelectedStack = page.Stacks[0];
         UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
         UiHarness.Pump();
         Assert.True(UiHarness.Find<ScrollViewer>(window, "StackCardScroller").IsEffectivelyVisible);
@@ -443,8 +477,13 @@ public sealed class ShowcaseScreenshotTests
         UiHarness.Run(() => mailbox.RunSearchAsync(CancellationToken.None));
         UiHarness.WaitUntil(() => mailbox.Messages.Count >= 3 && mailbox.Messages.All(m => m.Sender == "Emma Laurent"), "search results");
         mailbox.SelectedMessage = mailbox.Messages[0];
+        var opened = mailbox.SelectedMessage.Key;
+        // Typing also starts a search a moment later, which lists the results again: the message picked meanwhile stays open.
+        UiHarness.Run(() => Task.Delay(MailboxViewModel.SearchDelay * 3));
         UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
         UiHarness.Pump();
+        Assert.Equal(opened, mailbox.SelectedMessage?.Key);
+        Assert.Equal(opened, mailbox.Reading.Message?.Key);
         UiHarness.Capture(window, $"showcase-search-{theme.ToString().ToLowerInvariant()}");
         window.Close();
     }

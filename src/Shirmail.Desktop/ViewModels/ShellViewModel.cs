@@ -812,6 +812,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         dialog.AccountAdded += (_, account) =>
         {
             RemoveOverlay(dialog);
+            CloseNewAccountToAssistants(account.Id);
             UiTasks.Observe(ReloadAccountsAsync(account.Id, CancellationToken.None));
         };
         Overlay = dialog;
@@ -819,6 +820,28 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         {
             dialog.SignInWithProviderCommand.Execute(signIn);
         }
+    }
+
+    /// <summary>
+    /// An account added while assistants are let in starts closed to them: what was allowed was allowed for the
+    /// accounts there at the time, and the user opens the new one in the settings if wanted.
+    /// </summary>
+    internal void CloseNewAccountToAssistants(AccountId accountId)
+    {
+        var current = _services.Preferences.Current;
+        if (!current.AssistantsEnabled || current.AssistantAccountLimits.Any(l => l.Account == accountId.Value))
+        {
+            return;
+        }
+
+        var preferences = (current with { AssistantAccountLimits = [.. current.AssistantAccountLimits, new AssistantAccountLimit(accountId.Value, null)] }).Normalize();
+        _services.Preferences.Current = preferences;
+        if (_services.PreferencesStore is { } store)
+        {
+            UiTasks.Observe(store.SaveAsync(preferences, CancellationToken.None));
+        }
+
+        Notify(_services.Localizer.Format("assistants.newAccount.closed", ("account", Accounts.FirstOrDefault(a => a.Account.Id == accountId)?.Account.EmailAddress ?? string.Empty)));
     }
 
     [RelayCommand(CanExecute = nameof(HasAccounts))]

@@ -79,12 +79,12 @@ Each row shows the sender, the subject and the beginning of the message, on zero
 
 Open **Stacks** and the list of messages becomes a list of senders: one row per sender with how many messages and how many unread, and its latest subject. The stack that received the newest message is on top, and a stack you pin stays there. Group by **organization** (everyone from the same domain), by **kind of mail** (people, newsletters, notifications, mailing lists), by **your address** (which address or alias the mail was sent to), by **mailing list**, by **account**, or keep only the senders of **attachments** to find a document again.
 
-Pick a stack to see its rhythm over the last 12 weeks, how often you replied, how much room it takes, and all its messages: write to the sender, mark everything read, archive or delete everything at once (to the Trash, after asking). Grouped by address, Shirmail points out an address that new senders started writing to after one of them: it may have been passed on.
+Order the stacks by size to see at once who fills the mailbox. Pick a stack to see its rhythm over the last 12 weeks, how often you replied, how much room it takes, and its messages, the newest first and all of them in one click: write to the sender, mark everything read, archive or delete everything at once (to the Trash, after asking, starred messages kept unless you say otherwise). A newsletter's stack opens **Clean-up** on that very sender, to unsubscribe, clear its old mail and create a rule. After a group action, Shirmail says what was done, then whether the server has it. Grouped by address, Shirmail points out an address that new senders started writing to after one of them: it may have been passed on.
 
 Stacks group the messages **already downloaded to your device**, and say so: the page shows how many that is out of what the server holds, downloads older messages in one click, and leads to the setting of how many messages each folder lists at first.
 
 <p align="center">
-  <img src=".github/assets/stacks-light.png" alt="The Stacks page: one row per sender, newest first, and the card of Mega Deals with its 12-week rhythm, its figures, its actions and its messages" width="900">
+  <img src=".github/assets/stacks-light.png" alt="The Stacks page ordered by size: Shopping Deals with 3,847 messages and 1.8 GB, Daily Newsletter, Travel Offers and Social Notifications, and the card of the first with its 12-week rhythm, its figures, its actions and its messages" width="900">
 </p>
 
 <p align="center">
@@ -114,7 +114,7 @@ Remote images are not loaded until you ask, so opening a newsletter does not rep
 
 ### Let an AI assistant manage your mail
 
-Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), you can give it less with one account or close an account to it entirely, Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
+Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), you can give it less with one account or close an account to it entirely (an account you add later starts closed), Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
 
 ```json
 { "mcpServers": { "shirmail": { "command": "shirmail", "args": ["mcp"] } } }

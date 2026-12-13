@@ -32,7 +32,8 @@ public interface IStacksHost
     /// <summary>The Clean-up window (senders, subscriptions, old and large mail).</summary>
     bool CanOpenStackCleanup { get; }
 
-    Task OpenStackCleanupAsync();
+    /// <summary>Opens Clean-up on an account, and on one of its senders when the stack is one.</summary>
+    Task OpenStackCleanupAsync(AccountId accountId, string? sender);
 
     /// <summary>Opens a new message to this address, from this account.</summary>
     void WriteTo(AccountId accountId, string address);
@@ -266,7 +267,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         Stacks.Clear();
         foreach (var stack in _stacks)
         {
-            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names));
+            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names, SelectedOrder?.Value ?? StackOrder.Latest));
         }
 
         SelectedStack = Stacks.FirstOrDefault(s => s.Stack.PinKey == selectedKey);
@@ -409,13 +410,26 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         var archived = 0;
+        var changed = new List<AccountId>();
         foreach (var group in (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Archive)).GroupBy(m => m.AccountId))
         {
             var result = await _actions.ArchiveAsync(group.Key, [.. group.Select(m => m.Key)], CancellationToken.None);
-            archived += result.Succeeded ? group.Count() : 0;
+            if (result.Succeeded)
+            {
+                archived += group.Count();
+                changed.Add(group.Key);
+            }
         }
 
-        _host.Notify(archived > 0 ? _localizer.Plural("stacks.archived", archived) : _localizer["action.noTarget.Archive"]);
+        if (archived > 0)
+        {
+            NotifyChange(_localizer.Plural("stacks.archived", archived), changed);
+        }
+        else
+        {
+            _host.Notify(_localizer["action.noTarget.Archive"]);
+        }
+
         await AfterChangeAsync();
     }
 
@@ -486,15 +500,29 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         var deleted = 0;
+        var changed = new List<AccountId>();
         foreach (var group in groups)
         {
             var result = await _actions.DeleteAsync(group.Key, [.. group.Select(m => m.Key)], permanentConfirmed: false, CancellationToken.None);
-            deleted += result.Succeeded ? group.Count() : 0;
+            if (result.Succeeded)
+            {
+                deleted += group.Count();
+                changed.Add(group.Key);
+            }
         }
 
-        _host.Notify(deleted == count
+        var done = deleted == count
             ? _localizer.Plural("stacks.deleted", deleted)
-            : _localizer.Format("stacks.delete.partial", ("done", deleted.ToString(_localizer.Culture)), ("total", count.ToString(_localizer.Culture))));
+            : _localizer.Format("stacks.delete.partial", ("done", deleted.ToString(_localizer.Culture)), ("total", count.ToString(_localizer.Culture)));
+        if (deleted > 0)
+        {
+            NotifyChange(done, changed);
+        }
+        else
+        {
+            _host.Notify(done);
+        }
+
         await AfterChangeAsync();
     }
 
@@ -516,7 +544,58 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
 
     /// <summary>Newsletters and lists: Clean-up, where a sender can be left with the standard request.</summary>
     [RelayCommand]
-    private Task OpenCleanupAsync() => _host.CanOpenStackCleanup ? _host.OpenStackCleanupAsync() : Task.CompletedTask;
+    private Task OpenCleanupAsync() => SelectedStack is { } stack && _host.CanOpenStackCleanup
+        ? _host.OpenStackCleanupAsync(stack.Stack.Latest.AccountId, stack.CleanupSender)
+        : Task.CompletedTask;
+
+    /// <summary>Every message of the stack shown, on its card (it opens on the newest ones).</summary>
+    [RelayCommand]
+    private Task ShowAllMessagesAsync() => ShowAllAsync(messages: true);
+
+    [RelayCommand]
+    private Task ShowAllSendersAsync() => ShowAllAsync(messages: false);
+
+    private async Task ShowAllAsync(bool messages)
+    {
+        if (SelectedStack is not { IsLoadingAll: false } stack || _query is not { } query)
+        {
+            return;
+        }
+
+        stack.IsLoadingAll = true;
+        try
+        {
+            var allMessages = messages || stack.ShowsAllMessages;
+            var allSenders = !messages || stack.ShowsAllSenders;
+            var details = await _mail.GetStackDetailsAsync(query, stack.Stack.Key,
+                allMessages ? int.MaxValue : StackItemViewModel.MessagesShown,
+                allSenders ? int.MaxValue : StackItemViewModel.SendersShown,
+                CancellationToken.None);
+            stack.Show(details, allMessages, allSenders);
+        }
+        finally
+        {
+            stack.IsLoadingAll = false;
+        }
+    }
+
+    /// <summary>
+    /// Says what was done, then what became of it on the server: the change is made here at once and sent in the
+    /// background, so the two are told apart.
+    /// </summary>
+    private void NotifyChange(string message, IReadOnlyCollection<AccountId> accounts)
+    {
+        _host.Notify(message + " " + _localizer["stacks.sync.sending"]);
+        UiTasks.Observe(TellServerStateAsync(message, accounts));
+    }
+
+    private async Task TellServerStateAsync(string message, IReadOnlyCollection<AccountId> accounts)
+    {
+        var sent = await _actions.WhenServerHasAsync(accounts, CancellationToken.None);
+        // The window's own notice of an unreachable server is shown first: this one, which also says what was done, stays.
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        _host.Notify(message + " " + _localizer[sent ? "stacks.sync.done" : "stacks.sync.waiting"]);
+    }
 
     public bool CanOpenCleanup => _host.CanOpenStackCleanup;
 
@@ -602,7 +681,7 @@ public sealed class StackItemViewModel : ObservableObject
     private readonly DateTimeOffset _now;
     private int _senderCount;
 
-    public StackItemViewModel(MessageStack stack, Localizer localizer, DateTimeOffset now, IReadOnlyDictionary<AccountId, string> accountNames)
+    public StackItemViewModel(MessageStack stack, Localizer localizer, DateTimeOffset now, IReadOnlyDictionary<AccountId, string> accountNames, StackOrder order = StackOrder.Latest)
     {
         Stack = stack;
         _localizer = localizer;
@@ -636,9 +715,10 @@ public sealed class StackItemViewModel : ObservableObject
             _ => IconKind.User,
         };
         CountText = stack.Unread > 0
-            ? localizer.Plural("stacks.count.unread", stack.Unread, ("total", stack.Count.ToString(localizer.Culture)))
-            : stack.Count.ToString(localizer.Culture);
-        TimeText = DisplayFormat.ListTime(latest.Date, now, localizer);
+            ? localizer.Plural("stacks.count.unread", stack.Unread, ("total", stack.Count.ToString("N0", localizer.Culture)))
+            : stack.Count.ToString("N0", localizer.Culture);
+        // Ordered by size, the row says the room the stack takes, which is what it is ranked on.
+        TimeText = order == StackOrder.Size ? DisplayFormat.FileSize(stack.Size, localizer) : DisplayFormat.ListTime(latest.Date, now, localizer);
         Subject = latest.Subject;
         Preview = IsSender || stack.Grouping == StackGrouping.MailingList
             ? latest.Preview
@@ -733,22 +813,45 @@ public sealed class StackItemViewModel : ObservableObject
 
     public IReadOnlyList<StackMessageItem> Messages { get; private set; } = [];
 
-    public bool HasMoreMessages => Stack.Count > MessagesShown;
+    /// <summary>The card lists every message of the stack, not only the newest ones.</summary>
+    public bool ShowsAllMessages { get; private set; }
 
-    public string MoreMessagesText => _localizer.Plural("stacks.moreMessages", Stack.Count - MessagesShown);
+    public bool ShowsAllSenders { get; private set; }
 
-    /// <summary>Fills the card with what was read for it.</summary>
-    public void Show(StackDetails details)
+    /// <summary>The whole stack is being read for the card.</summary>
+    public bool IsLoadingAll
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool HasMoreMessages => HasDetails && Stack.Count > Messages.Count;
+
+    public string MoreMessagesText => _localizer.Plural("stacks.moreMessages", Math.Max(0, Stack.Count - Messages.Count));
+
+    public bool HasMoreSenders => HasDetails && _senderCount > Senders.Count;
+
+    public string MoreSendersText => _localizer.Plural("stacks.moreSenders", Math.Max(0, _senderCount - Senders.Count));
+
+    /// <summary>The sender Clean-up opens on: the stack's own, or the one of a list's latest message.</summary>
+    public string? CleanupSender => Stack.Grouping switch
+    {
+        StackGrouping.Sender or StackGrouping.Attachments => Stack.Address,
+        StackGrouping.MailingList => MessageStacks.SenderOf(Stack.Latest.Message.From?.Address),
+        _ => null,
+    };
+
+    /// <summary>Fills the card with what was read for it: the newest ones, or all of them.</summary>
+    public void Show(StackDetails details, bool allMessages = false, bool allSenders = false)
     {
         ArgumentNullException.ThrowIfNull(details);
         Messages = [.. details.Messages.Select(m => new StackMessageItem(m, _localizer, _now))];
         Senders = [.. details.Senders.Select(s => new StackSenderItem(s, _localizer, _now))];
         _senderCount = details.SenderCount;
+        ShowsAllMessages = allMessages;
+        ShowsAllSenders = allSenders;
         HasDetails = true;
-        OnPropertyChanged(nameof(Messages));
-        OnPropertyChanged(nameof(Senders));
-        OnPropertyChanged(nameof(Detail));
-        OnPropertyChanged(nameof(HasDetails));
+        OnPropertyChanged(string.Empty);
     }
 }
 

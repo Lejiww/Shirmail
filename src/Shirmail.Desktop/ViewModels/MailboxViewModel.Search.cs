@@ -341,6 +341,9 @@ public sealed partial class MailboxViewModel
 
         var now = _time.GetUtcNow();
         ShowUnsent = false;
+        // The message open stays open when the results still hold it: the search that follows the typing, a filter
+        // or a refresh lists them again, sometimes just after the user picked one.
+        var selectedKey = SelectedMessage?.Key;
         SelectedMessage = null;
         UpdateMessages(() =>
         {
@@ -350,6 +353,10 @@ public sealed partial class MailboxViewModel
                 Messages.Add(new MessageItemViewModel(summary, _localizer, now) { Owner = owners?.GetValueOrDefault(summary.FolderId) });
             }
         });
+        if (selectedKey is { } key && Messages.FirstOrDefault(m => m.Key == key) is { } kept)
+        {
+            SelectedMessage = kept;
+        }
 
         IsSearchActive = true;
         if (query != _serverSearched)

@@ -45,6 +45,37 @@ public sealed class SearchUiTests
     }
 
     [AvaloniaFact]
+    public void A_result_opened_right_after_typing_stays_open_when_the_results_are_listed_again()
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var mailbox = shell.Mailbox!;
+
+        // Typing starts a search a moment later; the results are already there and one is opened before it runs.
+        mailbox.SearchText = "contrat";
+        UiHarness.Run(() => mailbox.RunSearchAsync(CancellationToken.None));
+        mailbox.SelectedMessage = Assert.Single(mailbox.Messages);
+        var opened = mailbox.SelectedMessage.Key;
+        UiHarness.Run(() => Task.Delay(Shirmail.Desktop.ViewModels.MailboxViewModel.SearchDelay * 3));
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Pump();
+
+        Assert.Equal(opened, mailbox.SelectedMessage?.Key);
+        Assert.Equal(opened, mailbox.Reading.Message?.Key);
+
+        // A search that no longer holds the message closes it.
+        mailbox.SearchText = "devis";
+        UiHarness.Run(() => mailbox.RunSearchAsync(CancellationToken.None));
+        UiHarness.Pump();
+        Assert.Null(mailbox.SelectedMessage);
+        Assert.Null(mailbox.Reading.Message);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Search_works_offline_from_the_local_cache()
     {
         using var harness = new UiHarness();

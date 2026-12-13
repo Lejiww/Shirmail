@@ -182,4 +182,30 @@ public sealed class AssistantsUiTests
         Assert.False(UiHarness.Run(() => new AssistantGate(harness.Session, harness.Localizer).ApproveSendAsync(new SendApproval("a", "b", "", "", "s", "b"), CancellationToken.None)));
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void An_account_added_while_assistants_are_let_in_starts_closed_to_them()
+    {
+        using var harness = new UiHarness();
+        var first = UiHarness.Run(harness.AddAccountAsync);
+        harness.Session.Current = harness.Session.Current with { AssistantsEnabled = true, AssistantAccess = AssistantAccess.Full };
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+
+        var work = UiHarness.Run(() => harness.AddAccountAsync("Hélène (work)", "helene@work.example"));
+        shell.CloseNewAccountToAssistants(work.Id);
+
+        Assert.Null(AssistantAccountLimits.For(harness.Session.Current, work.Id.Value));
+        Assert.Equal(AssistantAccess.Full, AssistantAccountLimits.For(harness.Session.Current, first.Id.Value));
+        Assert.Contains("closed to assistants", shell.StatusMessage, StringComparison.Ordinal);
+
+        // Asked twice, or with assistants off, nothing more is written.
+        shell.CloseNewAccountToAssistants(work.Id);
+        Assert.Single(harness.Session.Current.AssistantAccountLimits);
+        harness.Session.Current = harness.Session.Current with { AssistantsEnabled = false, AssistantAccountLimits = [] };
+        shell.CloseNewAccountToAssistants(work.Id);
+        Assert.Empty(harness.Session.Current.AssistantAccountLimits);
+        window.Close();
+    }
 }

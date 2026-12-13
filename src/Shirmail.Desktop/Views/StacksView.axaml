@@ -373,6 +373,11 @@
             <StackPanel IsVisible="{Binding ShowsSenders}">
               <TextBlock Classes="sectionTitle" Text="{l:Tr stacks.senders.title}" />
               <ItemsControl Name="StackSenders" ItemsSource="{Binding Senders}" Margin="12,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:StackSenderItem">
                     <Button Classes="rowButton" Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ShowSenderCommand, FallbackValue={x:Null}}"
@@ -394,11 +399,21 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,8" IsVisible="{Binding HasMoreSenders}">
+                <TextBlock Name="StackMoreSenders" Text="{Binding MoreSendersText}" Classes="caption" VerticalAlignment="Center" />
+                <Button Name="StackShowAllSenders" Classes="outline" Content="{l:Tr stacks.showAllSenders}" IsEnabled="{Binding !IsLoadingAll}"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ShowAllSendersCommand, FallbackValue={x:Null}}" />
+              </StackPanel>
             </StackPanel>
 
             <!-- Its messages: a click opens one in the mail view -->
             <TextBlock Classes="sectionTitle" Text="{l:Tr stacks.messages.title}" />
             <ItemsControl Name="StackMessages" ItemsSource="{Binding Messages}" Margin="12,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:StackMessageItem">
                   <Button Classes="rowButton" Classes.unread="{Binding IsUnread}"
@@ -418,7 +433,11 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="{Binding MoreMessagesText}" Classes="caption" Margin="24,8" IsVisible="{Binding HasMoreMessages}" />
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,8" IsVisible="{Binding HasMoreMessages}">
+              <TextBlock Name="StackMoreMessages" Text="{Binding MoreMessagesText}" Classes="caption" VerticalAlignment="Center" />
+              <Button Name="StackShowAllMessages" Classes="outline" Content="{l:Tr stacks.showAllMessages}" IsEnabled="{Binding !IsLoadingAll}"
+                      Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ShowAllMessagesCommand, FallbackValue={x:Null}}" />
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Panel>

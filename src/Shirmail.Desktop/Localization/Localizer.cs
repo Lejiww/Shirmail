@@ -133,7 +133,8 @@ public sealed partial class Localizer : INotifyPropertyChanged
             template = value?.Text ?? Missing(key);
         }
 
-        return Substitute(template, [("count", count), .. arguments]);
+        // Large counts are written as the language groups digits (1,234 or 1 234).
+        return Substitute(template, [("count", count.ToString("N0", Culture)), .. arguments]);
     }
 
     /// <summary>True when the key exists in the reference (English) file.</summary>

@@ -310,7 +310,7 @@
   "settings.assistants.access.Full": "Tout",
   "settings.assistants.access.Full.text": "Aussi écrire, répondre, transférer et envoyer des messages, se désabonner, et des règles qui envoient du courrier.",
   "settings.assistants.accounts.title": "Par compte",
-  "settings.assistants.accounts.text": "Donnez moins de droits aux assistants sur un compte, ou fermez-le-leur : un compte fermé ne leur est pas montré du tout.",
+  "settings.assistants.accounts.text": "Donnez moins de droits aux assistants sur un compte, ou fermez-le-leur : un compte fermé ne leur est pas montré du tout. Un compte ajouté plus tard commence fermé.",
   "settings.assistants.account.same": "Comme ci-dessus",
   "settings.assistants.account.none": "Aucun accès",
   "settings.assistants.confirm.title": "Me demander avant l’envoi d’un message",
@@ -2250,7 +2250,7 @@
   "stacks.by.Kind": "Type de message",
   "stacks.by.Kind.text": "Personnes, newsletters, notifications et listes de diffusion.",
   "stacks.by.Address": "Votre adresse",
-  "stacks.by.Address.text": "À laquelle de vos adresses ou alias le message a été envoyé : voyez qui les partage.",
+  "stacks.by.Address.text": "À laquelle de vos adresses ou alias le message a été envoyé, et qui écrit à chacune.",
   "stacks.by.MailingList": "Liste de diffusion",
   "stacks.by.MailingList.text": "Chaque liste ensemble, quel que soit l'auteur.",
   "stacks.by.Account": "Compte",
@@ -2337,6 +2337,16 @@
     "one": "Le message suivi est conservé.",
     "other": "Les {count} messages suivis sont conservés."
   },
+  "stacks.moreSenders": {
+    "one": "Et 1 autre expéditeur.",
+    "other": "Et {count} autres expéditeurs."
+  },
+  "stacks.showAllMessages": "Afficher tous les messages",
+  "stacks.showAllSenders": "Afficher tous les expéditeurs",
+  "stacks.sync.sending": "Envoi au serveur…",
+  "stacks.sync.done": "Le serveur est à jour.",
+  "stacks.sync.waiting": "Le serveur est injoignable : le changement est conservé ici et sera envoyé dès qu'il répondra.",
+  "assistants.newAccount.closed": "{account} est fermé aux assistants. Ouvrez-le-leur dans Paramètres, Assistants si vous le souhaitez.",
   "stacks.delete.keepStarred": "Conserver les messages suivis",
   "stacks.delete.none": "Rien à supprimer : ces messages sont déjà dans la corbeille.",
   "stacks.delete.onlyStarred": "Rien n'a été supprimé : les messages restants sont suivis, et les messages suivis sont conservés.",
@@ -2399,5 +2409,5 @@
   "stacks.messages.title": "Messages",
   "stacks.rule": "Créer une règle…",
   "stacks.cleanup": "Ouvrir dans Ménage",
-  "stacks.cleanup.tip": "Se désabonner d'expéditeurs, ou effacer leurs anciens messages, dans Ménage"
+  "stacks.cleanup.tip": "Ouvrir le Ménage sur cet expéditeur : se désabonner, vider ses anciens messages, créer une règle"
 }
