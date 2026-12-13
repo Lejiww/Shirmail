@@ -55,10 +55,13 @@ public sealed partial class DialogEntranceUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         settings.SelectedSection = settings.Sections.First(s => s.Section == SettingsSection.Appearance);
         UiHarness.Settle();
-        var card = UiHarness.Find<Border>(window, "SettingsCard");
+        // A dialog of the main window wears the ring (the settings have a window of their own).
+        var pending = shell.ConfirmAsync("Title", "Message", "OK", destructive: false);
+        UiHarness.Settle();
+        var card = UiHarness.Find<Border>(window, "OverlayHost").GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("dialogCard"));
         string[] keys = theme == AppTheme.Light
             ? ["Brush.Primary", "Brush.Primary.Hover", "Brush.Selection.Accent", "Brush.Text.Link", "Brush.Nav.Hover", "Brush.Badge", "Brush.Selection", "Brush.Nav.Selected"]
             : ["Brush.Primary", "Brush.Primary.Hover", "Brush.Selection.Accent", "Brush.Text.Link", "Brush.Nav.Hover", "Brush.Badge"];
@@ -98,11 +101,13 @@ public sealed partial class DialogEntranceUiTests
         Assert.Contains(view.GetVisualDescendants().OfType<ColorSpectrum>(), c => c.Color == chosen);
         button.Flyout.Hide();
         shell.CloseOverlayCommand.Execute(null);
+        Assert.False(UiHarness.Run(() => pending));
+        settings.CloseCommand.Execute(null);
         UiHarness.Settle();
         UiHarness.Capture(window, $"mailbox-accent-{theme.ToString().ToLowerInvariant()}");
 
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         Assert.Equal(chosen, settings.AccentColor);
         settings.ResetAccentCommand.Execute(null);
         UiHarness.Settle();

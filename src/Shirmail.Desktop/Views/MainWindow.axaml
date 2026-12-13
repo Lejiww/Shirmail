@@ -33,6 +33,7 @@
     <KeyBinding Gesture="Ctrl+N" Command="{Binding NewMessageCommand}" />
     <KeyBinding Gesture="Ctrl+D1" Command="{Binding ShowMailCommand}" />
     <KeyBinding Gesture="Ctrl+D2" Command="{Binding ShowCalendarCommand}" />
+    <KeyBinding Gesture="Ctrl+D3" Command="{Binding ShowStacksCommand}" />
     <KeyBinding Gesture="Ctrl+F" Command="{Binding FocusSearchCommand}" />
     <KeyBinding Gesture="Ctrl+K" Command="{Binding OpenCommandBarCommand}" />
     <KeyBinding Gesture="F1" Command="{Binding OpenCommandBarCommand}" />
@@ -213,6 +214,32 @@
       <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="Delete"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.DeleteCommand, FallbackValue={x:Null}}" />
     </ContextMenu>
+    <!-- Table layout: one line per message, in the columns of the header above the list -->
+    <DataTemplate x:Key="TableRowTemplate" x:DataType="vm:MessageItemViewModel">
+      <Grid Name="TableRow" Classes="tableRow" Background="Transparent" ContextMenu="{StaticResource MessageMenu}"
+            ColumnDefinitions="18,220,*,26,76,96,30" Margin="4,0,0,0">
+        <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent.Gradient}" IsVisible="{Binding IsUnread}" />
+        <TextBlock Grid.Column="1" Classes="tableCell" Classes.unread="{Binding IsUnread}" Margin="0,0,12,0">
+          <Run Text="{Binding Sender}" />
+          <Run Text="{Binding CountSuffix}" FontWeight="Normal" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        </TextBlock>
+        <DockPanel Grid.Column="2">
+          <TextBlock DockPanel.Dock="Left" Classes="tableCell" Classes.unread="{Binding IsUnread}" Text="{Binding Subject}" />
+          <TextBlock Classes="tableCell tablePreview" Text="{Binding Preview}" Margin="10,0,0,0" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        </DockPanel>
+        <ContentControl Grid.Column="3" Content="{ui:Icon Attachment}" Foreground="{DynamicResource Brush.Icon}" IsVisible="{Binding HasAttachments}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="4" Classes="tableCell secondary" Text="{Binding SizeText}" HorizontalAlignment="Right" />
+        <TextBlock Grid.Column="5" Classes="tableCell secondary" Classes.unread="{Binding IsUnread}" Text="{Binding TimeText}" HorizontalAlignment="Right" />
+        <Button Grid.Column="6" Classes="icon small" Name="TableStar" Classes.flagged="{Binding IsFlagged}" Focusable="False" HorizontalAlignment="Right"
+                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                AutomationProperties.Name="{l:Tr action.toggleStar}" ToolTip.Tip="{l:Tr action.toggleStar}">
+          <Panel>
+            <ContentControl Content="{ui:Icon StarOutline}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsFlagged}" />
+            <ContentControl Content="{ui:Icon Star}" Foreground="{DynamicResource Brush.Star}" IsVisible="{Binding IsFlagged}" />
+          </Panel>
+        </Button>
+      </Grid>
+    </DataTemplate>
 
     <!-- An account other than the one shown: its header folds its folders away. -->
     <DataTemplate x:Key="AccountSection" x:DataType="vm:AccountItemViewModel">
@@ -355,7 +382,7 @@
     <Style Selector="Border#NavigationPane.collapsed TextBlock.navIcon">
       <Setter Property="Margin" Value="0" />
     </Style>
-    <Style Selector="Border#NavigationPane.collapsed Border.badge, Border#NavigationPane.collapsed Panel.navBadge">
+    <Style Selector="Border#NavigationPane.collapsed Border.badge, Border#NavigationPane.collapsed Panel.navBadge, Border#NavigationPane.collapsed Border.newTag">
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border#NavigationPane.collapsed TextBlock.section">
@@ -432,7 +459,7 @@
       <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
     </Style>
 
-    <!-- Message rows (Ardoise): inset, rounded, no separator line; the preview is left to the reading pane. -->
+    <!-- Message rows (Ardoise): inset, rounded, no separator line; sender, subject, then the preview (ADR 0050). -->
     <Style Selector="ListBox.messages">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Padding" Value="8,0,8,8" />
@@ -501,11 +528,79 @@
     <Style Selector="ListBox#MessageList TextBlock.subject">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     </Style>
+    <Style Selector="ListBox#MessageList.previews TextBlock.subject">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    </Style>
     <Style Selector="ListBox#MessageList TextBlock.subject.unread">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
     </Style>
     <Style Selector="ListBox#MessageList ListBoxItem:selected TextBlock.time, ListBox#MessageList ListBoxItem TextBlock.time.unread">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
+    </Style>
+    <!-- Table layout: header buttons and rows of one line -->
+    <Style Selector="Button.tableHead">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="Margin" Value="-4,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="Button.tableHead.sorted">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox#MessageList.table ListBoxItem">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <Style Selector="ListBox#MessageList.table Border.accentBar">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="TextBlock.tableCell">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="MaxLines" Value="1" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+    </Style>
+    <Style Selector="TextBlock.tableCell.unread">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox#MessageList:not(.previews) TextBlock.tablePreview">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- Sender pictures turned off (Settings, Appearance) -->
+    <Style Selector="ListBox#MessageList.noPictures Button#RowCheck">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- The preview: under the subject, quieter, in the list's own setting -->
+    <Style Selector="ListBox#MessageList TextBlock.rowPreview">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="Opacity" Value="0.85" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="MaxLines" Value="1" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ListBox#MessageList.previews TextBlock.rowPreview">
+      <Setter Property="IsVisible" Value="{Binding HasPreview}" x:DataType="vm:MessageItemViewModel" />
+    </Style>
+    <Style Selector="ListBox#MessageList.twoLines TextBlock.rowPreview">
+      <Setter Property="MaxLines" Value="2" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <!-- Quick actions of a row: on hover, over the end of the row, on the row's own background -->
+    <Style Selector="ListBox#MessageList Border.rowActions">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Hover}" />
+    </Style>
+    <Style Selector="ListBox#MessageList ListBoxItem:pointerover Border.rowActions">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox#MessageList ListBoxItem:selected Border.rowActions">
+      <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
     </Style>
     <!-- The star appears on hover, on the selected row, or when it is set -->
     <Style Selector="ListBox#MessageList Button#StarButton">
@@ -609,6 +704,18 @@
       <Setter Property="Background" Value="{DynamicResource Brush.Error}" />
     </Style>
     <Style Selector="Border#NavigationPane Border.badge.attention > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+    </Style>
+
+    <!-- "New" next to a page added in this version -->
+    <Style Selector="Border#NavigationPane Border.newTag">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+      <Setter Property="Padding" Value="6,1" />
+    </Style>
+    <Style Selector="Border#NavigationPane Border.newTag > TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Badge}" />
+      <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
     </Style>
 
@@ -831,7 +938,7 @@
           <StackPanel Name="NavigationTop" Margin="12,12,12,0" Spacing="2">
             <!-- Mail or Calendar (Ctrl+1, Ctrl+2) -->
             <UniformGrid Name="ModeSwitch" Margin="0,0,0,10" IsVisible="{Binding HasCalendar}">
-              <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
+              <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailMode}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMailCommand}"
                       AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{l:Tr nav.mail.tip}">
                 <StackPanel Orientation="Horizontal">
@@ -857,7 +964,7 @@
                 <TextBlock Classes="navLabel" Text="{l:Tr calendar.newEvent}" FontWeight="SemiBold" />
               </StackPanel>
             </Button>
-            <Button Name="ComposeButton" Classes="primary" Margin="0,0,0,10" HorizontalAlignment="Stretch" IsVisible="{Binding IsMailShown}"
+            <Button Name="ComposeButton" Classes="primary" Margin="0,0,0,10" HorizontalAlignment="Stretch" IsVisible="{Binding IsMailMode}"
                     Background="{DynamicResource Brush.Accent.Gradient.Horizontal}"
                     Command="{Binding NewMessageCommand}"
                     AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
@@ -865,6 +972,20 @@
                 <ui:IconView Classes="navIcon" Kind="Compose" FontSize="{DynamicResource Size.Icon.Small}" />
                 <TextBlock Classes="navLabel" Text="{l:Tr nav.compose}" FontWeight="SemiBold" />
               </StackPanel>
+            </Button>
+
+            <!-- Stacks (Ctrl+3): the messages grouped by sender, organization, kind of mail... -->
+            <Button Name="StacksNavButton" Classes="icon navButton" Classes.selected="{Binding IsStacksShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0" Margin="0,0,0,6"
+                    Command="{Binding ShowStacksCommand}" IsVisible="{Binding HasAccounts}"
+                    AutomationProperties.Name="{l:Tr nav.stacks}" ToolTip.Tip="{l:Tr nav.stacks.tip}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <ui:IconView Classes="navIcon" Kind="Stacks" />
+                <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.stacks}" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="2" Name="StacksNewTag" Classes="newTag" VerticalAlignment="Center">
+                  <TextBlock Text="{l:Tr nav.new}" />
+                </Border>
+              </Grid>
             </Button>
 
             <Button Name="AddAccountNavButton" Classes="icon navButton" Width="NaN" Height="{DynamicResource Size.NavItem}"
@@ -881,7 +1002,7 @@
           <ScrollViewer Grid.Row="1" Name="CalendarSidebarScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsCalendarShown}">
             <v:CalendarSidebarView Name="CalendarSidebar" DataContext="{Binding CalendarPage}" Margin="12,4,12,12" IsVisible="{Binding !$parent[Window].((vm:ShellViewModel)DataContext).IsNavigationCollapsed, FallbackValue=True}" />
           </ScrollViewer>
-          <ScrollViewer Grid.Row="1" Name="NavigationScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsMailShown}">
+          <ScrollViewer Grid.Row="1" Name="NavigationScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsMailMode}">
           <StackPanel Name="NavigationContent" Margin="12,0,12,12" Spacing="2">
             <!-- Views over every account at once (unified): a section of its own, folded like an account -->
             <StackPanel Name="ViewsSection" Spacing="2" IsVisible="{Binding HasSeveralAccounts}">
@@ -1131,8 +1252,10 @@
       <!-- Calendar page -->
       <v:CalendarView Grid.Column="1" Name="CalendarPageView" DataContext="{Binding CalendarPage}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsCalendarShown, FallbackValue=False}" />
 
+      <v:StacksView Grid.Column="1" Name="StacksPageView" DataContext="{Binding StacksPage}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsStacksShown, FallbackValue=False}" />
+
       <Grid Grid.Column="1" Name="ContentGrid" Margin="0" IsVisible="{Binding IsMailShown}"
-            Classes.narrow="{Binding IsNarrow}" Classes.reading="{Binding Mailbox.HasSelection, FallbackValue=False}">
+            Classes.narrow="{Binding IsSinglePane}" Classes.reading="{Binding Mailbox.HasSelection, FallbackValue=False}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="{DynamicResource Width.MessageList}" />
           <ColumnDefinition Width="*" />
@@ -1309,7 +1432,32 @@
                                 IsVisible="{Binding Mailbox.IsLoadingMore, FallbackValue=False}" />
                 <TextBlock Classes="secondary" Text="{l:Tr list.loadingMore}" VerticalAlignment="Center" />
               </StackPanel>
+              <!-- Table layout: the columns, a click sorts by one of them -->
+              <Border DockPanel.Dock="Top" Name="TableHeader" IsVisible="{Binding IsTable}" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
+                <Grid ColumnDefinitions="18,220,*,26,76,96,30" Height="32">
+                  <Button Grid.Column="1" Name="TableSortSender" Classes="tableHead" Classes.sorted="{Binding Mailbox.IsOrderSender, FallbackValue=False}"
+                          Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Sender}"
+                          Content="{l:Tr list.table.from}" ToolTip.Tip="{l:Tr list.sort.Sender}" />
+                  <Button Grid.Column="2" Name="TableSortUnread" Classes="tableHead" Classes.sorted="{Binding Mailbox.IsOrderUnreadFirst, FallbackValue=False}"
+                          Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.UnreadFirst}"
+                          Content="{l:Tr list.table.subject}" ToolTip.Tip="{l:Tr list.sort.UnreadFirst}" />
+                  <Button Grid.Column="4" Name="TableSortSize" Classes="tableHead" Classes.sorted="{Binding Mailbox.IsOrderLargest, FallbackValue=False}" HorizontalAlignment="Right"
+                          Command="{Binding Mailbox.SortByCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static app:MessageOrder.Largest}"
+                          Content="{l:Tr list.table.size}" ToolTip.Tip="{l:Tr list.sort.Largest}" />
+                  <Button Grid.Column="5" Name="TableSortDate" Classes="tableHead" HorizontalAlignment="Right"
+                          Classes.sorted="{Binding !Mailbox.IsOrderSender, FallbackValue=True}"
+                          Command="{Binding Mailbox.SortByDateCommand, FallbackValue={x:Null}}" ToolTip.Tip="{l:Tr list.table.date.tip}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{l:Tr list.table.date}" />
+                      <ContentControl Content="{ui:Icon ArrowDown, SizeKey=Size.Icon.Small}" IsVisible="{Binding Mailbox.IsOrderNewest, FallbackValue=True}" />
+                      <ContentControl Content="{ui:Icon ArrowUp, SizeKey=Size.Icon.Small}" IsVisible="{Binding Mailbox.IsOrderOldest, FallbackValue=False}" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Border>
               <ListBox Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
+                       Classes.previews="{Binding ShowsListPreview}" Classes.twoLines="{Binding ShowsTwoLinePreview}"
+                       Classes.table="{Binding IsTable}" Classes.noPictures="{Binding !ShowsSenderPictures}"
                        SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
                        AutomationProperties.Name="{l:Tr list.name}">
                 <ListBox.KeyBindings>
@@ -1356,6 +1504,8 @@
                             <Ellipse Grid.Column="1" Name="UnreadDot" Width="7" Height="7" Margin="6,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent.Gradient}" IsVisible="{Binding IsUnread}" />
                           </Grid>
                           <TextBlock Classes="subject" Classes.unread="{Binding IsUnread}" Text="{Binding Subject}" />
+                          <!-- The beginning of the message (Settings, Appearance): off, one line or two -->
+                          <TextBlock Name="RowPreview" Classes="rowPreview" Text="{Binding Preview}" />
                         </StackPanel>
                         <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="10,0,0,0">
                           <TextBlock Classes="time" Classes.unread="{Binding IsUnread}" Text="{Binding TimeText}" Margin="0,1,2,0" />
@@ -1377,6 +1527,39 @@
                           </StackPanel>
                         </Grid>
                       </Grid>
+                      <!-- Quick actions, on hover only, laid over the end of the row so that its text does not move
+                           (the keyboard has E, Del, Ctrl+U and S) -->
+                      <Border Name="RowActions" Classes="rowActions" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,5" Padding="2"
+                              CornerRadius="{DynamicResource Radius.Control}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <Button Classes="icon small" Name="RowArchive" Focusable="False"
+                                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ArchiveRowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{l:Tr action.archive}" ToolTip.Tip="{l:Tr action.archive}">
+                            <ContentControl Content="{ui:Icon Archive}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                          </Button>
+                          <Button Classes="icon small" Name="RowDelete" Focusable="False"
+                                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.DeleteRowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{l:Tr action.delete}" ToolTip.Tip="{l:Tr action.delete}">
+                            <ContentControl Content="{ui:Icon Trash}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                          </Button>
+                          <Button Classes="icon small" Name="RowRead" Focusable="False"
+                                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleReadRowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding ReadToggleText}" ToolTip.Tip="{Binding ReadToggleText}">
+                            <Panel>
+                              <ContentControl Content="{ui:Icon MarkRead}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsUnread}" />
+                              <ContentControl Content="{ui:Icon MarkUnread}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsUnread}" />
+                            </Panel>
+                          </Button>
+                          <Button Classes="icon small" Name="RowStar" Focusable="False"
+                                  Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{l:Tr action.toggleStar}" ToolTip.Tip="{l:Tr action.toggleStar}">
+                            <Panel>
+                              <ContentControl Content="{ui:Icon StarOutline}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsFlagged}" />
+                              <ContentControl Content="{ui:Icon Star}" Foreground="{DynamicResource Brush.Star}" IsVisible="{Binding IsFlagged}" />
+                            </Panel>
+                          </Button>
+                        </StackPanel>
+                      </Border>
                     </Grid>
                     </DockPanel>
                   </DataTemplate>

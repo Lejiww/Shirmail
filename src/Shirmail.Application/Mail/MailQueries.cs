@@ -42,7 +42,17 @@ public sealed partial class MailQueries
     /// <summary>The folders of every account at once (the counters of the navigation).</summary>
     public Task<IReadOnlyList<MailFolder>> GetAllFoldersAsync(CancellationToken cancellationToken) => _store.GetAllFoldersAsync(cancellationToken);
 
+    /// <summary>The cached summary of one message (null: not in the cache).</summary>
+    public Task<MessageSummary?> GetMessageAsync(MessageKey key, CancellationToken cancellationToken) => _store.GetMessageAsync(key, cancellationToken);
+
+    /// <summary>The cached summaries of several messages; unknown keys are left out.</summary>
+    public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken) => _store.GetMessagesAsync(keys, cancellationToken);
+
     /// <summary>Folders the navigation shows unfolded.</summary>
+    /// <summary>Cached messages of these folders for the Stacks page, newest first (at most <see cref="MessageStacks.MaxRows"/>).</summary>
+    public Task<IReadOnlyList<StackRow>> GetStackRowsAsync(IReadOnlyList<FolderId> folderIds, CancellationToken cancellationToken) =>
+        _store.GetStackRowsAsync(folderIds, MessageStacks.MaxRows, cancellationToken);
+
     public Task<IReadOnlySet<FolderId>> GetExpandedFoldersAsync(CancellationToken cancellationToken) => _store.GetExpandedFoldersAsync(cancellationToken);
 
     public Task SetFolderExpandedAsync(FolderId folderId, bool expanded, CancellationToken cancellationToken) => _store.SetFolderExpandedAsync(folderId, expanded, cancellationToken);

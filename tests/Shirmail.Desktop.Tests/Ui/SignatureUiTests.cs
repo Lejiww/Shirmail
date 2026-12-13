@@ -27,7 +27,7 @@ public sealed class SignatureUiTests
         account.Signature = "Hélène Dupuis\nStudio Horizon";
         UiHarness.Pump();
         Assert.True(UiHarness.Find<TextBox>(window, "SignatureBox").IsVisible);
-        UiHarness.Capture(window, "settings-signature");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-signature");
         UiHarness.Run(() => account.SaveCommand.ExecuteAsync(null));
         Assert.Null(shell.Overlay);
         UiHarness.Pump();

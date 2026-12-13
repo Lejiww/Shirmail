@@ -135,7 +135,7 @@ public sealed class NotificationsUiTests
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = (SettingsViewModel)shell.Overlay!;
+        var settings = shell.OpenedSettings!;
         settings.SelectedSection = settings.Sections.First(s => s.Section == SettingsSection.Notifications);
         UiHarness.Pump();
 
@@ -146,7 +146,7 @@ public sealed class NotificationsUiTests
         Assert.All(settings.NotificationDetailOptions, o => Assert.Equal(language == "fr" ? "vous@example.com" : "you@example.com", o.PreviewTitle));
         Assert.Contains(language == "fr" ? "Rapport trimestriel" : "Quarterly report", examples[2], StringComparison.Ordinal);
         Assert.Contains(language == "fr" ? "troisième trimestre" : "third quarter", examples[3], StringComparison.Ordinal);
-        UiHarness.Capture(window, $"settings-notification-detail-{theme.ToString().ToLowerInvariant()}-{language}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-notification-detail-{theme.ToString().ToLowerInvariant()}-{language}");
 
         settings.ChooseNotificationDetailCommand.Execute(settings.NotificationDetailOptions[3]);
         UiHarness.Run(() => settings.PendingSave);
@@ -209,7 +209,7 @@ public sealed class NotificationsUiTests
         var (harness, shell, window) = Open();
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         Assert.Equal(["Every minute", "Every 2 minutes", "Every 5 minutes", "Every 10 minutes", "Every 15 minutes", "Every 30 minutes"],
             settings.MailCheckOptions.Select(o => o.Label));
         Assert.Equal(5, settings.SelectedMailCheck!.Value);
@@ -232,7 +232,7 @@ public sealed class NotificationsUiTests
         var (harness, shell, window) = Open();
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = (SettingsViewModel)shell.Overlay!;
+        var settings = shell.OpenedSettings!;
         var before = harness.Store.SaveCount;
 
         settings.TextScalePercent = 110;
@@ -252,7 +252,7 @@ public sealed class NotificationsUiTests
         var (harness, shell, window) = Open();
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = (SettingsViewModel)shell.Overlay!;
+        var settings = shell.OpenedSettings!;
         Assert.True(settings.NotificationsEnabled);
         Assert.False(settings.NotificationsShowContent);
 

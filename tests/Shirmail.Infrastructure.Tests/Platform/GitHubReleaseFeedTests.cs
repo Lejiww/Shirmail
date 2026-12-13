@@ -108,7 +108,7 @@ public sealed class GitHubReleaseFeedTests
     }
 
     [Fact]
-    public void Only_a_copy_put_in_place_by_the_windows_installer_installs_updates_itself()
+    public async Task Only_a_copy_put_in_place_by_the_windows_installer_runs_the_setup()
     {
         var root = Path.Combine(Path.GetTempPath(), "shirmail-target-" + Guid.NewGuid().ToString("N"));
         var app = Path.Combine(root, "app");
@@ -124,7 +124,7 @@ public sealed class GitHubReleaseFeedTests
 
             // Unpacked from the archive: no uninstaller beside the application.
             Assert.False(Target(windows: true).CanInstall);
-            Assert.False(Target(windows: true).Launch(Path.Combine(root, "updates", "setup.exe")));
+            Assert.Equal(UpdateInstallResult.Failed, await Target(windows: true).InstallAsync(Path.Combine(root, "updates", "setup.exe"), CancellationToken.None));
 
             File.WriteAllText(Path.Combine(app, InstallerUpdateTarget.UninstallerName), string.Empty);
             Assert.False(Target(windows: false).CanInstall);
@@ -133,7 +133,7 @@ public sealed class GitHubReleaseFeedTests
             Assert.Equal("Shirmail-Setup-0.2.0-win-x64.exe", target.PackageName(new Version(0, 2, 0)));
             Assert.Equal(Path.Combine(root, "updates"), target.DownloadDirectory);
 
-            Assert.True(target.Launch(Path.Combine(root, "updates", "setup.exe")));
+            Assert.Equal(UpdateInstallResult.Quit, await target.InstallAsync(Path.Combine(root, "updates", "setup.exe"), CancellationToken.None));
             var info = Assert.Single(started);
             Assert.Contains("/SILENT", info.Arguments, StringComparison.Ordinal);
             Assert.Contains("/RELAUNCH=1", info.Arguments, StringComparison.Ordinal);

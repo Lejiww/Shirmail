@@ -37,6 +37,13 @@ internal static partial class Program
     {
         var paths = AppDataPaths.ForCurrentUser();
 
+        // "shirmail mcp": started by an assistant, relays it to the running Shirmail (started in the background if
+        // needed). No window, no lock taken, nothing written to standard output but the protocol.
+        if (args.Length > 0 && string.Equals(args[0], Shirmail.Infrastructure.Platform.Assistants.AssistantPipe.Command, StringComparison.OrdinalIgnoreCase))
+        {
+            return RelayAssistant(paths);
+        }
+
         // Taken before anything opens the logs, the credential store or the database: a second launch
         // touches none of them. It shows the running Shirmail instead, unless the system made it at sign-in.
         var background = args.Contains(StartupRegistration.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
@@ -53,6 +60,36 @@ internal static partial class Program
         var startup = CreateStartup(services) with { Activation = instance, StartsInBackground = background };
         StartupTimeline.Mark("preferences and languages loaded");
         return BuildAvaloniaApp(() => new ShirmailApp(startup)).StartWithClassicDesktopLifetime(args);
+    }
+
+    private static int RelayAssistant(AppDataPaths paths)
+    {
+        using var input = Console.OpenStandardInput();
+        using var output = Console.OpenStandardOutput();
+        // Shirmail is started only if it would listen: otherwise the assistant is told at once what to do.
+        var preferences = new JsonPreferencesStore(paths, Microsoft.Extensions.Logging.Abstractions.NullLogger<JsonPreferencesStore>.Instance).LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return Shirmail.Infrastructure.Platform.Assistants.AssistantPipe.RelayAsync(paths.Root, input, output, () => preferences.AssistantsEnabled && StartInBackground(), CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Starts this program in the background (as at sign-in): it opens no window and listens for assistants.</summary>
+    private static bool StartInBackground()
+    {
+        if (Environment.ProcessPath is not { } program)
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = new System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = false };
+            info.ArgumentList.Add(StartupRegistration.BackgroundArgument);
+            using var process = System.Diagnostics.Process.Start(info);
+            return process is not null;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Used by the Avalonia previewer.</summary>

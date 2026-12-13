@@ -157,6 +157,11 @@ public sealed partial class ShellViewModel
         dialog.CloseRequested += (_, _) =>
         {
             dialog.Dispose();
+            if (SettingsWindows.FirstOrDefault()?.AccountsSection is { } windowed)
+            {
+                UiTasks.Observe(windowed.LoadAsync(CancellationToken.None));
+            }
+
             if (!ReferenceEquals(Overlay, dialog))
             {
                 return;
@@ -223,6 +228,7 @@ public sealed partial class ShellViewModel
         {
             Mailbox = null;
             NewMessageCommand.NotifyCanExecuteChanged();
+            ShowStacksCommand.NotifyCanExecuteChanged();
             _shownFromCache.TrySetResult();
             return;
         }
@@ -259,6 +265,7 @@ public sealed partial class ShellViewModel
 
         ArrangeAccountSections();
         NewMessageCommand.NotifyCanExecuteChanged();
+        ShowStacksCommand.NotifyCanExecuteChanged();
         await mailbox.RefreshFromCacheAsync(cancellationToken);
         if (_shownFromCache.TrySetResult())
         {

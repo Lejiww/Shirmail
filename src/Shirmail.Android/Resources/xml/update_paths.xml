@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folder Shirmail shares with Android's installer: the verified update packages. -->
+<paths>
+  <files-path name="updates" path="Shirmail/updates/" />
+</paths>

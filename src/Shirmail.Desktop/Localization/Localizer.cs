@@ -18,8 +18,8 @@ public sealed partial class Localizer : INotifyPropertyChanged
 {
     private const string IndexerName = "Item[]";
 
-    private readonly IReadOnlyDictionary<string, LanguageFile> _languages;
-    private readonly LanguageFile? _reference;
+    private IReadOnlyDictionary<string, LanguageFile> _languages;
+    private LanguageFile? _reference;
     private LanguageFile? _current;
 
     public Localizer(IReadOnlyDictionary<string, LanguageFile> languages, string languageCode)
@@ -71,6 +71,42 @@ public sealed partial class Localizer : INotifyPropertyChanged
         }
 
         return CurrentLanguage;
+    }
+
+    /// <summary>
+    /// Replaces the languages by those found again in the files (a translation added or changed): the current
+    /// language stays if it still exists, every text shown is refreshed.
+    /// </summary>
+    public void Reload(IReadOnlyDictionary<string, LanguageFile> languages)
+    {
+        ArgumentNullException.ThrowIfNull(languages);
+        var code = CurrentLanguage;
+        _languages = languages;
+        _languages.TryGetValue(LanguageCatalog.ReferenceLanguage, out _reference);
+        _current = null;
+        SetLanguage(code);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AvailableLanguages)));
+    }
+
+    /// <summary>
+    /// The share of the English texts a language translates, from 0 to 100 (English: 100). Texts English leaves
+    /// empty on purpose are not counted.
+    /// </summary>
+    public int Completion(string languageCode)
+    {
+        if (_reference is null || !_languages.TryGetValue(languageCode, out var language))
+        {
+            return 0;
+        }
+
+        var expected = _reference.Entries.Where(e => e.Value.PluralForms is not null || !string.IsNullOrEmpty(e.Value.Text)).Select(e => e.Key).ToList();
+        if (expected.Count == 0 || ReferenceEquals(language, _reference))
+        {
+            return 100;
+        }
+
+        var translated = expected.Count(key => language.Entries.TryGetValue(key, out var value) && (value.PluralForms is not null || !string.IsNullOrEmpty(value.Text)));
+        return translated * 100 / expected.Count;
     }
 
     public string Get(string key)

@@ -5,6 +5,8 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -67,15 +69,15 @@ public sealed partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             Follow(Shell);
-            ApplyMessageListWidth();
+            FollowLayout();
         };
         ContentGrid.SizeChanged += (_, _) => ApplyMessageListWidth();
-        ListSplitter.DragCompleted += (_, _) => Shell?.OnMessageListResized(ContentGrid.ColumnDefinitions[0].ActualWidth);
+        ListSplitter.DragCompleted += (_, _) => KeepListSize();
         ListSplitter.KeyUp += (_, e) =>
         {
-            if (e.Key is Key.Left or Key.Right)
+            if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
             {
-                Shell?.OnMessageListResized(ContentGrid.ColumnDefinitions[0].ActualWidth);
+                KeepListSize();
             }
         };
         SizeChanged += (_, e) =>
@@ -90,17 +92,113 @@ public sealed partial class MainWindow : Window
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;
 
+    private ShellViewModel? _layoutSource;
+
+    private void FollowLayout()
+    {
+        if (_layoutSource is { } previous)
+        {
+            previous.LayoutChanged -= OnShellLayoutChanged;
+        }
+
+        _layoutSource = Shell;
+        if (_layoutSource is { } shell)
+        {
+            shell.LayoutChanged += OnShellLayoutChanged;
+        }
+
+        ApplyLayout();
+    }
+
+    private void OnShellLayoutChanged(object? sender, EventArgs e) => ApplyLayout();
+
+    private void KeepListSize()
+    {
+        if (Shell is not { } shell)
+        {
+            return;
+        }
+
+        if (shell.IsReadingBelow && ContentGrid.RowDefinitions.Count == 2)
+        {
+            shell.OnMessageListHeightResized(ContentGrid.RowDefinitions[0].ActualHeight);
+        }
+        else
+        {
+            shell.OnMessageListResized(ContentGrid.ColumnDefinitions[0].ActualWidth);
+        }
+    }
+
+    // The message under the list: two rows instead of two columns, the edge between them dragged up or down.
+    // Every other layout uses the columns (styles put one pane over both when they alternate).
+    private void ApplyLayout()
+    {
+        var below = Shell?.IsReadingBelow == true;
+        if (below)
+        {
+            if (ContentGrid.RowDefinitions.Count != 2)
+            {
+                ContentGrid.RowDefinitions.Clear();
+                ContentGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                ContentGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+            }
+
+            Grid.SetColumnSpan(MessageListPane, 2);
+            Grid.SetRow(ListSplitter, 1);
+            Grid.SetColumn(ListSplitter, 0);
+            Grid.SetColumnSpan(ListSplitter, 2);
+            ListSplitter.ResizeDirection = GridResizeDirection.Rows;
+            ListSplitter.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ListSplitter.VerticalAlignment = VerticalAlignment.Top;
+            ListSplitter.Width = double.NaN;
+            ListSplitter.Height = 6;
+            ListSplitter.Margin = new Thickness(0, -3, 0, 0);
+            Grid.SetRow(ReadingPane, 1);
+            Grid.SetColumn(ReadingPane, 0);
+            Grid.SetColumnSpan(ReadingPane, 2);
+            ReadingPane.BorderThickness = new Thickness(0, 1, 0, 0);
+        }
+        else
+        {
+            ContentGrid.RowDefinitions.Clear();
+            MessageListPane.ClearValue(Grid.ColumnSpanProperty);
+            foreach (var property in new AvaloniaProperty[] { Grid.RowProperty, Grid.ColumnProperty, Grid.ColumnSpanProperty, GridSplitter.ResizeDirectionProperty,
+                         HorizontalAlignmentProperty, VerticalAlignmentProperty, WidthProperty, HeightProperty, MarginProperty })
+            {
+                ListSplitter.ClearValue(property);
+            }
+
+            ListSplitter.SetValue(Grid.ColumnProperty, 1);
+            ListSplitter.ResizeDirection = GridResizeDirection.Columns;
+            ListSplitter.HorizontalAlignment = HorizontalAlignment.Left;
+            ListSplitter.Width = 6;
+            ListSplitter.Margin = new Thickness(-3, 0, 0, 0);
+            ReadingPane.ClearValue(Grid.RowProperty);
+            ReadingPane.ClearValue(Grid.ColumnProperty);
+            ReadingPane.ClearValue(Grid.ColumnSpanProperty);
+            ReadingPane.ClearValue(Border.BorderThicknessProperty);
+        }
+
+        ApplyMessageListTemplate();
+        ApplyMessageListWidth();
+    }
+
     // The width the user gave the list, kept inside the window: the reading pane never falls under its minimum.
     // In the narrow layout one pane fills both columns, so no minimum applies there.
     private void ApplyMessageListWidth()
     {
         var list = ContentGrid.ColumnDefinitions[0];
         var reading = ContentGrid.ColumnDefinitions[1];
-        if (Shell is not { } shell || shell.IsNarrow)
+        if (Shell is not { } shell || shell.IsSinglePane || shell.IsReadingBelow)
         {
             list.MinWidth = 0;
             reading.MinWidth = 0;
             list.Width = new GridLength(1, GridUnitType.Star);
+            if (Shell?.IsReadingBelow == true && ContentGrid.RowDefinitions.Count == 2)
+            {
+                ApplyMessageListHeight(Shell);
+            }
+
             return;
         }
 
@@ -113,6 +211,33 @@ public sealed partial class MainWindow : Window
             : this.TryFindResource("Width.MessageList", ActualThemeVariant, out var design) && design is GridLength length ? length.Value : listMin;
         var available = ContentGrid.Bounds.Width - readingMin;
         list.Width = new GridLength(Math.Max(listMin, available > 0 ? Math.Min(wanted, available) : wanted));
+    }
+
+    // The height the user gave the list above the message, kept inside the window like its width.
+    private void ApplyMessageListHeight(ShellViewModel shell)
+    {
+        var list = ContentGrid.RowDefinitions[0];
+        var listMin = Resource("Height.MessageList.Min");
+        var readingMin = Resource("Height.ReadingPane.Min");
+        list.MinHeight = listMin;
+        ContentGrid.RowDefinitions[1].MinHeight = readingMin;
+        var wanted = shell.MessageListHeight > 0 ? shell.MessageListHeight : Resource("Height.MessageList");
+        var available = ContentGrid.Bounds.Height - readingMin;
+        list.Height = new GridLength(Math.Max(listMin, available > 0 ? Math.Min(wanted, available) : wanted));
+    }
+
+    private IDataTemplate? _cardTemplate;
+
+    // The table layout shows one line per message, in columns: another row template, and the header of the columns.
+    private void ApplyMessageListTemplate()
+    {
+        _cardTemplate ??= MessageList.ItemTemplate;
+        var table = Shell?.IsTable == true;
+        var wanted = table && this.TryFindResource("TableRowTemplate", out var resource) && resource is IDataTemplate tableTemplate ? tableTemplate : _cardTemplate;
+        if (!ReferenceEquals(MessageList.ItemTemplate, wanted))
+        {
+            MessageList.ItemTemplate = wanted;
+        }
     }
 
     private double Resource(string key) => this.TryFindResource(key, ActualThemeVariant, out var value) && value is double number ? number : 0;
@@ -279,6 +404,22 @@ public sealed partial class MainWindow : Window
         return window;
     });
 
+    private void OnSettingsWindowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => OnChildrenChanged(e, item =>
+    {
+        var settings = (SettingsViewModel)item;
+        var window = new SettingsWindow { DataContext = settings };
+        settings.ActivateRequested += (_, _) =>
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            window.Activate();
+        };
+        return window;
+    });
+
     /// <summary>A system notification pressed: the main window comes back, even minimized.</summary>
     private void OnShellActivateRequested(object? sender, EventArgs e)
     {
@@ -311,6 +452,9 @@ public sealed partial class MainWindow : Window
                         break;
                     case EventWindow eventWindow:
                         eventWindow.CloseFromModel();
+                        break;
+                    case SettingsWindow settingsWindow:
+                        settingsWindow.CloseFromModel();
                         break;
                 }
             }
@@ -412,6 +556,7 @@ public sealed partial class MainWindow : Window
             previous.ComposeWindows.CollectionChanged -= OnComposeWindowsChanged;
             previous.EventWindows.CollectionChanged -= OnEventWindowsChanged;
             previous.MessageWindows.CollectionChanged -= OnMessageWindowsChanged;
+            previous.SettingsWindows.CollectionChanged -= OnSettingsWindowsChanged;
             previous.ActivateRequested -= OnShellActivateRequested;
             previous.SearchFocusRequested -= OnSearchFocusRequested;
             previous.OpenWebRequested -= OnOpenWebRequested;
@@ -424,6 +569,7 @@ public sealed partial class MainWindow : Window
             shell.ComposeWindows.CollectionChanged += OnComposeWindowsChanged;
             shell.EventWindows.CollectionChanged += OnEventWindowsChanged;
             shell.MessageWindows.CollectionChanged += OnMessageWindowsChanged;
+            shell.SettingsWindows.CollectionChanged += OnSettingsWindowsChanged;
             shell.ActivateRequested += OnShellActivateRequested;
             shell.SearchFocusRequested += OnSearchFocusRequested;
             shell.OpenWebRequested += OnOpenWebRequested;

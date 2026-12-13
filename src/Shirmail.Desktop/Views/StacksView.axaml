@@ -1,0 +1,436 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  Stacks page: the messages on this device grouped (by sender, organization, kind of mail, address, list,
+  account or attachments), the stack with the newest message first. A notice says how much of the mailbox
+  that is and how to download more. On the right, the card of the stack: its rhythm, figures, actions,
+  its senders and its messages.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.StacksView"
+             x:DataType="vm:StacksViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.pageTitle">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.ListTitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+    </Style>
+    <Style Selector="Border.stackAvatar">
+      <Setter Property="Width" Value="{DynamicResource Size.Avatar}" />
+      <Setter Property="Height" Value="{DynamicResource Size.Avatar}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
+    </Style>
+    <Style Selector="Border.stackAvatar.group">
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+    <Style Selector="Border.stackAvatar.large">
+      <Setter Property="Width" Value="48" />
+      <Setter Property="Height" Value="48" />
+    </Style>
+    <Style Selector="Border.stackAvatar TextBlock, Border.stackAvatar ui|IconView">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Avatar.Foreground}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stackAvatar TextBlock">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Avatar}" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <!-- Stack rows -->
+    <Style Selector="ListBox#StackList ListBoxItem">
+      <Setter Property="Padding" Value="10,9" />
+      <Setter Property="Margin" Value="8,1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+    <Style Selector="TextBlock.stackName">
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="TextBlock.stackName.unread">
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.count">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <Style Selector="TextBlock.count.unread">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Notice: how much of the mailbox the page groups -->
+    <Style Selector="Border.coverage">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Border.exposure">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Link}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.link /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.link:pointerover TextBlock">
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+
+    <!-- Card: figures, bars, actions, rows -->
+    <Style Selector="StackPanel.stat TextBlock.value">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Subtitle}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.weekBar">
+      <Setter Property="Width" Value="7" />
+      <Setter Property="Margin" Value="1.5,0" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
+    </Style>
+    <Style Selector="Button.cardAction">
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+    <Style Selector="Button.rowButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    </Style>
+    <Style Selector="Button.rowButton /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.rowButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Brush.Row.Hover}" />
+    </Style>
+    <Style Selector="Button.rowButton TextBlock.subject">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Button.rowButton.unread TextBlock.subject">
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.sectionTitle">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="Margin" Value="24,14,24,6" />
+    </Style>
+
+    <!-- Narrow window: the list, or the card of the stack opened, on the whole page -->
+    <Style Selector="Grid#StacksGrid.narrow Border#StackCard">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid#StacksGrid.narrow Border#StackListPane">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid#StacksGrid.narrow.open Border#StackListPane">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid#StacksGrid.narrow.open Border#StackCard">
+      <Setter Property="IsVisible" Value="True" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid Name="StacksGrid" ColumnDefinitions="400,*"
+        Classes.narrow="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsNarrow, FallbackValue=False}"
+        Classes.open="{Binding HasSelection}">
+    <!-- The stacks -->
+    <Border Name="StackListPane" Classes="card" CornerRadius="0" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="20,16,12,8" Spacing="10">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Width="28" Height="28" CornerRadius="8" VerticalAlignment="Center" Margin="0,0,10,0" Background="{DynamicResource Brush.Accent.Gradient}">
+              <ui:IconView Kind="Stacks" FontSize="{DynamicResource Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary.Foreground}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Name="StacksTitle" Classes="pageTitle" Text="{l:Tr nav.stacks}" />
+              <TextBlock Name="StacksSummary" Classes="caption" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="2" Name="StacksRefresh" Classes="icon" Content="{ui:Icon Refresh}" Command="{Binding LoadCommand}"
+                    AutomationProperties.Name="{l:Tr stacks.refresh}" ToolTip.Tip="{l:Tr stacks.refresh}" />
+          </Grid>
+
+          <!-- Grouping, order, unread, period, which folders -->
+          <WrapPanel Name="StackChips" Orientation="Horizontal">
+            <Button Name="GroupingChip" Classes="chip active" Margin="0,0,6,6" AutomationProperties.Name="{l:Tr stacks.groupBy}" ToolTip.Tip="{Binding Subtitle}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ui:IconView Kind="{Binding SelectedGrouping.Icon, FallbackValue=User}" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding GroupingChipText}" VerticalAlignment="Center" />
+                <ui:IconView Kind="Expand" FontSize="{DynamicResource Size.Icon.Mini}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Width="320" Spacing="4">
+                    <TextBlock Classes="caption" Text="{l:Tr stacks.groupBy}" Margin="8,4,8,2" FontWeight="SemiBold" />
+                    <ListBox Name="GroupingBox" ItemsSource="{Binding GroupingOptions}" SelectedItem="{Binding SelectedGrouping}"
+                             AutomationProperties.Name="{l:Tr stacks.groupBy}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <Grid ColumnDefinitions="Auto,*" Margin="2,3">
+                            <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Small}" Margin="0,2,12,0" VerticalAlignment="Top" Width="18" />
+                            <StackPanel Grid.Column="1" Spacing="1">
+                              <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                              <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="caption" Text="{l:Tr stacks.scope}" Margin="8,8,8,2" FontWeight="SemiBold" />
+                    <ListBox Name="ScopeBox" ItemsSource="{Binding ScopeOptions}" SelectedItem="{Binding SelectedScope}" DisplayMemberBinding="{Binding Label}"
+                             AutomationProperties.Name="{l:Tr stacks.scope}" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <ComboBox Name="OrderBox" Margin="0,0,6,6" MinHeight="28" ItemsSource="{Binding OrderOptions}" SelectedItem="{Binding SelectedOrder}"
+                      DisplayMemberBinding="{Binding Label}" AutomationProperties.Name="{l:Tr stacks.order}" ToolTip.Tip="{l:Tr stacks.order}" />
+            <Button Name="UnreadChip" Classes="chip" Classes.active="{Binding UnreadOnly}" Margin="0,0,6,6" Content="{l:Tr stacks.unreadOnly}"
+                    Command="{Binding ToggleUnreadCommand}" AutomationProperties.Name="{l:Tr stacks.unreadOnly}" />
+            <ComboBox Name="PeriodBox" Margin="0,0,6,6" MinHeight="28" ItemsSource="{Binding PeriodOptions}" SelectedItem="{Binding SelectedPeriod}"
+                      DisplayMemberBinding="{Binding Label}" AutomationProperties.Name="{l:Tr stacks.period}" ToolTip.Tip="{l:Tr stacks.period}" />
+          </WrapPanel>
+
+          <!-- Only what is already on this device is grouped: how much, and how to get more -->
+          <Border Name="CoverageNotice" Classes="coverage">
+            <Grid ColumnDefinitions="Auto,*">
+              <ui:IconView Kind="Info" FontSize="{DynamicResource Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Top" Margin="0,2,10,0" />
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Name="CoverageText" Text="{Binding CoverageText}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Secondary}" />
+                <TextBlock Text="{l:Tr stacks.coverage.how}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding HasMoreOnServer}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Button Name="LoadOlderButton" Margin="0,2,12,0" Command="{Binding LoadOlderCommand}" IsVisible="{Binding HasMoreOnServer}"
+                          AutomationProperties.Name="{l:Tr stacks.older}" ToolTip.Tip="{l:Tr stacks.older.tip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ui:IconView Kind="Download" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" />
+                      <TextBlock Text="{l:Tr stacks.older}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Name="DownloadSettingsLink" Classes="link" Margin="0,2,0,0" VerticalAlignment="Center" Command="{Binding OpenDownloadSettingsCommand}"
+                          AutomationProperties.Name="{l:Tr stacks.coverage.settings}">
+                    <TextBlock Text="{l:Tr stacks.coverage.settings}" />
+                  </Button>
+                </WrapPanel>
+                <TextBlock Name="UnsortedText" Text="{Binding UnsortedText}" TextWrapping="Wrap" Classes="muted"
+                           IsVisible="{Binding UnsortedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <Panel>
+          <ListBox Name="StackList" ItemsSource="{Binding Stacks}" SelectedItem="{Binding SelectedStack}" Background="Transparent"
+                   AutomationProperties.Name="{l:Tr nav.stacks}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:StackItemViewModel">
+                <Grid ColumnDefinitions="Auto,*" AutomationProperties.Name="{Binding AccessibleName}">
+                  <Border Classes="stackAvatar" Classes.group="{Binding IsGroup}" c:ThemeBrush.Background="{Binding AvatarBrushKey}" Margin="0,0,12,0" VerticalAlignment="Top">
+                    <Panel>
+                      <TextBlock Text="{Binding Initial}" IsVisible="{Binding IsSender}" />
+                      <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Small}" IsVisible="{Binding IsGroup}" />
+                    </Panel>
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="1">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                      <TextBlock Classes="stackName" Classes.unread="{Binding HasUnread}" Text="{Binding Title}" />
+                      <ui:IconView Grid.Column="1" Kind="Pin" FontSize="{DynamicResource Size.Icon.Mini}" Foreground="{DynamicResource Brush.Primary}"
+                                   Margin="6,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsPinned}" />
+                      <TextBlock Grid.Column="2" Classes="count" Classes.unread="{Binding HasUnread}" Text="{Binding CountText}" />
+                      <TextBlock Grid.Column="3" Classes="count" Text="{Binding TimeText}" />
+                    </Grid>
+                    <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource FontSize.Secondary}" />
+                    <TextBlock Classes="preview" Text="{Binding Preview}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasExposure}">
+                      <ui:IconView Kind="Warning" FontSize="{DynamicResource Size.Icon.Mini}" Foreground="{DynamicResource Brush.Danger}" VerticalAlignment="Center" />
+                      <TextBlock Text="{l:Tr stacks.exposure.short}" Foreground="{DynamicResource Brush.Danger}" FontSize="{DynamicResource FontSize.Caption}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Name="StacksEmpty" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" Spacing="8">
+            <ui:IconView Kind="Stacks" FontSize="{DynamicResource Size.Icon.Placeholder}" Foreground="{DynamicResource Brush.Icon.Empty}" HorizontalAlignment="Center" />
+            <TextBlock Text="{l:Tr stacks.empty}" TextWrapping="Wrap" TextAlignment="Center" Classes="muted" />
+          </StackPanel>
+        </Panel>
+      </DockPanel>
+    </Border>
+
+    <!-- The card of the stack selected -->
+    <Border Grid.Column="1" Name="StackCard" Background="{DynamicResource Brush.Surface.Card}">
+      <Panel>
+        <StackPanel IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="24">
+          <ui:IconView Kind="Stacks" FontSize="{DynamicResource Size.Icon.Placeholder}" Foreground="{DynamicResource Brush.Icon.Empty}" HorizontalAlignment="Center" />
+          <TextBlock Text="{l:Tr stacks.pick}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+        <ScrollViewer Name="StackCardScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasSelection}">
+          <StackPanel DataContext="{Binding SelectedStack}" x:DataType="vm:StackItemViewModel" Margin="0,0,0,24">
+            <StackPanel Margin="24,20,24,8" Spacing="14">
+              <Button Name="StackBack" Classes="icon" Content="{ui:Icon Back}" HorizontalAlignment="Left"
+                      Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).CloseStackCommand, FallbackValue={x:Null}}"
+                      IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).IsNarrow, FallbackValue=False}"
+                      AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="stackAvatar large" Classes.group="{Binding IsGroup}" c:ThemeBrush.Background="{Binding AvatarBrushKey}" Margin="0,0,14,0">
+                  <Panel>
+                    <TextBlock Text="{Binding Initial}" IsVisible="{Binding IsSender}" />
+                    <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" IsVisible="{Binding IsGroup}" />
+                  </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <SelectableTextBlock Name="StackTitle" Text="{Binding Title}" FontSize="{DynamicResource FontSize.ReadingTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <SelectableTextBlock Text="{Binding Detail}" Foreground="{DynamicResource Brush.Text.Secondary}" FontSize="{DynamicResource FontSize.Secondary}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip.Tip="{Binding WeeksText}">
+                  <ItemsControl Name="WeekBars" ItemsSource="{Binding Weeks}" Height="{x:Static vm:StackItemViewModel.WeekBarHeight}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:Double">
+                        <Border Classes="weekBar" Height="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{l:Tr stacks.lastWeeks}" Classes="caption" HorizontalAlignment="Right" Margin="0,3,0,0" />
+                </StackPanel>
+              </Grid>
+
+              <WrapPanel Name="StackStats" Orientation="Horizontal">
+                <StackPanel Classes="stat" Margin="0,0,28,6"><TextBlock Classes="value" Text="{Binding MessagesStat}" /><TextBlock Classes="caption" Text="{l:Tr stacks.stat.messages}" /></StackPanel>
+                <StackPanel Classes="stat" Margin="0,0,28,6"><TextBlock Classes="value" Text="{Binding UnreadStat}" /><TextBlock Classes="caption" Text="{l:Tr stacks.stat.unread}" /></StackPanel>
+                <StackPanel Classes="stat" Margin="0,0,28,6"><TextBlock Classes="value" Text="{Binding AnsweredStat}" /><TextBlock Classes="caption" Text="{l:Tr stacks.stat.answered}" /></StackPanel>
+                <StackPanel Classes="stat" Margin="0,0,28,6"><TextBlock Classes="value" Text="{Binding FirstStat}" /><TextBlock Classes="caption" Text="{l:Tr stacks.stat.first}" /></StackPanel>
+                <StackPanel Classes="stat" Margin="0,0,28,6"><TextBlock Classes="value" Text="{Binding SizeStat}" /><TextBlock Classes="caption" Text="{l:Tr stacks.stat.size}" /></StackPanel>
+              </WrapPanel>
+
+              <WrapPanel Name="StackActions" Orientation="Horizontal">
+                <Button Name="StackWriteTo" Classes="primary cardAction" IsVisible="{Binding CanWrite}"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).WriteToCommand, FallbackValue={x:Null}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Compose" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.writeTo}" /></StackPanel>
+                </Button>
+                <Button Name="StackMarkRead" Classes="cardAction" IsEnabled="{Binding HasUnread}"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).MarkAllReadCommand, FallbackValue={x:Null}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="MarkRead" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.markRead}" /></StackPanel>
+                </Button>
+                <Button Name="StackArchive" Classes="cardAction"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ArchiveAllCommand, FallbackValue={x:Null}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Archive" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.archive}" /></StackPanel>
+                </Button>
+                <Button Name="StackPin" Classes="cardAction"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).TogglePinCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ui:IconView Kind="Pin" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" />
+                    <TextBlock Text="{l:Tr stacks.pin}" IsVisible="{Binding !IsPinned}" />
+                    <TextBlock Text="{l:Tr stacks.unpin}" IsVisible="{Binding IsPinned}" />
+                  </StackPanel>
+                </Button>
+                <Button Name="StackCreateRule" Classes="cardAction" IsVisible="{Binding CanWrite}"
+                        IsEnabled="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).CanCreateRule, FallbackValue=False}"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).CreateRuleCommand, FallbackValue={x:Null}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Filter" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.rule}" /></StackPanel>
+                </Button>
+                <Button Name="StackCleanup" Classes="cardAction" IsVisible="{Binding IsBulk}"
+                        IsEnabled="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).CanOpenCleanup, FallbackValue=False}"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).OpenCleanupCommand, FallbackValue={x:Null}}"
+                        ToolTip.Tip="{l:Tr stacks.cleanup.tip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Trash" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.cleanup}" /></StackPanel>
+                </Button>
+                <Button Name="StackDelete" Classes="cardAction"
+                        Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).DeleteAllCommand, FallbackValue={x:Null}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Trash" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.delete}" /></StackPanel>
+                </Button>
+              </WrapPanel>
+
+              <Border Name="ExposureNotice" Classes="exposure" IsVisible="{Binding HasExposure}">
+                <Grid ColumnDefinitions="Auto,*">
+                  <ui:IconView Kind="Warning" FontSize="{DynamicResource Size.Icon.Small}" Foreground="{DynamicResource Brush.Danger}" VerticalAlignment="Top" Margin="0,1,10,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding ExposureText}" TextWrapping="Wrap" FontSize="{DynamicResource FontSize.Secondary}" />
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <!-- Senders of a stack that gathers several -->
+            <StackPanel IsVisible="{Binding ShowsSenders}">
+              <TextBlock Classes="sectionTitle" Text="{l:Tr stacks.senders.title}" />
+              <ItemsControl Name="StackSenders" ItemsSource="{Binding Senders}" Margin="12,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StackSenderItem">
+                    <Button Classes="rowButton" Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ShowSenderCommand, FallbackValue={x:Null}}"
+                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{l:Tr stacks.sender.open}">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Classes="stackAvatar" c:ThemeBrush.Background="{Binding AvatarBrushKey}" Margin="0,0,12,0">
+                          <TextBlock Text="{Binding Initial}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Address}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
+                          <TextBlock Text="{Binding CountText}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding FirstText}" Classes="caption" HorizontalAlignment="Right" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Its messages: a click opens one in the mail view -->
+            <TextBlock Classes="sectionTitle" Text="{l:Tr stacks.messages.title}" />
+            <ItemsControl Name="StackMessages" ItemsSource="{Binding Messages}" Margin="12,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StackMessageItem">
+                  <Button Classes="rowButton" Classes.unread="{Binding IsUnread}"
+                          Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).OpenMessageCommand, FallbackValue={x:Null}}"
+                          CommandParameter="{Binding}" AutomationProperties.Name="{Binding Subject}">
+                    <Grid ColumnDefinitions="14,*,Auto,Auto">
+                      <Ellipse Width="7" Height="7" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Classes="subject" Text="{Binding Subject}" />
+                        <TextBlock Classes="preview" Text="{Binding Preview}" />
+                      </StackPanel>
+                      <ui:IconView Grid.Column="2" Kind="Attachment" FontSize="{DynamicResource Size.Icon.Mini}" Foreground="{DynamicResource Brush.Icon}"
+                                   Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasAttachments}" />
+                      <TextBlock Grid.Column="3" Text="{Binding TimeText}" Classes="caption" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding MoreMessagesText}" Classes="caption" Margin="24,8" IsVisible="{Binding HasMoreMessages}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

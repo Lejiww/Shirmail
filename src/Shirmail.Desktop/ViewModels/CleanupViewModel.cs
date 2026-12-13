@@ -23,6 +23,14 @@ public enum CleanupTab
 }
 
 /// <summary>A choice of a list (an age, a size, a folder), with its label.</summary>
+/// <summary>The order of the senders list.</summary>
+public enum SenderSort
+{
+    Count,
+    Size,
+    Unread,
+}
+
 public sealed record CleanupChoice<T>(T Value, string Label)
 {
     public override string ToString() => Label;
@@ -117,7 +125,8 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
     private static readonly int[] SizesInMegabytes = [5, 10, 25];
     private static readonly int[] PolicyDays = [30, 90, 180, 365];
     private static readonly CleanupAction[] PolicyKinds = [CleanupAction.Trash, CleanupAction.Archive, CleanupAction.MarkRead];
-    private const int SendersShown = 200;
+    /// <summary>Rows built at once; the search and the order always look at every sender analysed.</summary>
+    internal const int SendersShown = 300;
 
     private readonly MailboxCleanup _cleanup;
     private readonly SenderLists? _senders;
@@ -131,7 +140,8 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly Func<Task> _afterChange;
-    private List<SenderRowViewModel> _allSenders = [];
+    private IReadOnlyList<SenderStats> _allSenders = [];
+    private readonly Dictionary<string, SenderRowViewModel> _senderRows = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<FolderId> _receivedFolders = [];
     private IReadOnlyList<MailFolder> _received = [];
     private CancellationTokenSource? _work;
@@ -147,6 +157,8 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
         _afterChange = afterChange;
         Accounts = accounts;
         Ages = [.. AgesInMonths.Select(m => new CleanupChoice<int>(m, localizer.Plural(m % 12 == 0 ? "cleanup.age.years" : "cleanup.age.months", m % 12 == 0 ? m / 12 : m)))];
+        SenderSorts = [.. Enum.GetValues<SenderSort>().Select(s => new CleanupChoice<SenderSort>(s, localizer[$"cleanup.sender.sort.{s}"]))];
+        SelectedSenderSort = SenderSorts[0];
         Sizes = [.. SizesInMegabytes.Select(s => new CleanupChoice<int>(s, localizer.Format("cleanup.size.over", ("size", DisplayFormat.FileSize(s * 1024L * 1024, localizer)))))];
         PolicyAges = [.. PolicyDays.Select(d => new CleanupChoice<int>(d, localizer.Plural("cleanup.auto.days", d)))];
         PolicyActions = [.. PolicyKinds.Select(a => new CleanupChoice<CleanupAction>(a, localizer[$"cleanup.auto.action.{a}"]))];
@@ -448,7 +460,8 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
     private void Show(MailboxAnalysis analysis)
     {
         Analysis = analysis;
-        _allSenders = [.. analysis.Senders.Take(SendersShown).Select(s => new SenderRowViewModel(s, _localizer))];
+        _allSenders = analysis.Senders;
+        _senderRows.Clear();
         FilterSenders();
         Largest.Clear();
         foreach (var item in analysis.Largest)
@@ -482,21 +495,61 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
     /// <summary>Month and year in the order of the language, the month abbreviated ("Nov 2026", "nov. 2026").</summary>
     private string MonthPattern => _localizer.Culture.DateTimeFormat.YearMonthPattern.Replace("MMMM", "MMM", StringComparison.Ordinal);
 
+    public IReadOnlyList<CleanupChoice<SenderSort>> SenderSorts { get; }
+
+    [ObservableProperty]
+    public partial CleanupChoice<SenderSort> SelectedSenderSort { get; set; }
+
+    /// <summary>Said when more senders match than are shown: the search finds the others.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMoreSenders))]
+    public partial string MoreSendersText { get; private set; } = string.Empty;
+
+    public bool HasMoreSenders => MoreSendersText.Length > 0;
+
+    /// <summary>
+    /// Every sender analysed is searched and sorted (space used, messages, unread messages); only the first rows
+    /// are built. A row keeps its state (an action under way) when the search or the order changes.
+    /// </summary>
     private void FilterSenders()
     {
         Senders.Clear();
         var search = SenderSearch.Trim();
-        foreach (var row in _allSenders.Where(r => search.Length == 0 || r.Address.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+        var matching = _allSenders.Where(s => search.Length == 0 || s.Address.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (s.Name?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false));
+        var sorted = (SelectedSenderSort?.Value ?? SenderSort.Count) switch
         {
-            Senders.Add(row);
+            SenderSort.Size => matching.OrderByDescending(s => s.Size).ThenByDescending(s => s.Count),
+            SenderSort.Unread => matching.OrderByDescending(s => s.Unread).ThenByDescending(s => s.Count),
+            _ => matching.OrderByDescending(s => s.Count).ThenByDescending(s => s.Size),
+        };
+        var total = 0;
+        foreach (var sender in sorted)
+        {
+            if (++total <= SendersShown)
+            {
+                if (!_senderRows.TryGetValue(sender.Address, out var row))
+                {
+                    row = new SenderRowViewModel(sender, _localizer);
+                    _senderRows[sender.Address] = row;
+                }
+
+                Senders.Add(row);
+            }
         }
+
+        MoreSendersText = total > SendersShown
+            ? _localizer.Format("cleanup.sender.more", ("shown", SendersShown.ToString("N0", _localizer.Culture)), ("total", total.ToString("N0", _localizer.Culture)))
+            : string.Empty;
     }
 
     partial void OnSenderSearchChanged(string value) => FilterSenders();
 
+    partial void OnSelectedSenderSortChanged(CleanupChoice<SenderSort> value) => FilterSenders();
+
     // ---- Sender actions ----
 
-    private CleanupTarget SenderTarget(SenderRowViewModel row) => new(SelectedAccount.Id, _receivedFolders, new MailSearch { From = row.Address });
+    private CleanupTarget SenderTarget(SenderRowViewModel row) => new(SelectedAccount.Id, _receivedFolders, new MailSearch { From = row.Address, FromExact = true });
 
     // The actions on senders are queued: each one is chosen in a moment and runs in the background while the next is
     // chosen; nothing waits for them. The server takes the work of one account in turn (its lock, shared with the
@@ -790,7 +843,13 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
 
     partial void OnSelectedSizeChanged(CleanupChoice<int> value) => LargeCount = null;
 
-    private CleanupTarget LargeTarget() => new(SelectedAccount.Id, _receivedFolders, new MailSearch { LargerThan = SelectedSize.Value * 1024L * 1024, ExcludeFlagged = KeepStarred });
+    /// <summary>Starred messages are left alone by the large-mail clean-up (on by default), shown on its own tab.</summary>
+    [ObservableProperty]
+    public partial bool LargeKeepStarred { get; set; } = true;
+
+    partial void OnLargeKeepStarredChanged(bool value) => LargeCount = null;
+
+    private CleanupTarget LargeTarget() => new(SelectedAccount.Id, _receivedFolders, new MailSearch { LargerThan = SelectedSize.Value * 1024L * 1024, ExcludeFlagged = LargeKeepStarred });
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task FindLargeAsync() => LargeCount = await CountAsync(LargeTarget());

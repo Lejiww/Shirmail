@@ -14,6 +14,14 @@ public abstract class LocalizedOption : ObservableObject, IDisposable
     /// <summary>The icon shown with the choice, when it is shown as a tile.</summary>
     public Icons.IconKind Icon { get; init; }
 
+    /// <summary>The layout drawn on the choice, when it is a mail layout.</summary>
+    public Application.Preferences.MailLayout Sketch { get; init; }
+
+    /// <summary>Translation key of a sentence under the label (none: no sentence).</summary>
+    public string? DescriptionKey { get; init; }
+
+    public string Description => DescriptionKey is null ? string.Empty : _localizer[DescriptionKey];
+
     private readonly Localizer _localizer;
     private readonly Func<Localizer, string>? _format;
 
@@ -39,7 +47,11 @@ public abstract class LocalizedOption : ObservableObject, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(Label));
+    private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(Description));
+    }
 }
 
 /// <summary>A <see cref="LocalizedOption"/> carrying a typed value.</summary>

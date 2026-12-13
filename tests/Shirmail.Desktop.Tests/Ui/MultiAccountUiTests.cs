@@ -101,9 +101,9 @@ public sealed class MultiAccountUiTests
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
 
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         Assert.Equal(2, settings.AccountsSection!.Items.Count);
-        UiHarness.Capture(window, "settings-accounts");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-accounts");
         var work = settings.AccountsSection.Items.Single(i => i.Address == "work@example.org");
 
         // "Manage" opens the settings of that account; removing it is there.

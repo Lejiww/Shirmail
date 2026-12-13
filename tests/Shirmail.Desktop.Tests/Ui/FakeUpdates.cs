@@ -30,7 +30,9 @@ internal sealed class FakeUpdates : IReleaseFeed, IUpdateTarget, IDisposable
     /// <summary>The download waits for this before it ends (none: at once).</summary>
     public TaskCompletionSource? Gate { get; set; }
 
-    public bool LaunchSucceeds { get; set; } = true;
+    public UpdateInstallResult InstallResult { get; set; } = UpdateInstallResult.Quit;
+
+    public UpdateInstallStyle Style { get; set; } = UpdateInstallStyle.Restart;
 
     public List<string> Launched { get; } = [];
 
@@ -41,10 +43,10 @@ internal sealed class FakeUpdates : IReleaseFeed, IUpdateTarget, IDisposable
 
     public string PackageName(Version version) => $"Shirmail-Setup-{version.ToString(3)}-win-x64.exe";
 
-    public bool Launch(string packagePath)
+    public Task<UpdateInstallResult> InstallAsync(string packagePath, CancellationToken cancellationToken)
     {
         Launched.Add(packagePath);
-        return LaunchSucceeds;
+        return Task.FromResult(InstallResult);
     }
 
     public Task<AppRelease?> GetLatestAsync(CancellationToken cancellationToken)

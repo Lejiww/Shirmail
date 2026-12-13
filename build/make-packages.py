@@ -6,10 +6,21 @@
     Shirmail-<version>-win-x64.zip            portable Windows build
     Shirmail-Setup-<version>-win-x64.exe      per-user installer (when Inno Setup 6 is installed)
     Shirmail-<version>-linux-x64.tar.gz       shirmail/{app/, install.sh, uninstall.sh, shirmail.desktop, shirmail.png}
+    Shirmail-<version>-linux-x64.deb          Debian, Ubuntu
+    Shirmail-<version>-linux-x64.rpm          Fedora, openSUSE, RHEL
+    Shirmail-<version>-linux-x64.pkg.tar.zst  Arch Linux (pacman -U)
+    Shirmail-<version>-linux-x64.AppImage     any Linux distribution
     Shirmail-<version>-osx-arm64.zip          Shirmail.app
     Shirmail-<version>-osx-x64.zip            Shirmail.app
     Shirmail-<version>-android.apk            Android app (arm64), signed with the release key
     SHA256SUMS.txt
+    aur/PKGBUILD                              build/linux/arch/PKGBUILD for this release (AUR, not a release file)
+
+Every package carries a one-line "package-kind" file next to the executable, read by the in-app updater to know
+how Shirmail was installed: zip, tarball, deb, rpm, arch, appimage or macos (none in the Windows installer).
+
+The DEB, RPM, Arch and AppImage packages are built in a Docker container (build/linux/Dockerfile and
+make-linux-packages.sh). Without Docker they are skipped with a message, and the tar.gz is still made.
 
 Archives are written here with the Unix permissions they need (executables 0755), so that the Linux and macOS
 packages can be made from Windows. Usage: python build/make-packages.py [--only win-x64,android,...] [--iscc PATH]
@@ -42,6 +53,12 @@ ISCC_PLACES = [
 ]
 EXECUTABLE = 0o755
 REGULAR = 0o644
+PACKAGER_DOCKERFILE = ROOT / "build" / "linux" / "Dockerfile"
+
+
+def package_kind(kind: str) -> bytes:
+    """Content of the package-kind marker file, read by the updater."""
+    return (kind + "\n").encode("ascii")
 
 
 def version() -> str:
@@ -104,6 +121,9 @@ def windows(published: Path, release: Path, ver: str, iscc: Path | None) -> list
                 archive.write(path, f"Shirmail/{path.relative_to(published).as_posix()}")
         archive.write(ROOT / "LICENSE", "Shirmail/LICENSE")
         archive.write(ROOT / "NOTICE", "Shirmail/NOTICE")
+        marker = zipfile.ZipInfo("Shirmail/package-kind", date_time=(2026, 1, 1, 0, 0, 0))
+        marker.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(marker, package_kind("zip"))
     made.append(portable)
     if iscc is None:
         print("Inno Setup 6 not found: no Windows installer (portable zip only).")
@@ -123,12 +143,58 @@ def linux(published: Path, release: Path, ver: str) -> Path:
     linux_dir = ROOT / "build" / "linux"
     with tarfile.open(target, "w:gz") as tar:
         add_tree_tar(tar, published, "shirmail/app", "linux-x64")
+        add_file_tar(tar, package_kind("tarball"), "shirmail/app/package-kind", REGULAR)
         for script in ("install.sh", "uninstall.sh"):
             add_file_tar(tar, (linux_dir / script).read_bytes().replace(b"\r\n", b"\n"), f"shirmail/{script}", EXECUTABLE)
         add_file_tar(tar, (linux_dir / "shirmail.desktop").read_bytes().replace(b"\r\n", b"\n"), "shirmail/shirmail.desktop", REGULAR)
         add_file_tar(tar, (ROOT / "src" / "Shirmail.Desktop" / "Assets" / "Icons" / "shirmail-256.png").read_bytes(), "shirmail/shirmail.png", REGULAR)
         add_file_tar(tar, (ROOT / "LICENSE").read_bytes(), "shirmail/LICENSE", REGULAR)
         add_file_tar(tar, (ROOT / "NOTICE").read_bytes(), "shirmail/NOTICE", REGULAR)
+    return target
+
+
+def docker_ready() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    result = subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result.returncode == 0
+
+
+def linux_packages(published: Path, release: Path, ver: str) -> list[Path]:
+    """The DEB, RPM, Arch and AppImage packages, made in a container by build/linux/make-linux-packages.sh."""
+    base = f"Shirmail-{ver}-linux-x64"
+    made = [release / f"{base}.{suffix}" for suffix in ("deb", "rpm", "pkg.tar.zst", "AppImage")]
+    for stale in made:  # never listed in SHA256SUMS next to a tarball they were not made from
+        stale.unlink(missing_ok=True)
+    if not docker_ready():
+        print("Docker is not available: no DEB, RPM, Arch or AppImage package (tar.gz only). "
+              "Start Docker and run again with --only linux-x64.")
+        return []
+    dockerfile = PACKAGER_DOCKERFILE.read_bytes().replace(b"\r\n", b"\n")
+    image = f"shirmail-linux-packager:{hashlib.sha256(dockerfile).hexdigest()[:12]}"
+    known = subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if known.returncode != 0:
+        print("build", image, flush=True)
+        subprocess.run(["docker", "build", "-q", "-t", image, "-"], input=dockerfile, check=True, stdout=subprocess.DEVNULL)
+    command = ["docker", "run", "--rm",
+               "--mount", f"type=bind,source={ROOT},target=/src,readonly",
+               "--mount", f"type=bind,source={release},target=/out"]
+    if hasattr(os, "getuid"):
+        command += ["-e", f"HOST_UID={os.getuid()}", "-e", f"HOST_GID={os.getgid()}"]
+    command += [image, "bash", "/src/build/linux/make-linux-packages.sh", ver,
+                "/src/" + published.relative_to(ROOT).as_posix(), "/src", "/out"]
+    print("linux packages", flush=True)
+    subprocess.run(command, check=True)
+    return made
+
+
+def aur_pkgbuild(tarball: Path, release: Path, ver: str) -> Path:
+    """build/linux/arch/PKGBUILD with this version and the checksum of its tarball (outside the release files)."""
+    template = (ROOT / "build" / "linux" / "arch" / "PKGBUILD").read_text(encoding="utf-8").replace("\r\n", "\n")
+    digest = hashlib.sha256(tarball.read_bytes()).hexdigest()
+    target = release / "aur" / "PKGBUILD"
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(template.replace("@VERSION@", ver).replace("@SHA256@", digest), encoding="utf-8", newline="\n")
     return target
 
 
@@ -154,6 +220,7 @@ def macos(published: Path, release: Path, ver: str, rid: str, icon: bytes) -> Pa
         add_file_zip(archive, icon, "Shirmail.app/Contents/Resources/shirmail.icns", REGULAR)
         add_file_zip(archive, (ROOT / "LICENSE").read_bytes(), "Shirmail.app/Contents/Resources/LICENSE", REGULAR)
         add_file_zip(archive, (ROOT / "NOTICE").read_bytes(), "Shirmail.app/Contents/Resources/NOTICE", REGULAR)
+        add_file_zip(archive, package_kind("macos"), "Shirmail.app/Contents/MacOS/package-kind", REGULAR)
     return target
 
 
@@ -223,7 +290,9 @@ def main() -> None:
         if rid == "win-x64":
             made = windows(published, release, ver, iscc)
         elif rid == "linux-x64":
-            made = [linux(published, release, ver)]
+            tarball = linux(published, release, ver)
+            made = [tarball] + linux_packages(published, release, ver)
+            print(f"  {aur_pkgbuild(tarball, release, ver).relative_to(release).as_posix()}")
         else:
             made = [macos(published, release, ver, rid, icon)]
         for path in made:

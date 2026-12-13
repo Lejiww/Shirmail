@@ -1,0 +1,29 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The settings in a window of their own, moved and resized apart from the main window, which stays usable.
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+        xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+        xmlns:v="clr-namespace:Shirmail.Desktop.Views"
+        x:Class="Shirmail.Desktop.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="{l:Tr settings.title}"
+        Icon="avares://Shirmail.Desktop/Assets/Icons/shirmail.ico"
+        Width="1000" Height="740" MinWidth="680" MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaTitleBarHeightHint="{DynamicResource Size.Header}"
+        Background="{DynamicResource Brush.Surface.Card}"
+        Foreground="{DynamicResource Brush.Text.Primary}">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+  </Window.KeyBindings>
+  <DockPanel>
+    <v:WindowBar DockPanel.Dock="Top" />
+    <v:SettingsView Name="SettingsWindowView" Classes="windowed" />
+  </DockPanel>
+</Window>

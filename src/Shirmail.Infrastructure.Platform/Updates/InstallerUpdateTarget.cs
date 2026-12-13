@@ -11,7 +11,7 @@ namespace Shirmail.Infrastructure.Platform.Updates;
 /// <summary>
 /// A copy of Shirmail put in place by its Windows installer: the installer of the next version runs over it
 /// without questions, closes Shirmail and starts it again. A copy unpacked from the archive has no
-/// uninstaller beside it and is left alone, as are the other systems: they are only told about a new version.
+/// uninstaller beside it: <see cref="ReplaceUpdateTarget"/> updates it.
 /// </summary>
 public sealed class InstallerUpdateTarget : IUpdateTarget
 {
@@ -50,8 +50,10 @@ public sealed class InstallerUpdateTarget : IUpdateTarget
         return $"Shirmail-Setup-{version.ToString(3)}-win-x64.exe";
     }
 
-    public bool Launch(string packagePath) =>
-        CanInstall && _start(new ProcessStartInfo(packagePath, InstallerArguments) { UseShellExecute = false });
+    public Task<UpdateInstallResult> InstallAsync(string packagePath, CancellationToken cancellationToken) =>
+        Task.FromResult(CanInstall && _start(new ProcessStartInfo(packagePath, InstallerArguments) { UseShellExecute = false })
+            ? UpdateInstallResult.Quit
+            : UpdateInstallResult.Failed);
 
     private static bool Start(ProcessStartInfo info)
     {

@@ -86,7 +86,7 @@
           <Grid ColumnDefinitions="*,Auto">
           <StackPanel Name="ActionButtons" Orientation="Horizontal" Spacing="6">
             <Button Name="BackButton" Classes="icon" Command="{Binding CloseReadingCommand}"
-                    IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).IsNarrow, FallbackValue=False}"
+                    IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).IsSinglePane, FallbackValue=False}"
                     AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}">
               <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ui:IconView Kind="Back" HorizontalAlignment="Center" />

@@ -5,6 +5,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
@@ -30,6 +32,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
         if (_viewModel is not null)
         {
             _viewModel.OpenWebRequested -= OnOpenWeb;
+            _viewModel.OpenFolderRequested -= OnOpenFolder;
             _viewModel.SectionRequested -= OnSectionRequested;
         }
 
@@ -37,6 +40,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
         if (_viewModel is not null)
         {
             _viewModel.OpenWebRequested += OnOpenWeb;
+            _viewModel.OpenFolderRequested += OnOpenFolder;
             _viewModel.SectionRequested += OnSectionRequested;
             _sectionShown = _viewModel.OpensOnSection;
             ShowStep();
@@ -44,6 +48,24 @@ public sealed partial class SettingsView : UserControl, IStepBack
     }
 
     /// <summary>A section asked for by name is shown as its page, not as a line of the list.</summary>
+    /// <summary>Copies the configuration for an assistant and says so for a moment.</summary>
+    private async void OnCopyAssistantConfig(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel settings || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        await clipboard.SetTextAsync(settings.AssistantConfigText);
+        var copied = this.FindControl<TextBlock>("AssistantCopied");
+        if (copied is not null)
+        {
+            copied.IsVisible = true;
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            copied.IsVisible = false;
+        }
+    }
+
     private void OnSectionRequested(object? sender, EventArgs e)
     {
         _sectionShown = true;
@@ -51,6 +73,14 @@ public sealed partial class SettingsView : UserControl, IStepBack
     }
 
     /// <summary>A fixed project page (the donation page): opened in the browser.</summary>
+    private void OnOpenFolder(object? sender, string folder)
+    {
+        if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
+        {
+            UiTasks.Observe(launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder)));
+        }
+    }
+
     private void OnOpenWeb(object? sender, Uri page)
     {
         if (TopLevel.GetTopLevel(this)?.Launcher is { } launcher)

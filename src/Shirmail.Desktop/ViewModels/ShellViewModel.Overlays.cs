@@ -25,6 +25,10 @@ public sealed partial class ShellViewModel
     {
         switch (Overlay)
         {
+            // A message open in place of the list: Escape goes back to the list.
+            case null when IsSinglePane && IsMailShown && Mailbox is { HasSelection: true, HasMultipleSelection: false } mailbox:
+                mailbox.CloseReadingCommand.Execute(null);
+                return;
             case null:
                 return;
             case IOverlayPage page:
@@ -75,6 +79,17 @@ public sealed partial class ShellViewModel
     {
         var dialog = new ConfirmViewModel(title, message, confirmLabel, _services.Localizer["action.cancel"], destructive);
         return AskAsync(dialog, h => dialog.Closed += h, dialog.Answer);
+    }
+
+    /// <summary>A question that closes by itself (as refused) after <paramref name="timeout"/> or when <paramref name="cancellationToken"/> stops.</summary>
+    public async Task<bool> ConfirmAsync(string title, string message, string confirmLabel, bool destructive, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var dialog = new ConfirmViewModel(title, message, confirmLabel, _services.Localizer["action.cancel"], destructive);
+        var answer = AskAsync(dialog, h => dialog.Closed += h, dialog.Answer);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        using var closing = limit.Token.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(((IOverlayPage)dialog).RequestClose));
+        return await answer;
     }
 
     partial void OnOverlayChanged(ObservableObject? oldValue, ObservableObject? newValue)

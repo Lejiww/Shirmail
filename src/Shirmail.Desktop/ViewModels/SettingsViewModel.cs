@@ -50,6 +50,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             Icon = t switch { AppTheme.Light => IconKind.ThemeLight, AppTheme.Dark => IconKind.ThemeDark, _ => IconKind.ThemeSystem },
         })];
         DensityOptions = [.. Enum.GetValues<UiDensity>().Select(d => new OptionItem<UiDensity>(d, $"settings.density.{d}", localizer))];
+        LayoutOptions = [.. Enum.GetValues<MailLayout>().Select(l => new OptionItem<MailLayout>(l, $"settings.layout.{l}", localizer)
+        {
+            Sketch = l,
+            DescriptionKey = $"settings.layout.{l}.text",
+        })];
+        PreviewOptions = [.. Enum.GetValues<PreviewLines>().Select(l => new OptionItem<PreviewLines>(l, $"settings.preview.{l}", localizer))];
         NotificationDetailOptions = [.. Enum.GetValues<NotificationDetail>().Select(d => new NotificationDetailOption(d, localizer))];
         ReminderDetailOptions = [.. Enum.GetValues<ReminderDetail>().Select(d => new ReminderDetailOption(d, localizer))];
         NotificationStyleOptions = [.. Enum.GetValues<NotificationStyle>().Select(v => new OptionItem<NotificationStyle>(v, $"settings.notifications.style.{v}", localizer)
@@ -60,7 +66,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         MailCheckOptions = [.. UserPreferences.MailCheckIntervals.Select(m => new OptionItem<int>(m, "settings.mailCheck.title", localizer, l => l.Plural("settings.mailCheck.every", m)))];
         ReminderDurationOptions = Durations(localizer);
         RuleDurationOptions = Durations(localizer);
-        Languages = localizer.AvailableLanguages;
+        Languages = LanguageChoices();
         DownloadScopeOptions = [.. Enum.GetValues<DownloadAheadScope>().Select(v => new OptionItem<DownloadAheadScope>(v, $"settings.download.scope.{v}", localizer))];
         DownloadCountOptions = Counts([25, 50, 100, 250, 500], Preferences.DownloadAheadCount, "settings.download.count.option");
         DownloadSizeOptions = [.. WithCurrent([256, 1024, 5 * 1024, 25 * 1024], Preferences.DownloadAheadMaxSizeKb).Select(kb => new OptionItem<int>(kb, "settings.download.size", localizer, l => SizeLabel(l, kb)))];
@@ -72,6 +78,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         _loading = true;
         SelectedTheme = ThemeOptions.First(o => o.Value == Preferences.Theme);
         SelectedDensity = DensityOptions.First(o => o.Value == Preferences.Density);
+        SelectedLayout = LayoutOptions.First(o => o.Value == Preferences.Layout);
+        SelectedPreview = PreviewOptions.First(o => o.Value == Preferences.Preview);
+        SenderPictures = Preferences.SenderPictures;
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code.Equals(localizer.CurrentLanguage, StringComparison.OrdinalIgnoreCase));
         TextScalePercent = Math.Round(Preferences.TextScale * 100);
         ShowAccent();
@@ -101,13 +110,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         SelectedDownloadParallelism = DownloadParallelismOptions.First(o => o.Value == Preferences.DownloadAheadParallelism);
         SelectedSyncWindow = SyncWindowOptions.First(o => o.Value == Preferences.SyncWindow);
         SelectedUndoSend = UndoSendOptions.First(o => o.Value == Preferences.UndoSendSeconds);
+        LoadAssistants();
         _loading = false;
         Sections =
         [
             new(SettingsSection.General, IconKind.Settings, localizer, "settings.language", "settings.closeToTray.title", "settings.closeToTray",
                 "settings.startWithSystem.title", "settings.updates.title", "settings.updates.check.title", "settings.updates.download.title",
                 "settings.backup.title", "settings.backup.heading", "settings.backup.save", "settings.backup.restore"),
-            new(SettingsSection.Appearance, IconKind.ThemeSystem, localizer, "settings.theme", "settings.textSize", "settings.density", "settings.accent",
+            new(SettingsSection.Appearance, IconKind.ThemeSystem, localizer, "settings.theme", "settings.textSize", "settings.density", "settings.layout.title", "settings.preview.title", "settings.pictures.title", "settings.accent",
                 "settings.theme.Light", "settings.theme.Dark", "settings.theme.System"),
             new(SettingsSection.Notifications, IconKind.Bell, localizer, "settings.notifications.enabled.title", "settings.notifications.content.title",
                 "settings.notifications.detail.Account", "settings.notifications.detail.Sender", "settings.notifications.detail.SenderAndSubject", "settings.notifications.detail.Everything",
@@ -122,6 +132,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             new(SettingsSection.Accounts, IconKind.Account, localizer, "settings.accounts.add", "settings.accounts.order"),
             new(SettingsSection.About, IconKind.Info, localizer, "settings.about.licences", "settings.about.license"),
         ];
+        // Assistants reach Shirmail through a local pipe on a computer; a phone has none.
+        if (!OperatingSystem.IsAndroid() && !OperatingSystem.IsIOS())
+        {
+            Sections = [.. Sections.Take(Sections.Count - 1),
+                new(SettingsSection.Assistants, IconKind.Assistant, localizer, "settings.assistants.enabled.title", "settings.assistants.access",
+                    "settings.assistants.confirm.title", "settings.assistants.connect.title", "settings.assistants.activity.title"),
+                Sections[^1]];
+        }
         SelectedSection = Sections[0];
         _localizer.PropertyChanged += OnLocalizerChanged;
     }
@@ -132,7 +150,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsAppearance), nameof(IsNotifications), nameof(IsReading), nameof(IsWriting),
-        nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAbout))]
+        nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAssistants), nameof(IsAbout))]
     public partial SettingsSectionViewModel? SelectedSection { get; set; }
 
     // The list never stays without a section: a click on the selected one keeps it.
@@ -178,6 +196,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public bool IsAccounts => Is(SettingsSection.Accounts);
 
     public bool IsAbout => Is(SettingsSection.About);
+
+    public bool IsAssistants => Is(SettingsSection.Assistants);
 
     /// <summary>Words searched in the names of the sections and of their settings.</summary>
     [ObservableProperty]
@@ -420,6 +440,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     public event EventHandler? CloseRequested;
 
+    /// <summary>The settings, already open in their own window, are asked for again: the window comes to the front.</summary>
+    public event EventHandler? ActivateRequested;
+
+    public void RequestActivate() => ActivateRequested?.Invoke(this, EventArgs.Empty);
+
     public UserPreferences Preferences => _session.Current;
 
     /// <summary>Accounts section, provided by the shell (it needs the shell feedback channel).</summary>
@@ -433,7 +458,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     public IReadOnlyList<OptionItem<UiDensity>> DensityOptions { get; }
 
-    public IReadOnlyList<LanguageInfo> Languages { get; }
+    [ObservableProperty]
+    public partial IReadOnlyList<LanguageChoice> Languages { get; private set; }
 
     public double MinTextScalePercent => UserPreferences.MinTextScale * 100;
 
@@ -452,8 +478,29 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [ObservableProperty]
     public partial OptionItem<UiDensity>? SelectedDensity { get; set; }
 
+    /// <summary>Where a message opens: next to the list, under it, or in its place.</summary>
+    public IReadOnlyList<OptionItem<MailLayout>> LayoutOptions { get; }
+
     [ObservableProperty]
-    public partial LanguageInfo? SelectedLanguage { get; set; }
+    public partial OptionItem<MailLayout>? SelectedLayout { get; set; }
+
+    partial void OnSelectedLayoutChanged(OptionItem<MailLayout>? value) => Update(p => p with { Layout = value?.Value ?? MailLayout.Classic });
+
+    /// <summary>Lines of the beginning of each message under its subject.</summary>
+    public IReadOnlyList<OptionItem<PreviewLines>> PreviewOptions { get; }
+
+    [ObservableProperty]
+    public partial OptionItem<PreviewLines>? SelectedPreview { get; set; }
+
+    partial void OnSelectedPreviewChanged(OptionItem<PreviewLines>? value) => Update(p => p with { Preview = value?.Value ?? PreviewLines.One });
+
+    [ObservableProperty]
+    public partial bool SenderPictures { get; set; }
+
+    partial void OnSenderPicturesChanged(bool value) => Update(p => p with { SenderPictures = value });
+
+    [ObservableProperty]
+    public partial LanguageChoice? SelectedLanguage { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TextScaleText), nameof(IsDefaultTextSize))]
@@ -888,6 +935,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         }
 
         _localizer.PropertyChanged -= OnLocalizerChanged;
+        StopAssistants();
         foreach (var option in ThemeOptions)
         {
             option.Dispose();
@@ -908,7 +956,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             option.Dispose();
         }
 
-        foreach (var option in DensityOptions.Cast<LocalizedOption>().Concat(DownloadScopeOptions).Concat(DownloadCountOptions)
+        foreach (var option in DensityOptions.Cast<LocalizedOption>().Concat(LayoutOptions).Concat(PreviewOptions).Concat(DownloadScopeOptions).Concat(DownloadCountOptions)
                      .Concat(DownloadSizeOptions).Concat(DownloadParallelismOptions).Concat(SyncWindowOptions).Concat(UndoSendOptions))
         {
             option.Dispose();
@@ -934,7 +982,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     partial void OnTextScalePercentChanged(double value) =>
         Update(p => p with { TextScale = Math.Round(value) / 100 });
 
-    partial void OnSelectedLanguageChanged(LanguageInfo? value)
+    partial void OnSelectedLanguageChanged(LanguageChoice? value)
     {
         if (_loading || value is null)
         {
@@ -993,6 +1041,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     {
         OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(TextScaleText));
+        if (e.PropertyName == nameof(Localizer.CurrentLanguage))
+        {
+            RefreshAssistantTexts();
+
+            // After the choice in the list has settled: the list itself is replaced.
+            Avalonia.Threading.Dispatcher.UIThread.Post(RefreshLanguages);
+        }
         foreach (var section in Sections)
         {
             section.Refresh();

@@ -18,10 +18,14 @@ public sealed partial class ShellViewModel : ICalendarHost
     public partial CalendarViewModel? CalendarPage { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMailShown), nameof(IsMailWithAccounts))]
+    [NotifyPropertyChangedFor(nameof(IsMailShown), nameof(IsMailWithAccounts), nameof(IsMailMode))]
     public partial bool IsCalendarShown { get; set; }
 
-    public bool IsMailShown => !IsCalendarShown;
+    /// <summary>The message list and reading pane are shown (neither the calendar nor the Stacks page).</summary>
+    public bool IsMailShown => !IsCalendarShown && !IsStacksShown;
+
+    /// <summary>The mail side of the window: its navigation, with the mail view or the Stacks page.</summary>
+    public bool IsMailMode => !IsCalendarShown;
 
     /// <summary>Mail is shown and there is an account to act on (search, write a message).</summary>
     public bool IsMailWithAccounts => IsMailShown && HasAccounts;
@@ -29,7 +33,11 @@ public sealed partial class ShellViewModel : ICalendarHost
     public bool HasCalendar => _services.Calendar is not null;
 
     [RelayCommand]
-    private void ShowMail() => IsCalendarShown = false;
+    private void ShowMail()
+    {
+        IsCalendarShown = false;
+        IsStacksShown = false;
+    }
 
     [RelayCommand]
     private async Task ShowCalendarAsync()
@@ -41,6 +49,7 @@ public sealed partial class ShellViewModel : ICalendarHost
 
         CalendarPage ??= new CalendarViewModel(calendar, this, _services.Localizer, _services.Time, CalendarZone);
         CalendarPage.SetAccounts([.. Accounts.Select(a => a.Account)]);
+        IsStacksShown = false;
         IsCalendarShown = true;
         await CalendarPage.LoadAsync(CancellationToken.None);
         UiTasks.Observe(SyncCalendarsAsync(CancellationToken.None));
@@ -400,5 +409,10 @@ public sealed partial class ShellViewModel : ICalendarHost
         _reminders?.Dispose();
         _reminders = null;
         CalendarPage?.Dispose();
+        StacksPage?.Dispose();
+        foreach (var settings in SettingsWindows.ToList())
+        {
+            settings.Dispose();
+        }
     }
 }

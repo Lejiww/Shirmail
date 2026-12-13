@@ -33,6 +33,12 @@ public sealed record RemoteMessage(
     /// <summary>Message-ID this message answers (In-Reply-To).</summary>
     public string? InReplyTo { get; init; }
 
+    /// <summary>What kind of mail it is, read from its list and automatic-sending headers.</summary>
+    public MailKind Kind { get; init; }
+
+    /// <summary>The List-Id header, as received (null: not sent through a list).</summary>
+    public string? ListId { get; init; }
+
     /// <summary>Message-IDs of the conversation before this message (References), oldest first.</summary>
     public IReadOnlyList<string> References { get; init; } = [];
 }
@@ -261,6 +267,18 @@ public interface IMailStore
 
     /// <summary>UIDs of cached messages of a folder whose threading headers are missing.</summary>
     Task<IReadOnlyList<uint>> GetUnthreadedUidsAsync(FolderId folderId, int limit, CancellationToken cancellationToken);
+
+    /// <summary>UIDs (newest first) of cached messages whose kind was never read (cached before it was kept).</summary>
+    Task<IReadOnlyList<uint>> GetUnclassifiedUidsAsync(FolderId folderId, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Cached messages of these folders for the Stacks page, newest first, at most <paramref name="limit"/>, with
+    /// their account and kind of mail (snoozed messages and server search results are left out, as in the list).
+    /// </summary>
+    Task<IReadOnlyList<StackRow>> GetStackRowsAsync(IReadOnlyList<FolderId> folderIds, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Keeps the kind and list read again from the server for messages already cached.</summary>
+    Task ApplyClassificationAsync(FolderId folderId, IReadOnlyList<RemoteMessage> messages, CancellationToken cancellationToken);
 
     /// <summary>
     /// The Message-IDs a cached message refers to, oldest first, as stored from its References header (its

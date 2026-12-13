@@ -383,12 +383,14 @@ public sealed partial class SqliteMailStore : IMailStore
             connection,
             transaction,
             """
-            INSERT INTO messages (folder_id, uid, uid_validity, message_id, subject, from_name, from_address, to_json, date_utc, preview, flags, has_attachments, size, outside_window)
-            VALUES ($f, $uid, $v, $mid, $subject, $fromName, $fromAddress, $to, $date, $preview, $flags, $attachments, $size, $outside)
-            ON CONFLICT (folder_id, uid_validity, uid) DO UPDATE SET flags = excluded.flags, outside_window = MIN(outside_window, excluded.outside_window)
+            INSERT INTO messages (folder_id, uid, uid_validity, message_id, subject, from_name, from_address, to_json, date_utc, preview, flags, has_attachments, size, outside_window, mail_kind, list_id)
+            VALUES ($f, $uid, $v, $mid, $subject, $fromName, $fromAddress, $to, $date, $preview, $flags, $attachments, $size, $outside, $kind, $list)
+            ON CONFLICT (folder_id, uid_validity, uid) DO UPDATE SET flags = excluded.flags, outside_window = MIN(outside_window, excluded.outside_window),
+              mail_kind = CASE WHEN excluded.mail_kind <> 0 THEN excluded.mail_kind ELSE mail_kind END,
+              list_id = CASE WHEN excluded.mail_kind <> 0 THEN excluded.list_id ELSE list_id END
             RETURNING id, threaded;
             """,
-            "$f", "$uid", "$v", "$mid", "$subject", "$fromName", "$fromAddress", "$to", "$date", "$preview", "$flags", "$attachments", "$size", "$outside");
+            "$f", "$uid", "$v", "$mid", "$subject", "$fromName", "$fromAddress", "$to", "$date", "$preview", "$flags", "$attachments", "$size", "$outside", "$kind", "$list");
         foreach (var message in batch.NewMessages)
         {
             Bind(
@@ -406,7 +408,9 @@ public sealed partial class SqliteMailStore : IMailStore
                 (long)message.Flags,
                 message.HasAttachments ? 1 : 0,
                 message.Size,
-                batch.OutsideWindow ? 1 : 0);
+                batch.OutsideWindow ? 1 : 0,
+                (long)message.Kind,
+                message.ListId);
             long id;
             bool threaded;
             await using (var inserted = await insert.ExecuteReaderAsync(cancellationToken))

@@ -144,6 +144,14 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Margin" Value="0,0,20,0" />
     </Style>
+    <Style Selector="TextBlock.secondary.danger">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Error}" />
+    </Style>
+    <Style Selector="Border.code">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Hover}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
     <Style Selector="Grid.row ComboBox">
       <Setter Property="MinWidth" Value="230" />
       <Setter Property="MaxWidth" Value="330" />
@@ -188,6 +196,11 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.Selection.Accent}" />
       <Setter Property="BorderThickness" Value="2" />
       <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    </Style>
+    <Style Selector="ListBox.tiles.layouts ListBoxItem Border.tile.layoutTile">
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,10,10,12" />
     </Style>
     <Style Selector="ListBox.tiles ListBoxItem TextBlock.tileIcon">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
@@ -281,11 +294,28 @@
     <Style Selector="ListBox.sections.paged ListBoxItem:selected TextBlock.sectionLabel">
       <Setter Property="FontWeight" Value="Normal" />
     </Style>
+    <!-- Over the main window: a card of its own size, as large as the window allows. -->
+    <Style Selector=":is(UserControl):not(.windowed) Border#SettingsCard">
+      <Setter Property="Width" Value="980" />
+      <Setter Property="Height" Value="700" />
+      <Setter Property="MaxWidth" Value="{Binding $parent[TopLevel].Bounds.Width, FallbackValue=980}" />
+      <Setter Property="MaxHeight" Value="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=700}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Shadow.Dialog}" />
+    </Style>
+    <!-- In a window of its own: the whole window, which has its own close button. -->
+    <Style Selector=":is(UserControl).windowed Border#SettingsCard">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector=":is(UserControl).windowed Border#SettingsCard > Border">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector=":is(UserControl).windowed Button#CloseButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
   </UserControl.Styles>
 
-  <Border Name="SettingsCard" Classes="card dialogCard" Width="980" Height="700" Padding="0"
-          MaxWidth="{Binding $parent[TopLevel].Bounds.Width, FallbackValue=980}" MaxHeight="{Binding $parent[TopLevel].Bounds.Height, FallbackValue=700}"
-          BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr settings.title}">
+  <Border Name="SettingsCard" Classes="card dialogCard" Padding="0"
+          AutomationProperties.Name="{l:Tr settings.title}">
     <!-- The content is clipped to the rounded card by this inner frame: the card itself draws its shadow and ring outside. -->
     <Border CornerRadius="{DynamicResource Radius.Card}" ClipToBounds="True">
     <Grid Name="SettingsColumns" ColumnDefinitions="272,*">
@@ -358,12 +388,31 @@
                     <ComboBox Grid.Column="1" Name="LanguageBox" Classes="field" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
                               AutomationProperties.Name="{l:Tr settings.language}">
                       <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="l:LanguageInfo">
-                          <TextBlock Text="{Binding NativeName}" />
+                        <DataTemplate x:DataType="vm:LanguageChoice">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding NativeName}" VerticalAlignment="Center" />
+                            <TextBlock Classes="secondary" Text="{Binding CompletionText}" IsVisible="{Binding IsIncomplete}" VerticalAlignment="Center"
+                                       FontSize="{DynamicResource FontSize.Caption}" />
+                          </StackPanel>
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Grid>
+                  <!-- Translations: where they go, reading them again, the guide (a computer: a folder to open) -->
+                  <StackPanel Name="TranslationsRow" IsVisible="{Binding CanManageLanguages}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" RowDefinitions="Auto,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.translations.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.translations.text}" />
+                      </StackPanel>
+                      <WrapPanel Grid.Row="1" Margin="0,10,0,0">
+                        <Button Name="OpenLanguagesFolder" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.translations.folder}" Command="{Binding OpenLanguagesFolderCommand}" />
+                        <Button Name="ReloadLanguages" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.translations.reload}" Command="{Binding ReloadLanguagesCommand}" />
+                        <Button Name="TranslatingGuide" Classes="outline" Margin="0,0,8,6" Content="{l:Tr settings.translations.guide}" Command="{Binding OpenTranslatingGuideCommand}" />
+                      </WrapPanel>
+                    </Grid>
+                  </StackPanel>
                   <!-- A window and a notification area: a computer only -->
                   <StackPanel Name="CloseToTrayRow" IsVisible="{Binding HasWindows}">
                     <Border Classes="rowDivider" />
@@ -402,8 +451,9 @@
                                    IsVisible="{Binding Updates.Stage, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:UpdateStage.Downloading}, FallbackValue=False}"
                                    AutomationProperties.Name="{l:Tr settings.updates.title}" />
                       <TextBlock Classes="rowText" Text="{l:Tr settings.updates.manual}" TextWrapping="Wrap" IsVisible="{Binding Updates.ShowsManualHint, FallbackValue=False}" />
+                      <TextBlock Name="UpdateAuthorization" Classes="rowText" Text="{l:Tr settings.updates.authorization}" TextWrapping="Wrap" IsVisible="{Binding Updates.ShowsAuthorizationHint, FallbackValue=False}" />
                       <WrapPanel Name="UpdateActions" Orientation="Horizontal">
-                        <Button Name="UpdateInstall" Classes="primary" Margin="0,0,8,6" Content="{l:Tr settings.updates.install}"
+                        <Button Name="UpdateInstall" Classes="primary" Margin="0,0,8,6" Content="{Binding Updates.InstallText, FallbackValue=''}"
                                 Command="{Binding Updates.InstallCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.ShowsInstall, FallbackValue=False}" />
                         <Button Name="UpdateDownload" Classes="primary" Margin="0,0,8,6" Content="{l:Tr settings.updates.download}"
                                 Command="{Binding Updates.DownloadCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.ShowsDownload, FallbackValue=False}" />
@@ -486,6 +536,32 @@
                   </ListBox>
                 </StackPanel>
               </Border>
+              <!-- Where a message opens (not on a phone, where the message always opens in place of the list) -->
+              <Border Classes="group" Name="LayoutGroup" IsVisible="{Binding HasWindows}">
+                <StackPanel Margin="18,14,18,18" Spacing="12">
+                  <StackPanel>
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.layout.title}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.layout.text}" />
+                  </StackPanel>
+                  <ListBox Name="LayoutBox" Classes="tiles layouts" ItemsSource="{Binding LayoutOptions}" SelectedItem="{Binding SelectedLayout}"
+                           AutomationProperties.Name="{l:Tr settings.layout.title}">
+                    <ListBox.ItemsPanel>
+                      <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LocalizedOption">
+                        <Border Classes="tile layoutTile" AutomationProperties.HelpText="{Binding Description}">
+                          <StackPanel Spacing="6">
+                            <c:LayoutSketch Layout="{Binding Sketch}" HorizontalAlignment="Left" />
+                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Classes="rowText" Text="{Binding Description}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
               <Border Classes="group">
                 <StackPanel>
                   <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -524,6 +600,33 @@
                         </DataTemplate>
                       </ListBox.ItemTemplate>
                     </ListBox>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.preview.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.preview.text}" />
+                    </StackPanel>
+                    <ListBox Grid.Column="1" Name="PreviewBox" Classes="segments" ItemsSource="{Binding PreviewOptions}" SelectedItem="{Binding SelectedPreview}"
+                             AutomationProperties.Name="{l:Tr settings.preview.title}">
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalizedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.pictures.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.pictures.text}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Name="SenderPicturesBox" IsChecked="{Binding SenderPictures}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                  AutomationProperties.Name="{l:Tr settings.pictures.title}" />
                   </Grid>
                   <Border Classes="rowDivider" />
                   <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -1117,6 +1220,88 @@
                 <Button Name="SettingsAccountsOrderButton" Classes="outline" Content="{l:Tr settings.accounts.order}" IsVisible="{Binding HasAccountsSection}"
                         Command="{Binding OpenCommand}" CommandParameter="{x:Static vm:SettingsLink.ManageAccounts}" ToolTip.Tip="{l:Tr settings.accounts.order.text}" />
               </WrapPanel>
+            </StackPanel>
+
+            <!-- Assistants (MCP) -->
+            <StackPanel Name="AssistantsPage" Classes="page" Spacing="18" IsVisible="{Binding IsAssistants}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <TextBlock Classes="secondary" Text="{l:Tr settings.assistants.intro}" TextWrapping="Wrap" />
+              <Border Classes="group">
+                <StackPanel>
+                  <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.assistants.enabled.title}" />
+                      <TextBlock Classes="rowText" Text="{l:Tr settings.assistants.enabled.text}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Name="AssistantsEnabledBox" IsChecked="{Binding AssistantsEnabled}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                  AutomationProperties.Name="{l:Tr settings.assistants.enabled.title}" />
+                  </Grid>
+                  <Border Classes="rowDivider" />
+                  <Grid Classes="row" ColumnDefinitions="*,Auto" IsEnabled="{Binding AssistantsEnabled}">
+                    <StackPanel Classes="rowLabel">
+                      <TextBlock Classes="rowTitle" Text="{l:Tr settings.assistants.access}" />
+                      <TextBlock Name="AssistantAccessText" Classes="rowText" Text="{Binding AssistantAccessText}" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Name="AssistantAccessBox" Classes="field" ItemsSource="{Binding AssistantAccessOptions}" SelectedItem="{Binding SelectedAssistantAccess}"
+                              AutomationProperties.Name="{l:Tr settings.assistants.access}" />
+                  </Grid>
+                  <StackPanel Name="AssistantConfirmRow" IsVisible="{Binding ShowsAssistantConfirm}" IsEnabled="{Binding AssistantsEnabled}">
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.assistants.confirm.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.assistants.confirm.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="AssistantConfirmBox" IsChecked="{Binding AssistantConfirmsSending}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.assistants.confirm.title}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <StackPanel Name="AssistantConnectGroup" Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.assistants.connect.title}" />
+                <Border Classes="group">
+                  <StackPanel Margin="20,16" Spacing="10">
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.assistants.connect.text}" TextWrapping="Wrap" />
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.assistants.connect.command}" />
+                    <Border Classes="code">
+                      <SelectableTextBlock Name="AssistantCommand" Text="{Binding AssistantCommandText}" TextWrapping="Wrap"
+                                           FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" />
+                    </Border>
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.assistants.connect.config}" />
+                    <Border Classes="code">
+                      <SelectableTextBlock Name="AssistantConfig" Text="{Binding AssistantConfigText}" TextWrapping="Wrap"
+                                           FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" />
+                    </Border>
+                    <WrapPanel>
+                      <Button Name="CopyAssistantConfig" Classes="outline" Margin="0,0,8,0" Content="{l:Tr settings.assistants.connect.copy}" Click="OnCopyAssistantConfig" />
+                      <TextBlock Name="AssistantCopied" Classes="secondary" VerticalAlignment="Center" Text="{l:Tr settings.assistants.connect.copied}" IsVisible="False" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <StackPanel Name="AssistantActivityGroup" Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.assistants.activity.title}" />
+                <Border Classes="group">
+                  <StackPanel Margin="20,16" Spacing="8">
+                    <TextBlock Name="AssistantStatus" Classes="rowTitle" Text="{Binding AssistantStatusText}" TextWrapping="Wrap" />
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.assistants.activity.empty}" IsVisible="{Binding !HasAssistantActivity}" TextWrapping="Wrap" />
+                    <ItemsControl Name="AssistantActivityList" ItemsSource="{Binding AssistantActivityRows}" IsVisible="{Binding HasAssistantActivity}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AssistantActivityRow">
+                          <Grid ColumnDefinitions="64,*,Auto" Margin="0,2">
+                            <TextBlock Classes="secondary" Text="{Binding Time}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Tool}" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Classes="secondary" Classes.danger="{Binding IsRefused}" Text="{Binding Outcome}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
             </StackPanel>
 
             <!-- About -->

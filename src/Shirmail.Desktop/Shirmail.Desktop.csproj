@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shirmail.Application\Shirmail.Application.csproj" />
+    <ProjectReference Include="..\Shirmail.Mcp\Shirmail.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

@@ -220,6 +220,47 @@ public sealed partial class MailboxViewModel
         }
     }
 
+    // ---- The buttons of a row (shown on hover) -------------------------------------------------
+
+    [RelayCommand]
+    private Task ArchiveRowAsync(MessageItemViewModel? item) => OnRowAsync(item, ArchiveAsync);
+
+    [RelayCommand]
+    private Task DeleteRowAsync(MessageItemViewModel? item) => OnRowAsync(item, DeleteAsync);
+
+    [RelayCommand]
+    private Task ToggleReadRowAsync(MessageItemViewModel? item) => OnRowAsync(item, ToggleReadAsync);
+
+    /// <summary>
+    /// A button of a row acts on that row without opening it, unless the row is part of a larger selection: then on
+    /// all of it, as the star does.
+    /// </summary>
+    private async Task OnRowAsync(MessageItemViewModel? item, Func<Task> action)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var previous = _menuTarget;
+        if (!(_selection.Count > 1 && _selection.Contains(item)))
+        {
+            _menuTarget = item;
+        }
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            if (ReferenceEquals(_menuTarget, item))
+            {
+                _menuTarget = previous;
+            }
+        }
+    }
+
     [RelayCommand]
     private async Task ToggleReadAsync()
     {

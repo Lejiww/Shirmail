@@ -274,8 +274,29 @@ internal sealed class UiHarness : IDisposable
     /// <summary>The new version of Shirmail the shell and the settings show (none: no Updates group).</summary>
     public UpdateViewModel? Updates { get; set; }
 
+    /// <summary>What assistants did, as the settings show it.</summary>
+    public Shirmail.Mcp.AssistantActivity AssistantActivity => _assistantActivity ??= new(Time);
+
+    private Shirmail.Mcp.AssistantActivity? _assistantActivity;
+
+    /// <summary>The program an assistant starts, as the settings show it.</summary>
+    public const string AssistantProgram = @"C:\Program Files\Shirmail\Shirmail.exe";
+
     public SettingsViewModel CreateSettings() =>
-        new(Session, Localizer, Appearance, Store, NullLogger<SettingsViewModel>.Instance) { Updates = Updates, Storage = new DeviceStorage(Accounts, MailStore, NullLogger<DeviceStorage>.Instance) };
+        new(Session, Localizer, Appearance, Store, NullLogger<SettingsViewModel>.Instance)
+        {
+            Updates = Updates,
+            Storage = new DeviceStorage(Accounts, MailStore, NullLogger<DeviceStorage>.Instance),
+            AssistantActivity = AssistantActivity,
+            AssistantProgram = AssistantProgram,
+            LanguageCatalog = LanguageCatalog,
+        };
+
+    /// <summary>The user's languages folder of this test (created on demand).</summary>
+    public string UserLanguages => Path.Combine(_directory, "languages");
+
+    /// <summary>The languages shipped with Shirmail, then those of <see cref="UserLanguages"/>.</summary>
+    public LanguageCatalog LanguageCatalog => new([TestLanguages.ShippedDirectory, UserLanguages], NullLogger<LanguageCatalog>.Instance);
 
     // Shells made by the test: released before the database goes, so that their background work stops first.
     private readonly List<ShellViewModel> _shells = [];
@@ -454,7 +475,18 @@ internal sealed class UiHarness : IDisposable
         where T : Control =>
         root.GetLogicalDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
         ?? root.GetVisualDescendantsOfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? (root is Views.MainWindow main ? main.ChildWindows.Select(w => FindIn<T>(w, name)).FirstOrDefault(c => c is not null) : null)
         ?? throw new InvalidOperationException($"Control '{name}' not found.");
+
+    /// <summary>The settings window when it is open (on a computer the settings have their own), else the window given.</summary>
+    public static Window SettingsWindowOr(Window window) =>
+        window is Views.MainWindow main && main.ChildWindows.OfType<Views.SettingsWindow>().FirstOrDefault() is { } settings ? settings : window;
+
+    /// <summary>A control of a window opened from the main one (the settings, a message, an editor).</summary>
+    private static T? FindIn<T>(Control root, string name)
+        where T : Control =>
+        root.GetLogicalDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? root.GetVisualDescendantsOfType<T>().FirstOrDefault(c => c.Name == name);
 }
 
 internal static class TreeExtensions

@@ -322,6 +322,10 @@
   <GridLength x:Key="Width.MessageList">380</GridLength>
   <x:Double x:Key="Width.MessageList.Min">340</x:Double>
   <x:Double x:Key="Width.ReadingPane.Min">360</x:Double>
+  <!-- Message under the list (Settings, Appearance, Mail layout) -->
+  <x:Double x:Key="Height.MessageList">400</x:Double>
+  <x:Double x:Key="Height.MessageList.Min">140</x:Double>
+  <x:Double x:Key="Height.ReadingPane.Min">200</x:Double>
   <!-- macOS keeps its own window buttons on the left: a window's title starts after them. -->
   <x:Double x:Key="Width.MacWindowButtons">78</x:Double>
   <!-- Calendar: height of one hour in the day and week views, width of the hour ruler -->

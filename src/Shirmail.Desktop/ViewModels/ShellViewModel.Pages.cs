@@ -21,9 +21,17 @@ public sealed partial class ShellViewModel
     /// </summary>
     private async Task ReopenSettingsAsync(SettingsViewModel restored)
     {
-        RemoveOverlay(restored);
+        if (!SettingsWindows.Remove(restored))
+        {
+            RemoveOverlay(restored);
+        }
+        else
+        {
+            restored.Dispose();
+        }
+
         await OpenSettingsAsync(SettingsSection.General);
-        if (Overlay is SettingsViewModel opened)
+        if (OpenedSettings is { } opened)
         {
             opened.BackupStatus = restored.BackupStatus;
         }
@@ -31,16 +39,47 @@ public sealed partial class ShellViewModel
 
     public async Task OpenSettingsAsync(SettingsSection? section)
     {
+        // Already open in their window: the window comes forward, on the section asked for.
+        if (SettingsWindows.FirstOrDefault() is { } open)
+        {
+            if (section is { } wanted)
+            {
+                open.Show(wanted);
+            }
+
+            open.RequestActivate();
+            return;
+        }
+
+        var windowed = !Services.DeviceTraits.IsPhone;
         var dialog = _services.CreateSettings();
         dialog.Files ??= _services.Files;
-        dialog.CloseRequested += (_, _) => RemoveOverlay(dialog);
+        dialog.CloseRequested += (_, _) =>
+        {
+            if (SettingsWindows.Remove(dialog))
+            {
+                dialog.Dispose();
+            }
+            else
+            {
+                RemoveOverlay(dialog);
+            }
+        };
         // Settings read from a file: the page is opened again, on the values it now has.
         dialog.Restored += (_, _) => UiTasks.Observe(ReopenSettingsAsync(dialog));
         UiTasks.Observe(dialog.LoadStorageAsync());
         var accounts = CreateAccountsPage();
         await accounts.LoadAsync(CancellationToken.None);
-        accounts.ManageRequested += (_, id) => UiTasks.Observe(OpenAccountSettingsAsync(id, AccountSettingsSection.General));
-        accounts.AddAccountRequested += (_, _) => AddAccount();
+        accounts.ManageRequested += (_, id) =>
+        {
+            BringForwardFrom(dialog);
+            UiTasks.Observe(OpenAccountSettingsAsync(id, AccountSettingsSection.General));
+        };
+        accounts.AddAccountRequested += (_, _) =>
+        {
+            BringForwardFrom(dialog);
+            AddAccount();
+        };
         dialog.AccountsSection = accounts;
         var links = new HashSet<SettingsLink> { SettingsLink.AddAccount, SettingsLink.ManageAccounts };
         if (HasTemplates)
@@ -71,7 +110,23 @@ public sealed partial class ShellViewModel
             dialog.Show(shown);
         }
 
-        Overlay = dialog;
+        if (windowed)
+        {
+            SettingsWindows.Add(dialog);
+        }
+        else
+        {
+            Overlay = dialog;
+        }
+    }
+
+    /// <summary>A page asked for from the settings window opens in the main window, which comes forward.</summary>
+    private void BringForwardFrom(SettingsViewModel settings)
+    {
+        if (SettingsWindows.Contains(settings))
+        {
+            ActivateRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>A page asked for in the settings: it opens over them, and the settings come back when it closes.</summary>
@@ -99,7 +154,12 @@ public sealed partial class ShellViewModel
                 break;
         }
 
-        if (Overlay is { } page && !ReferenceEquals(page, settings))
+        if (SettingsWindows.Contains(settings))
+        {
+            // The settings stay in their window: the page opens in the main window, brought forward.
+            BringForwardFrom(settings);
+        }
+        else if (Overlay is { } page && !ReferenceEquals(page, settings))
         {
             ReturnTo(settings, page);
         }

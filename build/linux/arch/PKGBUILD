@@ -1,0 +1,38 @@
+# Maintainer: Lejiww <200924567+Lejiww@users.noreply.github.com>
+#
+# Repackages the linux-x64 release tarball of Shirmail for Arch Linux.
+# build/make-packages.py fills in @VERSION@ and @SHA256@ and writes the result to
+# artifacts/release/<version>/aur/PKGBUILD (then: makepkg --printsrcinfo > .SRCINFO).
+pkgname=shirmail-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Free and open source email client'
+arch=('x86_64')
+url='https://github.com/Lejiww/Shirmail'
+license=('AGPL-3.0-or-later')
+depends=('glibc' 'gcc-libs' 'icu' 'openssl' 'fontconfig' 'libx11' 'libice' 'libsm')
+optdepends=('libsecret: save account passwords (secret-tool)'
+            'webkit2gtk-4.1: rich text editor'
+            'libnotify: desktop notifications (notify-send)')
+provides=('shirmail')
+conflicts=('shirmail')
+options=('!strip' '!debug')
+source=("Shirmail-${pkgver}-linux-x64.tar.gz::https://github.com/Lejiww/Shirmail/releases/download/v${pkgver}/Shirmail-${pkgver}-linux-x64.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+  cd "$srcdir/shirmail"
+  install -d -m 0755 "$pkgdir/opt/shirmail" "$pkgdir/usr/bin"
+  cp -R app/. "$pkgdir/opt/shirmail/"
+  find "$pkgdir/opt/shirmail" -type d -exec chmod 0755 {} +
+  find "$pkgdir/opt/shirmail" -type f -exec chmod 0644 {} +
+  find "$pkgdir/opt/shirmail" -type f \( -name Shirmail -o -name '*.so' -o ! -name '*.*' \) -exec chmod 0755 {} +
+  printf 'arch\n' > "$pkgdir/opt/shirmail/package-kind"
+  chmod 0644 "$pkgdir/opt/shirmail/package-kind"
+  ln -s /opt/shirmail/Shirmail "$pkgdir/usr/bin/shirmail"
+  install -d -m 0755 "$pkgdir/usr/share/applications"
+  sed 's|@BINDIR@|/opt/shirmail|' shirmail.desktop > "$pkgdir/usr/share/applications/shirmail.desktop"
+  chmod 0644 "$pkgdir/usr/share/applications/shirmail.desktop"
+  install -D -m 0644 shirmail.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/shirmail.png"
+  install -D -m 0644 -t "$pkgdir/usr/share/licenses/shirmail" LICENSE NOTICE
+}

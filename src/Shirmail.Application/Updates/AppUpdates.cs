@@ -44,14 +44,46 @@ public interface IReleaseFeed
     Task DownloadAsync(ReleaseFile file, Stream destination, IProgress<long>? progress, CancellationToken cancellationToken);
 }
 
+/// <summary>What installing a new version looks like to the user.</summary>
+public enum UpdateInstallStyle
+{
+    /// <summary>Shirmail closes, puts the new version in place and opens again.</summary>
+    Restart,
+
+    /// <summary>The system asks for an administrator's password, installs the package, then Shirmail opens again.</summary>
+    SystemPassword,
+
+    /// <summary>The system's own installer takes over and asks the user (a phone).</summary>
+    SystemInstaller,
+}
+
+/// <summary>What became of a request to install a downloaded package.</summary>
+public enum UpdateInstallResult
+{
+    /// <summary>The installation is under way and needs Shirmail closed: it quits, and is started again once updated.</summary>
+    Quit,
+
+    /// <summary>The system took the package over and asks the user itself (a phone): Shirmail stays open.</summary>
+    HandedOver,
+
+    /// <summary>The user refused the authorization the system asked for: nothing changed.</summary>
+    Declined,
+    Failed,
+}
+
 /// <summary>
-/// How this copy of Shirmail replaces itself with a newer one. Not every copy can: a portable folder, a phone
-/// or a package of the system is updated by other means, and only told about the new version.
+/// How this copy of Shirmail replaces itself with a newer one: each way of installing it (installer, archive,
+/// application bundle, AppImage, package of the system, phone) has its own package and its own way of putting
+/// it in place. A copy that cannot (a build from the sources, a folder it may not write to) is only told
+/// about the new version.
 /// </summary>
 public interface IUpdateTarget
 {
-    /// <summary>This copy was installed by a package that can install the next one over it.</summary>
+    /// <summary>This copy can put the next version in place by itself.</summary>
     bool CanInstall { get; }
+
+    /// <summary>What the user sees once they ask for the installation.</summary>
+    UpdateInstallStyle Style => UpdateInstallStyle.Restart;
 
     /// <summary>The name of the package of <paramref name="version"/> for this copy.</summary>
     string PackageName(Version version);
@@ -59,8 +91,8 @@ public interface IUpdateTarget
     /// <summary>The folder downloaded packages are kept in.</summary>
     string DownloadDirectory { get; }
 
-    /// <summary>Starts the installation of a verified package; Shirmail must then quit. False when it could not start.</summary>
-    bool Launch(string packagePath);
+    /// <summary>Installs a verified package, or starts what will install it once Shirmail has quit.</summary>
+    Task<UpdateInstallResult> InstallAsync(string packagePath, CancellationToken cancellationToken);
 }
 
 public enum UpdateCheckStatus
@@ -207,19 +239,32 @@ public sealed partial class AppUpdates
         }
     }
 
-    /// <summary>Starts the installer of a package this class downloaded; the caller then quits Shirmail.</summary>
-    public bool Install(string packagePath)
+    /// <summary>Installs a package this class downloaded and verified; on <see cref="UpdateInstallResult.Quit"/> the caller quits Shirmail.</summary>
+    public async Task<UpdateInstallResult> InstallAsync(string packagePath, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(packagePath);
         if (!CanInstall || !File.Exists(packagePath) || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(packagePath)), Path.GetFullPath(_target!.DownloadDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return UpdateInstallResult.Failed;
         }
 
-        var started = _target.Launch(packagePath);
-        LogInstall(started);
-        return started;
+        UpdateInstallResult result;
+        try
+        {
+            result = await _target.InstallAsync(packagePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            LogInstallFailed(exception);
+            result = UpdateInstallResult.Failed;
+        }
+
+        LogInstall(result);
+        return result;
     }
+
+    /// <summary>What the user sees once they ask for the installation.</summary>
+    public UpdateInstallStyle Style => _target is { CanInstall: true } target ? target.Style : UpdateInstallStyle.Restart;
 
     /// <summary>The SHA-256 of <paramref name="name"/> in a list of checksums ("hash  name" per line), in hexadecimal.</summary>
     public static string? ExpectedHash(string checksums, string name)
@@ -275,6 +320,9 @@ public sealed partial class AppUpdates
     [LoggerMessage(Level = LogLevel.Information, Message = "Update download failed")]
     private partial void LogDownloadFailed(Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Update installer started: {Started}")]
-    private partial void LogInstall(bool started);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Update installation: {Result}")]
+    private partial void LogInstall(UpdateInstallResult result);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Update installation failed")]
+    private partial void LogInstallFailed(Exception exception);
 }

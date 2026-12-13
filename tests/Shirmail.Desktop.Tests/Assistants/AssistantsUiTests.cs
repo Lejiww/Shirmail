@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Shirmail.Application.Preferences;
+using Shirmail.Desktop.Services;
+using Shirmail.Desktop.Tests.Ui;
+using Shirmail.Desktop.ViewModels;
+using Shirmail.Mcp;
+
+namespace Shirmail.Desktop.Tests.Assistants;
+
+/// <summary>The Assistants settings, and the questions Shirmail asks before an assistant sends or deletes for good.</summary>
+public sealed class AssistantsUiTests
+{
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light, "en")]
+    [InlineData(AppTheme.Dark, "fr")]
+    public void The_settings_turn_assistants_on_choose_their_access_and_show_how_to_connect_one(AppTheme theme, string language)
+    {
+        using var harness = new UiHarness(language, theme);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
+        settings.Show(SettingsSection.Assistants);
+        UiHarness.Run(() => Task.Delay(200));
+        UiHarness.Pump();
+
+        Assert.False(harness.Session.Current.AssistantsEnabled);
+        Assert.Equal(harness.Localizer["settings.assistants.status.Off"], UiHarness.Find<TextBlock>(window, "AssistantStatus").Text);
+        Assert.False(UiHarness.Find<ComboBox>(window, "AssistantAccessBox").IsEffectivelyEnabled);
+
+        UiHarness.Find<ToggleSwitch>(window, "AssistantsEnabledBox").IsChecked = true;
+        UiHarness.Pump();
+        Assert.True(harness.Session.Current.AssistantsEnabled);
+        Assert.Equal(AssistantAccess.Organize, settings.SelectedAssistantAccess!.Value);
+        Assert.False(UiHarness.Find<StackPanel>(window, "AssistantConfirmRow").IsVisible);
+        Assert.Equal(harness.Localizer["settings.assistants.status.Waiting"], settings.AssistantStatusText);
+
+        settings.SelectedAssistantAccess = settings.AssistantAccessOptions.Single(o => o.Value == AssistantAccess.Full);
+        UiHarness.Pump();
+        Assert.Equal(AssistantAccess.Full, harness.Session.Current.AssistantAccess);
+        Assert.True(UiHarness.Find<StackPanel>(window, "AssistantConfirmRow").IsVisible);
+        Assert.Equal(harness.Localizer["settings.assistants.access.Full.text"], UiHarness.Find<TextBlock>(window, "AssistantAccessText").Text);
+
+        Assert.Equal($"\"{UiHarness.AssistantProgram}\" mcp", UiHarness.Find<SelectableTextBlock>(window, "AssistantCommand").Text);
+        var config = JsonNode.Parse(settings.AssistantConfigText)!;
+        Assert.Equal(UiHarness.AssistantProgram, (string?)config["mcpServers"]!["shirmail"]!["command"]);
+        Assert.Equal("mcp", (string?)config["mcpServers"]!["shirmail"]!["args"]![0]);
+
+        // An assistant connects and works: the activity shows it at once.
+        using (harness.AssistantActivity.Connect())
+        {
+            harness.AssistantActivity.Record("list_accounts", ActivityOutcome.Done);
+            harness.AssistantActivity.Record("send_message", ActivityOutcome.Refused);
+            UiHarness.Pump();
+            Assert.Equal(harness.Localizer.Plural("settings.assistants.status.Connected", 1), settings.AssistantStatusText);
+            Assert.Equal(2, settings.AssistantActivityRows.Count);
+            Assert.True(UiHarness.Find<ItemsControl>(window, "AssistantActivityList").IsVisible);
+            UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-assistants-{theme.ToString().ToLowerInvariant()}-{language}");
+        }
+
+        UiHarness.Pump();
+        Assert.Equal(harness.Localizer["settings.assistants.status.Waiting"], settings.AssistantStatusText);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shirmail_asks_in_its_window_before_an_assistant_sends_and_the_answer_decides(bool approve)
+    {
+        using var harness = new UiHarness();
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var gate = new AssistantGate(harness.Session, harness.Localizer) { Shell = shell };
+
+        var answer = gate.ApproveSendAsync(new SendApproval("helene@example.org", "lea@example.org", string.Empty, string.Empty, "Lunch", "Tomorrow at noon?"), CancellationToken.None);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "question shown");
+        var question = (ConfirmViewModel)shell.Overlay!;
+        Assert.Equal(harness.Localizer["assistants.approve.send.title"], question.Title);
+        Assert.Contains("lea@example.org", question.Message, StringComparison.Ordinal);
+        Assert.Contains("Tomorrow at noon?", question.Message, StringComparison.Ordinal);
+        Assert.Equal(harness.Localizer["assistants.approve.send.confirm"], question.ConfirmLabel);
+        UiHarness.Pump();
+        if (approve)
+        {
+            UiHarness.Capture(window, "assistant-approve-send");
+        }
+
+        (approve ? question.ConfirmCommand : question.CancelCommand).Execute(null);
+        Assert.Equal(approve, UiHarness.Run(() => answer));
+        UiHarness.WaitUntil(() => shell.Overlay is null, "question gone");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_question_nobody_answers_is_a_refusal_and_a_deletion_for_good_says_what_goes()
+    {
+        using var harness = new UiHarness();
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var gate = new AssistantGate(harness.Session, harness.Localizer) { Shell = shell };
+
+        using var stop = new CancellationTokenSource();
+        var answer = gate.ApproveRemovalAsync(new RemovalApproval(RemovalKind.Folder, 12, "Projects/Old"), stop.Token);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "question shown");
+        var question = (ConfirmViewModel)shell.Overlay!;
+        Assert.True(question.IsDestructive);
+        Assert.Contains("Projects/Old", question.Message, StringComparison.Ordinal);
+        Assert.Contains("12", question.Message, StringComparison.Ordinal);
+
+        stop.Cancel();
+        Assert.False(UiHarness.Run(() => answer));
+        UiHarness.WaitUntil(() => shell.Overlay is null, "question closed");
+
+        var messages = gate.ApproveRemovalAsync(new RemovalApproval(RemovalKind.Messages, 3, string.Empty), CancellationToken.None);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "second question");
+        Assert.Equal(harness.Localizer.Plural("assistants.approve.messages.message", 3), ((ConfirmViewModel)shell.Overlay!).Message);
+        ((ConfirmViewModel)shell.Overlay!).CancelCommand.Execute(null);
+        Assert.False(UiHarness.Run(() => messages));
+
+        // Without a window, nothing is approved.
+        Assert.False(UiHarness.Run(() => new AssistantGate(harness.Session, harness.Localizer).ApproveSendAsync(new SendApproval("a", "b", "", "", "s", "b"), CancellationToken.None)));
+        window.Close();
+    }
+}

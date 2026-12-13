@@ -144,6 +144,10 @@ public sealed partial class MailboxViewModel
     [RelayCommand]
     private void SortBy(MessageOrder order) => Order = order;
 
+    /// <summary>The Date column of the table: newest first, then oldest first.</summary>
+    [RelayCommand]
+    private void SortByDate() => Order = Order == MessageOrder.Newest ? MessageOrder.Oldest : MessageOrder.Newest;
+
     /// <summary>
     /// Headings by period in a date order (off by default: in a very long list, rows of different heights make the
     /// position kept during a background refresh less exact). The other orders always show their headings.

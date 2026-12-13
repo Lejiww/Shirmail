@@ -114,6 +114,80 @@ public sealed class CleanupUiTests
     }
 
     [AvaloniaFact]
+    public void Clearing_a_sender_leaves_an_address_that_only_contains_it()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        harness.Server["INBOX"].Add("VIP Deals", "vip-offers@deals.test", "Members only", "Hello.", UiHarness.Now.AddDays(-3));
+        UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
+        var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
+        UiHarness.Run(() => page.AnalyseCommand.ExecuteAsync(null));
+
+        Confirmed(shell, page.TrashSenderCommand.ExecuteAsync(page.Senders.Single(s => s.Address == "offers@deals.test")));
+
+        Assert.Equal(12, harness.Server["Trash"].Messages.Count);
+        Assert.Contains(harness.Server["INBOX"].Messages.Values, m => m.Message.From?.Address == "vip-offers@deals.test");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Every_sender_analysed_is_searched_and_sorted_not_only_the_first_rows()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var inbox = harness.Server["INBOX"];
+        for (var i = 0; i < CleanupViewModel.SendersShown + 20; i++)
+        {
+            inbox.Add($"Letter {i}", $"letter{i}@news.test", "Issue", "Read.", UiHarness.Now.AddDays(-i % 30), seen: true);
+            inbox.Add($"Letter {i}", $"letter{i}@news.test", "Issue", "Read.", UiHarness.Now.AddDays(-i % 30), seen: true);
+        }
+
+        // Five messages only, but the largest ones, and all unread.
+        for (var i = 0; i < 5; i++)
+        {
+            inbox.Add("Big Files", "big@files.test", "Scans", new string('x', 200_000), UiHarness.Now.AddDays(-1));
+        }
+
+        UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
+        var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
+        UiHarness.Run(() => page.AnalyseCommand.ExecuteAsync(null));
+        UiHarness.Pump();
+
+        Assert.Equal(CleanupViewModel.SendersShown, page.Senders.Count);
+        Assert.True(page.HasMoreSenders);
+        Assert.True(UiHarness.Find<TextBlock>(window, "MoreSenders").IsVisible);
+
+        page.SelectedSenderSort = page.SenderSorts.Single(s => s.Value == SenderSort.Size);
+        Assert.Equal("big@files.test", page.Senders[0].Address);
+        page.SelectedSenderSort = page.SenderSorts.Single(s => s.Value == SenderSort.Unread);
+        Assert.Equal("offers@deals.test", page.Senders[0].Address);
+
+        // A sender beyond the rows shown is found by the search.
+        page.SelectedSenderSort = page.SenderSorts.Single(s => s.Value == SenderSort.Count);
+        page.SenderSearch = $"letter{CleanupViewModel.SendersShown + 19}@";
+        Assert.Equal($"letter{CleanupViewModel.SendersShown + 19}@news.test", Assert.Single(page.Senders).Address);
+        Assert.False(page.HasMoreSenders);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Old_and_large_mail_each_show_their_own_choice_for_starred_messages()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
+        var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
+
+        page.KeepStarred = false;
+        Assert.True(page.LargeKeepStarred, "unticked on Old mail, still kept on Large mail");
+        page.ShowTabCommand.Execute(CleanupTab.Large);
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<CheckBox>(window, "LargeKeepStarred").IsVisible);
+        Assert.True(UiHarness.Find<CheckBox>(window, "LargeKeepStarred").IsChecked);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Actions_on_several_senders_are_queued_one_after_the_other_without_holding_the_page()
     {
         var (harness, shell, window) = Open();

@@ -20,6 +20,7 @@ public enum SettingsSection
     Organize,
     Downloads,
     Accounts,
+    Assistants,
     About,
 }
 

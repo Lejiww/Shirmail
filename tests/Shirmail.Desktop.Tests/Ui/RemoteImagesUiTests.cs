@@ -222,7 +222,7 @@ public sealed class RemoteImagesUiTests
         var (harness, shell, window, _) = OpenNewsletter(theme: theme);
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = (SettingsViewModel)shell.Overlay!;
+        var settings = shell.OpenedSettings!;
         settings.Show(SettingsSection.Reading);
         UiHarness.Pump();
 
@@ -232,7 +232,7 @@ public sealed class RemoteImagesUiTests
         Assert.True(UiHarness.Find<Border>(window, "RemoteImagesWarning").IsVisible);
         UiHarness.Find<ToggleSwitch>(window, "WarnTrackersBox").BringIntoView();
         UiHarness.Pump();
-        UiHarness.Capture(window, $"settings-privacy-{theme.ToString().ToLowerInvariant()}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-privacy-{theme.ToString().ToLowerInvariant()}");
 
         settings.LoadRemoteImages = true;
         settings.BlockTrackingPixels = false;

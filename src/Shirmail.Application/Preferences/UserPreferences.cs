@@ -15,6 +15,33 @@ public enum UiDensity
 {
     Comfortable,
     Compact,
+
+    /// <summary>Taller rows, more room around each message.</summary>
+    Spacious,
+}
+
+/// <summary>Where a message opens: next to the list, under it, or in its place.</summary>
+public enum MailLayout
+{
+    /// <summary>The list on the left, the message on the right.</summary>
+    Classic,
+
+    /// <summary>The list on top, the message under it.</summary>
+    ReadingBelow,
+
+    /// <summary>The list fills the window; a message opens in its place.</summary>
+    ListOnly,
+
+    /// <summary>One line per message, in columns; a message opens in place of the list.</summary>
+    Table,
+}
+
+/// <summary>Lines of the beginning of each message shown under its subject in the list.</summary>
+public enum PreviewLines
+{
+    Off,
+    One,
+    Two,
 }
 
 /// <summary>Folders whose messages are downloaded ahead.</summary>
@@ -97,6 +124,33 @@ public sealed record UserPreferences
     public string Language { get; init; } = DefaultLanguage;
 
     public UiDensity Density { get; init; } = UiDensity.Comfortable;
+
+    /// <summary>Where a message opens (Settings, Appearance).</summary>
+    public MailLayout Layout { get; init; } = MailLayout.Classic;
+
+    /// <summary>Lines of the beginning of each message under its subject in the list.</summary>
+    public PreviewLines Preview { get; init; } = PreviewLines.One;
+
+    /// <summary>The round picture or initial in front of each row of the list.</summary>
+    public bool SenderPictures { get; init; } = true;
+
+    /// <summary>How the Stacks page groups messages, orders its stacks, which folders it reads and how far back.</summary>
+    public Mail.StackGrouping StacksGrouping { get; init; } = Mail.StackGrouping.Sender;
+
+    public Mail.StackOrder StacksOrder { get; init; } = Mail.StackOrder.Latest;
+
+    public Mail.StackScope StacksScope { get; init; } = Mail.StackScope.Inboxes;
+
+    /// <summary>Stacks kept at the top of the Stacks page ("grouping:key").</summary>
+    public IReadOnlyList<string> PinnedStacks { get; init; } = [];
+
+    public const int MaxPinnedStacks = 200;
+
+    /// <summary>Height of the list when the message opens under it (0: the height of the design).</summary>
+    public double MessageListHeight { get; init; }
+
+    public const double MinMessageListHeight = 140;
+    public const double MaxMessageListHeight = 1400;
 
     public double TextScale { get; init; } = 1.0;
 
@@ -214,6 +268,15 @@ public sealed record UserPreferences
     /// <summary>A newer version is downloaded as soon as it is found (it is installed only when asked).</summary>
     public bool UpdateAutoDownload { get; init; } = true;
 
+    /// <summary>AI assistants may reach the mailboxes through the MCP server of Shirmail (off until the user turns it on).</summary>
+    public bool AssistantsEnabled { get; init; }
+
+    /// <summary>What an assistant may do once allowed.</summary>
+    public AssistantAccess AssistantAccess { get; init; } = AssistantAccess.Organize;
+
+    /// <summary>A message an assistant writes leaves only once the user has approved it in Shirmail.</summary>
+    public bool AssistantConfirmsSending { get; init; } = true;
+
     /// <summary>The notice "Shirmail keeps running" was shown once, the first time the window was closed.</summary>
     public bool TrayHintShown { get; init; }
 
@@ -273,6 +336,15 @@ public sealed record UserPreferences
         UndoSendSeconds = Math.Clamp(UndoSendSeconds, 0, MaxUndoSendSeconds),
         Theme = Enum.IsDefined(Theme) ? Theme : AppTheme.System,
         Density = Enum.IsDefined(Density) ? Density : UiDensity.Comfortable,
+        Layout = Enum.IsDefined(Layout) ? Layout : MailLayout.Classic,
+        StacksGrouping = Enum.IsDefined(StacksGrouping) ? StacksGrouping : Mail.StackGrouping.Sender,
+        StacksOrder = Enum.IsDefined(StacksOrder) ? StacksOrder : Mail.StackOrder.Latest,
+        StacksScope = Enum.IsDefined(StacksScope) ? StacksScope : Mail.StackScope.Inboxes,
+        PinnedStacks = PinnedStacks is null ? [] : [.. PinnedStacks.Where(k => !string.IsNullOrWhiteSpace(k) && k.Length <= 400).Distinct(StringComparer.Ordinal).Take(MaxPinnedStacks)],
+        Preview = Enum.IsDefined(Preview) ? Preview : PreviewLines.One,
+        MessageListHeight = double.IsFinite(MessageListHeight) && MessageListHeight > 0
+            ? Math.Clamp(MessageListHeight, MinMessageListHeight, MaxMessageListHeight)
+            : 0,
         Language = string.IsNullOrWhiteSpace(Language) || Language.Length > 35 ? DefaultLanguage : Language.Trim(),
         MessageListWidth = double.IsFinite(MessageListWidth) && MessageListWidth > 0
             ? Math.Clamp(MessageListWidth, MinMessageListWidth, MaxMessageListWidth)

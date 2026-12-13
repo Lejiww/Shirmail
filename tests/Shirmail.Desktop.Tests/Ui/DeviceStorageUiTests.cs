@@ -18,13 +18,16 @@ public sealed class DeviceStorageUiTests
     public void The_messages_kept_are_counted_then_freed_and_read_again_from_the_server(AppTheme theme, string language)
     {
         using var harness = new UiHarness(language, theme);
+
+        // Only the messages read are kept here: a download ahead running in the background would fill the copy again.
+        harness.Session.Current = harness.Session.Current with { DownloadAhead = false };
         UiHarness.Run(harness.AddAccountAsync);
         var shell = harness.CreateShell();
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         var mailbox = shell.Mailbox!;
 
-        // Messages read (and those downloaded ahead): their content is kept on this device.
+        // Messages read: their content is kept on this device.
         foreach (var message in mailbox.Messages.Take(2).ToList())
         {
             mailbox.SelectedMessage = message;
@@ -35,7 +38,7 @@ public sealed class DeviceStorageUiTests
         var kept = Assert.Single(UiHarness.Run(() => harness.MailStore.GetStoredContentAsync(CancellationToken.None)));
         Assert.True(kept.Messages >= 2 && kept.Bytes > 0);
         UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Downloads));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.WaitUntil(() => settings.StorageItems.Count == 1, "storage measured");
         var item = settings.StorageItems[0];
         Assert.Equal("helene@example.org", item.Address);
@@ -44,7 +47,7 @@ public sealed class DeviceStorageUiTests
         Assert.StartsWith(kept.Messages.ToString(System.Globalization.CultureInfo.InvariantCulture), item.Kept, StringComparison.Ordinal);
         UiHarness.Pump();
         Assert.True(UiHarness.Find<StackPanel>(window, "StorageGroup").IsEffectivelyVisible);
-        UiHarness.Capture(window, $"settings-storage-{theme.ToString().ToLowerInvariant()}-{language}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-storage-{theme.ToString().ToLowerInvariant()}-{language}");
 
         UiHarness.Run(() => settings.FreeStorageCommand.ExecuteAsync(item));
         Assert.False(Assert.Single(settings.StorageItems).CanFree);

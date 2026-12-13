@@ -140,7 +140,7 @@ public sealed class PhoneShowcaseScreenshotTests
 
         UiHarness.Run(() => shell.OpenUpdatesCommand.ExecuteAsync(null));
         UiHarness.Pump();
-        Assert.IsType<SettingsViewModel>(shell.Overlay);
+        Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.Capture(window, "phone-settings-updates");
 
         // The group fits the screen: no button nor text runs out of it.
@@ -223,7 +223,7 @@ public sealed class PhoneShowcaseScreenshotTests
         using var _ = harness;
         UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.General));
         UiHarness.Pump();
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.Run(() => settings.BackupSettingsCommand.ExecuteAsync(null));
         UiHarness.Pump();
         var group = UiHarness.Find<StackPanel>(window, "BackupGroup");
@@ -249,7 +249,7 @@ public sealed class PhoneShowcaseScreenshotTests
         mailbox.SelectedMessage = mailbox.Messages[0];
         UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
         UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Downloads));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.WaitUntil(() => settings.StorageItems.Count > 0, "storage measured");
         UiHarness.Pump();
         var group = UiHarness.Find<StackPanel>(window, "StorageGroup");

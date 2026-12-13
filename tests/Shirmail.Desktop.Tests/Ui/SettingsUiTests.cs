@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Desktop.Views;
 
 namespace Shirmail.Desktop.Tests.Ui;
 
@@ -23,9 +24,9 @@ public sealed class SettingsUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
 
-        Assert.Equal(9, settings.Sections.Count);
+        Assert.Equal(10, settings.Sections.Count);
         Assert.Equal(SettingsSection.General, settings.SelectedSection!.Section);
         foreach (var section in settings.Sections)
         {
@@ -35,7 +36,7 @@ public sealed class SettingsUiTests
             var page = UiHarness.Find<StackPanel>(window, $"{section.Section}Page");
             Assert.True(page.IsVisible);
             Assert.Equal(section.Title, UiHarness.Find<TextBlock>(window, "SectionTitle").Text);
-            UiHarness.Capture(window, $"settings-{section.Section.ToString().ToLowerInvariant()}-{theme.ToString().ToLowerInvariant()}-{language}");
+            UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-{section.Section.ToString().ToLowerInvariant()}-{theme.ToString().ToLowerInvariant()}-{language}");
         }
 
         window.Close();
@@ -49,13 +50,13 @@ public sealed class SettingsUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
 
         settings.SearchText = "tracking";
         UiHarness.Pump();
         Assert.Equal([SettingsSection.Reading], settings.Sections.Where(s => s.IsMatch).Select(s => s.Section));
         Assert.Equal(SettingsSection.Reading, settings.SelectedSection!.Section);
-        UiHarness.Capture(window, "settings-search");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-search");
 
         settings.SearchText = "TEXT size"; // capitals ignored, every word needed
         Assert.Equal([SettingsSection.Appearance], settings.Sections.Where(s => s.IsMatch).Select(s => s.Section));
@@ -79,7 +80,7 @@ public sealed class SettingsUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         settings.Show(SettingsSection.Appearance);
 
         Assert.True(settings.IsDefaultTextSize);
@@ -106,7 +107,7 @@ public sealed class SettingsUiTests
     }
 
     [AvaloniaFact]
-    public void Pages_open_from_the_settings_and_come_back_to_them()
+    public void Pages_open_from_the_settings_in_the_main_window_and_the_settings_stay_in_theirs()
     {
         using var harness = new UiHarness();
         UiHarness.Run(harness.AddAccountAsync);
@@ -114,27 +115,47 @@ public sealed class SettingsUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         Assert.True(settings.HasTemplates && settings.HasRules && settings.HasSenders && settings.HasCleanup);
+
+        // The settings are a window of their own, and the main window stays free.
+        Assert.Same(settings, Assert.Single(shell.SettingsWindows));
+        Assert.Null(shell.Overlay);
+        var settingsWindow = Assert.Single(window.ChildWindows.OfType<SettingsWindow>());
+        Assert.True(settingsWindow.IsVisible);
+        Assert.False(UiHarness.Find<Button>(UiHarness.Find<SettingsView>(settingsWindow, "SettingsWindowView"), "CloseButton").IsVisible, "the window has its own close button");
 
         settings.Show(SettingsSection.Writing);
         settings.OpenCommand.Execute(SettingsLink.Templates);
         UiHarness.WaitUntil(() => shell.Overlay is TemplatesViewModel, "templates shown");
         ((TemplatesViewModel)shell.Overlay!).CloseCommand.Execute(null);
-        UiHarness.WaitUntil(() => ReferenceEquals(shell.Overlay, settings), "settings back");
+        UiHarness.Pump();
+        Assert.Null(shell.Overlay);
+        Assert.Same(settings, shell.OpenedSettings);
         Assert.Equal(SettingsSection.Writing, settings.SelectedSection!.Section);
 
         settings.OpenCommand.Execute(SettingsLink.AddAccount);
         UiHarness.Pump();
         Assert.IsType<WelcomeViewModel>(shell.Overlay).LaterCommand.Execute(null);
         UiHarness.Pump();
-        Assert.Same(settings, shell.Overlay);
+        Assert.Same(settings, shell.OpenedSettings);
+
+        // Asked for again, the same window comes forward on the section asked for.
+        UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Downloads));
+        Assert.Same(settings, Assert.Single(shell.SettingsWindows));
+        Assert.Equal(SettingsSection.Downloads, settings.SelectedSection!.Section);
 
         // The signature link shows the accounts, each with its "Manage" button.
         settings.ShowSectionCommand.Execute(SettingsSection.Accounts);
         UiHarness.Pump();
         Assert.True(UiHarness.Find<StackPanel>(window, "AccountsPage").IsVisible);
         Assert.Single(settings.AccountsSection!.Items);
+
+        // Closed with its window button, the settings are gone; opened again, a new window.
+        settingsWindow.Close();
+        UiHarness.Pump();
+        Assert.Empty(shell.SettingsWindows);
+        Assert.Null(shell.OpenedSettings);
         window.Close();
     }
 }

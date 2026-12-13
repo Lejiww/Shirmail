@@ -169,7 +169,7 @@ public sealed class OAuthScreenshotTests
         Assert.Equal("Signs in with Google.", item.SignInText);
         UiHarness.Pump();
         Assert.True(UiHarness.Find<Border>(window, "SignInGroup").IsVisible);
-        UiHarness.Capture(window, "settings-oauth-account");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-oauth-account");
 
         item.ReconnectCommand.Execute(null);
         UiHarness.Pump();

@@ -165,7 +165,7 @@ internal sealed class TestMailServer : IImapSessionFactory
         /// <summary>The "to" of every message added to this folder.</summary>
         public MailboxAddress Recipient { get; set; } = new("Hélène", "helene@example.org");
 
-        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null)
+        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null, MailKind? kind = null, string? listId = null)
         {
             var uid = Messages.Keys.DefaultIfEmpty(0u).Max() + 1;
             var marks = (seen ? MessageMarks.Seen : MessageMarks.None) | (flagged ? MessageMarks.Flagged : MessageMarks.None);
@@ -174,6 +174,10 @@ internal sealed class TestMailServer : IImapSessionFactory
                 {
                     InReplyTo = inReplyTo,
                     References = inReplyTo is null ? [] : [inReplyTo],
+
+                    // As a real server read with its headers: a kind for every message.
+                    Kind = kind ?? MailKinds.Classify(address, new MailKindHeaders(listId, null, null, null, null)),
+                    ListId = listId,
                 },
                 new RemoteContent(body, html is not null, [], attachments ?? [], html, blockedImages) { Calendar = calendar });
         }

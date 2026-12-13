@@ -62,6 +62,7 @@ Every visible text comes from a JSON language file in [`src/Shirmail.Desktop/lan
 - To add a language, drop a `<code>.json` file (for example `de.json`) next to `en.json`. It is discovered automatically: no code change and no rebuild needed.
 - Keep the keys identical to `en.json`; only translate the values. A missing key falls back to English.
 - When a change adds or renames a key in `en.json`, update the other language files in the same pull request when you can.
+- Check a file with `python tools/check-translation.py <code>` (or `--all`): missing and unused keys, `{placeholders}`, plural forms. The full guide for translators is [TRANSLATING.md](TRANSLATING.md).
 
 ## Pull requests
 

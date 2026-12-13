@@ -58,11 +58,11 @@ public sealed class AppearanceService
         ("Width.Navigation.Collapsed", 60),
     ];
 
-    internal static readonly (string Key, double Comfortable, double Compact)[] DensitySizes =
+    internal static readonly (string Key, double Comfortable, double Compact, double Spacious)[] DensitySizes =
     [
-        ("Size.NavItem", 34, 28),
-        ("Size.MessageRow", 62, 52),
-        ("Size.Avatar", 30, 26),
+        ("Size.NavItem", 34, 28, 38),
+        ("Size.MessageRow", 62, 52, 84),
+        ("Size.Avatar", 30, 26, 36),
     ];
 
     /// <summary>The accent of the design in the theme shown (read while the settings give no colour).</summary>
@@ -152,10 +152,15 @@ public sealed class AppearanceService
             Set(app, key, Math.Round(baseSize * growth, 1));
         }
 
-        var compact = normalized.Density == UiDensity.Compact;
-        foreach (var (key, comfortable, compactSize) in DensitySizes)
+        foreach (var (key, comfortable, compact, spacious) in DensitySizes)
         {
-            Set(app, key, (compact ? compactSize : comfortable) * growth);
+            var size = normalized.Density switch
+            {
+                UiDensity.Compact => compact,
+                UiDensity.Spacious => spacious,
+                _ => comfortable,
+            };
+            Set(app, key, size * growth);
         }
     }
 }

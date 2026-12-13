@@ -160,9 +160,9 @@ public sealed class ShellScreenshotTests
         var window = harness.ShowMainWindow(shell);
 
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.Pump();
-        UiHarness.Capture(window, "settings-light");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-light");
 
         settings.SelectedTheme = settings.ThemeOptions.Single(o => o.Value == AppTheme.Dark);
         settings.SelectedLanguage = settings.Languages.Single(l => l.Code == "fr");
@@ -174,7 +174,7 @@ public sealed class ShellScreenshotTests
         Assert.Equal(AppTheme.Dark, harness.Store.Saved?.Theme);
         Assert.Equal("fr", harness.Store.Saved?.Language);
         Assert.Contains("Based on Shirmail, created by Lejiww", UiHarness.Find<TextBlock>(window, "Attribution").Text, StringComparison.Ordinal);
-        UiHarness.Capture(window, "settings-dark-fr");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-dark-fr");
 
         harness.Appearance.Apply(new UserPreferences());
     }
@@ -186,12 +186,12 @@ public sealed class ShellScreenshotTests
         var shell = harness.CreateShell();
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         var opened = new List<Uri>();
         settings.OpenWebRequested += (_, page) => opened.Add(page);
         settings.SelectedSection = settings.Sections.Last();
         UiHarness.Pump();
-        UiHarness.Capture(window, "settings-about-light");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-about-light");
 
         var sponsors = UiHarness.Find<Button>(window, "SponsorsButton");
         var liberapay = UiHarness.Find<Button>(window, "SupportButton");

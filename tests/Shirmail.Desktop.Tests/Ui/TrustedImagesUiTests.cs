@@ -131,12 +131,12 @@ public sealed class TrustedImagesUiTests
         Assert.True(UiHarness.Find<Button>(window, "LoadImagesButton").IsVisible);
 
         UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Reading));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         UiHarness.Settle(250);
         var sender = Assert.Single(settings.ImageSenders);
         Assert.Equal("news@tech.example.org", sender.Address);
         Assert.True(UiHarness.Find<ItemsControl>(window, "ImageSendersList").IsVisible);
-        UiHarness.Capture(window, "settings-image-senders");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-image-senders");
 
         settings.RemoveImageSenderCommand.Execute(sender);
         UiHarness.Pump();

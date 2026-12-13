@@ -166,9 +166,9 @@ public sealed class ShellRobustnessUiTests
         var answer = shell.ConfirmAsync("Title", "Message", "OK", destructive: true);
         Assert.IsType<ConfirmViewModel>(shell.Overlay);
 
-        UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
+        UiHarness.Run(() => shell.OpenRulesPageCommand.ExecuteAsync(null));
 
-        Assert.IsType<SettingsViewModel>(shell.Overlay);
+        Assert.IsType<RulesViewModel>(shell.Overlay);
         Assert.True(answer.IsCompleted);
         Assert.False(UiHarness.Run(() => answer));
         window.Close();

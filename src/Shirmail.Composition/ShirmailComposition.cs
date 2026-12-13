@@ -24,6 +24,8 @@ using Shirmail.Infrastructure.Platform.Logging;
 using Shirmail.Infrastructure.Platform.OAuth;
 using Shirmail.Infrastructure.Platform.Secrets;
 using Shirmail.Infrastructure.Platform.Updates;
+using Shirmail.Infrastructure.Platform.Assistants;
+using Shirmail.Mcp;
 using Shirmail.Infrastructure.Platform;
 using Shirmail.Infrastructure.Storage;
 
@@ -108,7 +110,7 @@ public static class ShirmailComposition
         services.AddSingleton<IOneClickUnsubscriber, HttpOneClickUnsubscriber>();
         // A package is tens of megabytes: its download gets the time a slow line needs.
         services.AddSingleton<IReleaseFeed>(_ => new GitHubReleaseFeed(new HttpClient { Timeout = TimeSpan.FromMinutes(20) }));
-        services.TryAddSingleton<IUpdateTarget>(sp => new InstallerUpdateTarget(sp.GetRequiredService<AppDataPaths>()));
+        services.TryAddSingleton<IUpdateTarget>(sp => UpdateTargets.ForThisCopy(sp.GetRequiredService<AppDataPaths>()));
         services.AddSingleton(sp => new AppUpdates(sp.GetRequiredService<IReleaseFeed>(), sp.GetService<IUpdateTarget>(), sp.GetRequiredService<ILogger<AppUpdates>>()));
         services.AddSingleton<IUnsubscribeQueueStore, SqliteUnsubscribeQueueStore>();
 
@@ -195,6 +197,8 @@ public static class ShirmailComposition
 
         var updates = new UpdateViewModel(services.GetRequiredService<AppUpdates>(), session, localizer, UpdateViewModel.AppVersion(), services.GetRequiredService<TimeProvider>());
 
+        var assistants = CreateAssistants(services, session, localizer);
+
         AddAccountViewModel CreateAddAccount() => new(
             services.GetRequiredService<DiscoverAccountSettings>(),
             services.GetRequiredService<TestAccountConnection>(),
@@ -211,6 +215,9 @@ public static class ShirmailComposition
             Startup = services.GetRequiredService<IStartupRegistration>(),
             Updates = updates,
             Storage = services.GetRequiredService<DeviceStorage>(),
+            LanguageCatalog = services.GetRequiredService<LanguageCatalog>(),
+            AssistantActivity = assistants.Activity,
+            AssistantProgram = AssistantProgram(),
         };
 
         var shellServices = new ShellServices(
@@ -257,6 +264,73 @@ public static class ShirmailComposition
             HtmlEditor = htmlEditor,
             Updates = updates,
         };
-        return new DesktopStartup(localizer, session, appearance, () => new ShellViewModel(shellServices), services.GetRequiredService<IDesktopNotifier>() as ISystemTray);
+        return new DesktopStartup(localizer, session, appearance, () =>
+        {
+            var shell = new ShellViewModel(shellServices);
+            assistants.Gate.Shell = shell;
+            return shell;
+        }, services.GetRequiredService<IDesktopNotifier>() as ISystemTray);
+    }
+
+    /// <summary>
+    /// The MCP server assistants reach Shirmail through: the tools over the same use cases as the windows, and the
+    /// local pipe, listened to only while the user allows assistants (never on a phone).
+    /// </summary>
+    private static (AssistantGate Gate, AssistantActivity Activity) CreateAssistants(IServiceProvider services, PreferencesSession session, Localizer localizer)
+    {
+        var time = services.GetRequiredService<TimeProvider>();
+        var gate = new AssistantGate(session, localizer);
+        var activity = new AssistantActivity(time);
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+        {
+            return (gate, activity);
+        }
+
+        var mailbox = new MailboxServices(
+            services.GetRequiredService<AccountQueries>(),
+            services.GetRequiredService<MailQueries>(),
+            services.GetRequiredService<MessageActions>(),
+            services.GetRequiredService<ManageFolders>(),
+            services.GetRequiredService<SearchMessages>(),
+            services.GetRequiredService<SynchronizeAccount>(),
+            services.GetRequiredService<Composer>(),
+            services.GetRequiredService<SendMessage>(),
+            services.GetRequiredService<IQuoteTexts>(),
+            services.GetRequiredService<SnoozeMessages>(),
+            services.GetRequiredService<SenderLists>(),
+            services.GetRequiredService<Unsubscriber>(),
+            services.GetRequiredService<AttachmentDownloads>(),
+            services.GetRequiredService<MailRules>(),
+            services.GetService<IRuleScriptEngine>(),
+            gate,
+            gate,
+            time);
+        var mailTools = new MailboxTools(mailbox);
+        var server = new McpServer(
+            [.. mailTools.All(), .. new RuleTools(mailbox, mailTools).All()],
+            gate,
+            activity,
+            UpdateViewModel.AppVersion().ToString(3),
+            services.GetRequiredService<ILogger<McpServer>>());
+        var host = new AssistantPipeHost(
+            services.GetRequiredService<AppDataPaths>().Root,
+            (pipe, cancellationToken) => server.RunAsync(pipe, pipe, cancellationToken),
+            services.GetRequiredService<ILogger<AssistantPipeHost>>());
+        void Apply() => UiTasks.Observe(host.SetListeningAsync(session.Current.AssistantsEnabled));
+        session.Changed += (_, _) => Apply();
+        Apply();
+        return (gate, activity);
+    }
+
+    /// <summary>The command an assistant starts: the AppImage, the command of a system package, or this program.</summary>
+    private static string AssistantProgram()
+    {
+        if (Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } appImage)
+        {
+            return appImage;
+        }
+
+        var program = Environment.ProcessPath ?? string.Empty;
+        return program.StartsWith("/opt/shirmail/", StringComparison.Ordinal) && File.Exists("/usr/bin/shirmail") ? "/usr/bin/shirmail" : program;
     }
 }

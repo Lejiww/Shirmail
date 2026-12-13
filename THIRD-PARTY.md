@@ -32,6 +32,9 @@ All the licenses below are compatible with the AGPL-3.0-or-later. Any new depend
 | SQLite | 3.x | Public domain | Local database | yes |
 | GreenMail (Docker image `greenmail/standalone:2.1.14`) | 2.1.14 | Apache-2.0 | IMAP/SMTP server for integration tests | no (tests only) |
 | Inno Setup | 6.x | Inno Setup License (free, permissive) | Builds the Windows installer (locally) | no (build tool) |
+| appimagetool | 1.9.1 (SHA-256 checked in `build/linux/Dockerfile`) | MIT | Builds the AppImage (locally, in a container) | no (build tool) |
+| AppImage type 2 runtime | 20251108 (SHA-256 checked in `build/linux/Dockerfile`) | MIT | Starts the AppImage and mounts its contents | yes (head of the AppImage file) |
+| dpkg-deb, rpmbuild, bsdtar, zstd (Debian image `debian:trixie-slim`) | Debian 13 | GPL-2.0+ / LGPL / BSD-2-Clause / BSD-3-Clause | Build the DEB, RPM and Arch packages (locally, in a container) | no (build tools) |
 | Pillow | n/a | MIT-CMU (HPND) | Generates the icons from the logo (`build/make-icon.py`) | no (build tool) |
 | xunit.v3, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk | 3.2.2 / 3.1.5 / 18.11.0 | Apache-2.0 / MIT | Tests | no |
 

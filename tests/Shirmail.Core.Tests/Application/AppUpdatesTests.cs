@@ -152,12 +152,16 @@ public sealed class AppUpdatesTests : IDisposable
         await File.WriteAllBytesAsync(elsewhere, Content, TestContext.Current.CancellationToken);
         try
         {
-            Assert.False(_updates.Install(elsewhere));
-            Assert.False(_updates.Install(Path.Combine(_directory, "missing.exe")));
+            Assert.Equal(UpdateInstallResult.Failed, await _updates.InstallAsync(elsewhere, CancellationToken.None));
+            Assert.Equal(UpdateInstallResult.Failed, await _updates.InstallAsync(Path.Combine(_directory, "missing.exe"), CancellationToken.None));
             Assert.Empty(_target.Launched);
 
-            Assert.True(_updates.Install(download.PackagePath!));
+            Assert.Equal(UpdateInstallResult.Quit, await _updates.InstallAsync(download.PackagePath!, CancellationToken.None));
             Assert.Equal([download.PackagePath!], _target.Launched);
+
+            // A target that throws is a failed installation, not a crash.
+            _target.Throws = true;
+            Assert.Equal(UpdateInstallResult.Failed, await _updates.InstallAsync(download.PackagePath!, CancellationToken.None));
         }
         finally
         {
@@ -224,10 +228,17 @@ public sealed class AppUpdatesTests : IDisposable
 
         public string PackageName(Version version) => $"Shirmail-Setup-{version.ToString(3)}-win-x64.exe";
 
-        public bool Launch(string packagePath)
+        public bool Throws { get; set; }
+
+        public Task<UpdateInstallResult> InstallAsync(string packagePath, CancellationToken cancellationToken)
         {
+            if (Throws)
+            {
+                throw new IOException("disk full");
+            }
+
             Launched.Add(packagePath);
-            return true;
+            return Task.FromResult(UpdateInstallResult.Quit);
         }
     }
 }

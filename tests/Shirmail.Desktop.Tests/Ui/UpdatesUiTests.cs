@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Application.Updates;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Preferences;
@@ -19,7 +20,7 @@ public sealed class UpdatesUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        return (shell, window, Assert.IsType<SettingsViewModel>(shell.Overlay));
+        return (shell, window, Assert.IsType<SettingsViewModel>(shell.OpenedSettings));
     }
 
     [AvaloniaTheory]
@@ -41,7 +42,7 @@ public sealed class UpdatesUiTests
         Assert.Equal(UpdateStage.Downloading, updates.Stage);
         Assert.True(UiHarness.Find<ProgressBar>(window, "UpdateProgress").IsVisible);
         Assert.False(UiHarness.Find<Button>(window, "UpdateInstall").IsVisible);
-        UiHarness.Capture(window, $"settings-updates-downloading-{suffix}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-updates-downloading-{suffix}");
 
         fake.Gate.SetResult();
         UiHarness.Run(() => check);
@@ -49,7 +50,7 @@ public sealed class UpdatesUiTests
         Assert.Contains("0.9.0", UiHarness.Find<TextBlock>(window, "UpdateStatus").Text, StringComparison.Ordinal);
         Assert.True(UiHarness.Find<Button>(window, "UpdateInstall").IsVisible);
         Assert.True(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
-        UiHarness.Capture(window, $"settings-updates-ready-{suffix}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-updates-ready-{suffix}");
 
         // Nothing was installed so far: only the button does it, and Shirmail then quits.
         Assert.Empty(fake.Launched);
@@ -75,16 +76,63 @@ public sealed class UpdatesUiTests
         Assert.Equal(UpdateStage.Available, updates.Stage);
         Assert.True(UiHarness.Find<Button>(window, "UpdateDownload").IsVisible);
         Assert.True(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
-        UiHarness.Capture(window, "settings-updates-available");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-updates-available");
 
         UiHarness.Run(() => updates.DownloadCommand.ExecuteAsync(null));
         Assert.Equal(UpdateStage.Ready, updates.Stage);
 
         // An installer that does not start is said, and Shirmail stays open.
-        fake.LaunchSucceeds = false;
-        updates.InstallCommand.Execute(null);
+        fake.InstallResult = UpdateInstallResult.Failed;
+        UiHarness.Run(() => updates.InstallCommand.ExecuteAsync(null));
         Assert.Equal(UpdateStage.Failed, updates.Stage);
         Assert.Equal(UpdateProblem.Install, updates.Problem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_system_package_says_a_password_is_asked_and_a_refusal_keeps_the_version_ready()
+    {
+        using var harness = new UiHarness();
+        using var fake = new FakeUpdates(canInstall: true) { Style = UpdateInstallStyle.SystemPassword, InstallResult = UpdateInstallResult.Declined };
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (_, window, _) = OpenSettings(harness);
+        var quit = false;
+        updates.QuitRequested += (_, _) => quit = true;
+
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+        Assert.Equal(UpdateStage.Ready, updates.Stage);
+        Assert.True(UiHarness.Find<TextBlock>(window, "UpdateAuthorization").IsVisible);
+        Assert.Equal(harness.Localizer["settings.updates.install.SystemPassword"], UiHarness.Find<Button>(window, "UpdateInstall").Content);
+
+        UiHarness.Run(() => updates.InstallCommand.ExecuteAsync(null));
+        Assert.False(quit);
+        Assert.Equal(UpdateStage.Ready, updates.Stage);
+        Assert.Equal(harness.Localizer["settings.updates.problem.Declined"], updates.StatusText);
+        Assert.True(UiHarness.Find<Button>(window, "UpdateInstall").IsVisible);
+
+        // Authorized the second time: Shirmail quits for the new version.
+        fake.InstallResult = UpdateInstallResult.Quit;
+        UiHarness.Run(() => updates.InstallCommand.ExecuteAsync(null));
+        Assert.True(quit);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void On_a_phone_the_system_installer_takes_over_and_Shirmail_stays_open()
+    {
+        using var harness = new UiHarness();
+        using var fake = new FakeUpdates(canInstall: true) { Style = UpdateInstallStyle.SystemInstaller, InstallResult = UpdateInstallResult.HandedOver };
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (_, window, _) = OpenSettings(harness);
+        var quit = false;
+        updates.QuitRequested += (_, _) => quit = true;
+
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+        Assert.Equal(harness.Localizer["settings.updates.install.SystemInstaller"], updates.InstallText);
+        UiHarness.Run(() => updates.InstallCommand.ExecuteAsync(null));
+        Assert.False(quit);
+        Assert.Equal(UpdateStage.Ready, updates.Stage);
+        Assert.Single(fake.Launched);
         window.Close();
     }
 
@@ -105,7 +153,7 @@ public sealed class UpdatesUiTests
         settings.OpenWebRequested += (_, page) => opened = page;
         settings.OpenUpdatePageCommand.Execute(null);
         Assert.Equal("https://github.com/Lejiww/Shirmail/releases/tag/v0.9.0", opened?.AbsoluteUri);
-        UiHarness.Capture(window, "settings-updates-manual");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-updates-manual");
         window.Close();
     }
 
@@ -126,7 +174,7 @@ public sealed class UpdatesUiTests
         Assert.Equal(UpdateStage.Failed, updates.Stage);
         Assert.Equal(UpdateProblem.Unreachable, updates.Problem);
         Assert.False(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
-        UiHarness.Capture(window, "settings-updates-unreachable");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-updates-unreachable");
         window.Close();
     }
 }

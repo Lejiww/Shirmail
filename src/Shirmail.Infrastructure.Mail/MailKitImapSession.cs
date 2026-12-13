@@ -467,6 +467,9 @@ internal sealed partial class MailKitImapSession : IImapSession
 
     private static readonly HeaderId[] UnsubscribeHeaders = [HeaderId.ListUnsubscribe, HeaderId.ListUnsubscribePost];
 
+    // Headers that tell the kind of mail (a list, a newsletter, an automatic sending): a few short lines per message.
+    private static readonly HeaderId[] KindHeaders = [HeaderId.ListId, HeaderId.ListPost, HeaderId.ListUnsubscribe, HeaderId.AutoSubmitted, HeaderId.Precedence];
+
     /// <summary>The List-Unsubscribe header as kept: trimmed, bounded, null when empty.</summary>
     private static string? Unsubscribe(string? header) =>
         string.IsNullOrWhiteSpace(header) ? null : header.Trim() is { Length: <= 4096 } kept ? kept : null;
@@ -583,7 +586,8 @@ internal sealed partial class MailKitImapSession : IImapSession
         }
 
         var folder = RequireOpen();
-        var summaries = await folder.FetchAsync([.. uids.Select(u => new UniqueId(u))], EnvelopeItems, ct).ConfigureAwait(false);
+        var request = new FetchRequest(EnvelopeItems) { Headers = new HeaderSet(KindHeaders) };
+        var summaries = await folder.FetchAsync([.. uids.Select(u => new UniqueId(u))], request, ct).ConfigureAwait(false);
         return (IReadOnlyList<RemoteMessage>)[.. summaries.Select(ToRemote)];
     }, cancellationToken);
 
@@ -1075,8 +1079,19 @@ internal sealed partial class MailKitImapSession : IImapSession
         {
             InReplyTo = envelope?.InReplyTo,
             References = summary.References is { } references ? [.. references] : [],
+            Kind = KindOf(summary.Headers, from?.Address),
+            ListId = ListIdOf(summary.Headers),
         };
     }
+
+    /// <summary>The kind of mail from the headers fetched with the envelope (Unknown when they were not fetched).</summary>
+    internal static MailKind KindOf(HeaderList? headers, string? fromAddress) => headers is null
+        ? MailKind.Unknown
+        : MailKinds.Classify(fromAddress, new MailKindHeaders(headers[HeaderId.ListId], headers[HeaderId.ListPost], headers[HeaderId.ListUnsubscribe], headers[HeaderId.AutoSubmitted], headers[HeaderId.Precedence]));
+
+    /// <summary>The List-Id header as received, when it names a list.</summary>
+    internal static string? ListIdOf(HeaderList? headers) =>
+        headers?[HeaderId.ListId] is { } listId && MailingList.Parse(listId) is not null ? listId.Trim() : null;
 
     private static DomainAddress ToAddress(MimeKit.MailboxAddress mailbox) =>
         new(string.IsNullOrWhiteSpace(mailbox.Name) ? null : MessageText.StripInvisibleControls(mailbox.Name).Trim(), mailbox.Address ?? string.Empty);

@@ -33,6 +33,16 @@
   <sub><strong>Clean-up, by sender.</strong> How full the mailbox is at your provider, then who fills it: for each sender, unsubscribe, archive everything or move everything to the Trash. Starred messages stay where they are.</sub>
 </p>
 
+## New in this version
+
+- **Stacks**, a new page: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
+- **Four mail layouts**: Classic, Reading pane below, List only and Table, picked from drawings in Settings → Appearance.
+- **A richer message list**: the beginning of each message on zero, one or two lines, three densities, sender pictures on or off, and quick actions on hover (archive, delete, read or unread, star).
+- **AI assistants through MCP**: let an assistant read, sort and answer your mail, with the access you choose and your approval before anything is sent or deleted for good.
+- **Built-in updates on every system**, checked against the release's SHA-256, and new **Linux packages**: `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.AppImage`.
+- **Translations without rebuilding**: drop a language file next to the application, and check it with one command.
+- **A safer Clean-up**: starred messages are always kept, and it explains what frees space and what does not.
+
 ## Clean up a full mailbox
 
 Your provider says the mailbox is almost full, and you do not know where to start. Open **Clean-up**, pick an account, and Shirmail reads a short summary of every received message on the server (sender, date, size) without downloading the messages.
@@ -54,7 +64,27 @@ What it does, precisely:
 Clean-up is one window of a complete mail client. Once the mailbox is back under control, the rest is there for every day, on the computer and on the phone.
 
 <p align="center">
-  <img src=".github/assets/mailbox-light.png" alt="The inbox in the light theme: folders, message list and a message with two attachments" width="900">
+  <img src=".github/assets/mailbox-light.png" alt="The inbox in the light theme: folders, message list with the beginning of each message, and a message with two attachments" width="900">
+</p>
+
+Each row shows the sender, the subject and the beginning of the message, on zero, one or two lines. Choose a compact, comfortable or spacious list, and hover a row to archive, delete, mark it read or star it without opening it.
+
+**Pick the layout that fits your screen** (Settings → Appearance → Mail layout): *Classic*, the message next to the list; *Reading pane below*, the list across the whole width and the message under it; *List only*, the message opening in place of the list, as on a phone; or *Table*, one line per message in columns you sort by sender, subject, size or date.
+
+<p align="center">
+  <img src=".github/assets/layout-table-dark.png" alt="The Table layout, dark theme: one line per message with sender, subject and preview, size and date columns" width="900">
+</p>
+
+### Stacks: your mail by sender
+
+Open **Stacks** and the list of messages becomes a list of senders: one row per sender with how many messages and how many unread, and its latest subject. The stack that received the newest message is on top, and a stack you pin stays there. Group by **organization** (everyone from the same domain), by **kind of mail** (people, newsletters, notifications, mailing lists), by **your address** (which address or alias the mail was sent to), by **mailing list**, by **account**, or keep only the senders of **attachments** to find a document again.
+
+Pick a stack to see its rhythm over the last 12 weeks, how often you replied, how much room it takes, and all its messages: write to the sender, mark everything read, archive or delete everything at once (to the Trash, after asking). Grouped by address, Shirmail points out an address that new senders started writing to after one of them: it may have been passed on.
+
+Stacks group the messages **already downloaded to your device**, and say so: the page shows how many that is out of what the server holds, downloads older messages in one click, and leads to the setting of how many messages each folder lists at first.
+
+<p align="center">
+  <img src=".github/assets/stacks-light.png" alt="The Stacks page: one row per sender, newest first, and the card of The Weekly Digest with its 12-week rhythm, its figures, its actions and its messages" width="900">
 </p>
 
 <p align="center">
@@ -76,8 +106,26 @@ Add your accounts (Gmail, Outlook, your provider, your own server) and read them
 
 Remote images are not loaded until you ask, so opening a newsletter does not report back to whoever sent it. Tracking pixels are counted apart and are not loaded with the other images. Scripts never run, a link shows its real address before it opens, and *Message details* explains SPF, DKIM, DMARC and the route the message took.
 
+**Trust a sender, not a name.** You can let the images of a sender you know load by themselves, but only you can add it, from one of its messages, and only if that message passed **DMARC** for its domain, as checked by your own mail server. After that, its images load only for messages that pass DMARC again: a message that merely *claims* to come from that sender stays blocked. Tracking pixels stay blocked even for trusted senders.
+
 <p align="center">
   <img src=".github/assets/trackers-light.png" alt="A newsletter with two remote images and one tracking pixel blocked, and the buttons to load them" width="900">
+</p>
+
+### Let an AI assistant manage your mail
+
+Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
+
+```json
+{ "mcpServers": { "shirmail": { "command": "shirmail", "args": ["mcp"] } } }
+```
+
+### Work from the keyboard
+
+Every action has a shortcut, without Ctrl for the most common ones: J and K move in the list, R replies, A replies to all, F forwards, E archives, S stars, C writes a message, / searches. **Ctrl+K** (or F1, or ?) opens the command bar: type a few letters to find any action, folder or setting, with its shortcut next to it.
+
+<p align="center">
+  <img src=".github/assets/commands-light.png" alt="The command bar over the inbox, listing Reply, Reply all and other actions with their shortcuts" width="900">
 </p>
 
 ### Keep working offline
@@ -103,12 +151,13 @@ Download the package for your system from the [latest release](https://github.co
 |---|---|
 | Windows 10 / 11 (x64) | `Shirmail-Setup-<version>-win-x64.exe` (no admin rights needed) or a portable `.zip` |
 | macOS 12+ | `Shirmail-<version>-osx-arm64.zip` (Apple Silicon) or `osx-x64.zip` (Intel) |
-| Linux (x64) | `Shirmail-<version>-linux-x64.tar.gz`, then `./shirmail/install.sh` |
+| Linux (x64) | `.deb` (Debian, Ubuntu, Mint), `.rpm` (Fedora, openSUSE), `.pkg.tar.zst` (Arch, Manjaro), `.AppImage` (any distribution), or `.tar.gz` then `./shirmail/install.sh` |
 | Android 8+ (arm64) | `Shirmail-<version>-android.apk`, opened on the phone |
 
 > **Preview builds are not code-signed yet.** Windows SmartScreen and macOS Gatekeeper will warn you on first launch.
 > On Android, the phone asks once to allow installing apps from the browser or file manager used, and Play Protect may ask you to confirm: the APK is not published on Google Play. Every version is signed with the same key, so a new APK installs over the previous one and keeps your accounts.
 > Each release lists the SHA-256 checksum of every package in `SHA256SUMS.txt`.
+> Afterwards, Shirmail finds, checks and installs its new versions itself when you click (Settings → General → Updates); a Linux system package asks for your password, as the system's own updates do.
 
 <details>
 <summary><strong>Linux requirements</strong></summary>
@@ -136,7 +185,9 @@ You can continue safely (the connection goes from your computer straight to Goog
 | Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service, Android Keystore) | never on disk in clear |
 | Logs | local, kept 7 days | technical events only: no address, no content, no secret |
 
-Shirmail sends **no telemetry** and connects to the mail, calendar and sign-in servers of the accounts you add. One exception, which you can switch off in Settings → General → Updates: when it starts, then once a day, it asks GitHub which version of Shirmail is the latest. That request carries no identifier and nothing about you or your mail. On Windows, a copy set up by the installer can then download the new installer, check its SHA-256 against the release, and install it when you click; other copies show a link to the download page.
+Shirmail sends **no telemetry** and connects to the mail, calendar and sign-in servers of the accounts you add. One exception, which you can switch off in Settings → General → Updates: when it starts, then once a day, it asks GitHub which version of Shirmail is the latest. That request carries no identifier and nothing about you or your mail. Shirmail can then download the package of the new version for your copy (Windows installer or archive, AppImage, DEB, RPM, Arch, macOS, Android), check its SHA-256 against the release, and install it when you click.
+
+AI assistants reach Shirmail only if you turn them on (Settings → Assistants), through a channel on this computer reserved for your user account: no network port is opened. What an assistant reads goes to the provider of that assistant, under its own terms.
 
 ## All features
 
@@ -165,8 +216,11 @@ Shirmail sends **no telemetry** and connects to the mail, calendar and sign-in s
 **Organizing**
 - Local search with a rich syntax (`from:`, `has:attachment`, `-word`, wildcards) and server search
 - Rules with combined conditions, multiple actions and optional scripts
+- Stacks: mail grouped by sender, organization, kind, address or alias, list, account or attachments, with group actions
+- Four layouts (classic, reading pane below, list only, table), three densities, previews on 0 to 2 lines
 - Clean-up tools for big mailboxes: by sender, by age, by size, subscriptions, automatic clean-ups
 - Blocked and allowed senders
+- AI assistants through MCP: every mailbox, rules and scripts, with the access you choose and your approval before sending
 
 **Calendar**
 - One calendar per account: CalDAV, Google and Microsoft, or local
@@ -244,13 +298,15 @@ Shirmail.Infrastructure.*
   ├─ Calendar           CalDAV, Google, Microsoft Graph, iCalendar
   ├─ Platform           OAuth, system vaults, notifications, web view
   └─ Scripting          sandboxed rule scripts
+Shirmail.Mcp            MCP server for AI assistants, over the use cases
 ```
 
 ## Translations
 
-The interface is in English and every visible text comes from a JSON language file.
-Adding a language means dropping a `<code>.json` file next to `en.json` in [`src/Shirmail.Desktop/languages`](src/Shirmail.Desktop/languages) (or in the user's `languages` folder): no rebuild needed.
-French is included. New translations are very welcome.
+The interface is in English and every visible text comes from a JSON language file: translating Shirmail takes a text editor, no build tools.
+In Settings → General → Language, **Open the languages folder**, drop a `<code>.json` file there and **Reload languages**: the language appears at once, with how much of it is translated, and any text not translated yet stays in English.
+`python tools/check-translation.py --new de "German" "Deutsch"` starts a file with every text to translate, and `python tools/check-translation.py de` checks it (missing texts, placeholders, plural forms).
+French is included. New translations are very welcome: see [TRANSLATING.md](TRANSLATING.md).
 
 ## Support the project
 

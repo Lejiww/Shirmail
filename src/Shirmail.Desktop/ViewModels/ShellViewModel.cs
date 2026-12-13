@@ -162,7 +162,49 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         WindowTitle = services.Localizer["app.name"];
     }
 
-    private void OnPreferencesChanged(object? sender, EventArgs e) => ApplyDownloadSettings();
+    private void OnPreferencesChanged(object? sender, EventArgs e)
+    {
+        ApplyDownloadSettings();
+        OnLayoutChanged();
+        OnPropertyChanged(nameof(ShowsListPreview));
+        OnPropertyChanged(nameof(ShowsTwoLinePreview));
+        OnPropertyChanged(nameof(ShowsSenderPictures));
+    }
+
+    /// <summary>Where a message opens (Settings, Appearance).</summary>
+    public MailLayout Layout => _services.Preferences.Current.Layout;
+
+    /// <summary>One pane at a time: the list, or the message in its place (narrow window, list only, table).</summary>
+    public bool IsSinglePane => IsNarrow || Layout is MailLayout.ListOnly or MailLayout.Table;
+
+    /// <summary>The message opens under the list (not in a narrow window, where the panes alternate).</summary>
+    public bool IsReadingBelow => !IsNarrow && Layout == MailLayout.ReadingBelow;
+
+    /// <summary>The list shows one line per message, in columns.</summary>
+    public bool IsTable => !IsNarrow && Layout == MailLayout.Table;
+
+    /// <summary>Raised when the panes are laid out differently (layout setting or window width).</summary>
+    public event EventHandler? LayoutChanged;
+
+    partial void OnIsNarrowChanged(bool value) => OnLayoutChanged();
+
+    private void OnLayoutChanged()
+    {
+        OnPropertyChanged(nameof(Layout));
+        OnPropertyChanged(nameof(IsSinglePane));
+        OnPropertyChanged(nameof(IsReadingBelow));
+        OnPropertyChanged(nameof(IsTable));
+        LayoutChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The list shows the beginning of each message under its subject.</summary>
+    public bool ShowsListPreview => _services.Preferences.Current.Preview != PreviewLines.Off;
+
+    /// <summary>The preview takes two lines.</summary>
+    public bool ShowsTwoLinePreview => _services.Preferences.Current.Preview == PreviewLines.Two;
+
+    /// <summary>Each row starts with the sender's picture or initial.</summary>
+    public bool ShowsSenderPictures => _services.Preferences.Current.SenderPictures;
 
     // Accounts whose changes wait for the server (offline): said once, until the server is reached again.
     private readonly HashSet<AccountId> _changesWaiting = [];
@@ -299,6 +341,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         }
 
         IsCalendarShown = false;
+        IsStacksShown = false;
         await mailbox.ShowUnifiedAsync([.. Accounts.Select(a => a.Account)], CancellationToken.None, role);
         mailbox.UnreadOnly = unreadOnly;
     }
@@ -440,6 +483,25 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
     {
         var preferences = (_services.Preferences.Current with { MessageListWidth = width }).Normalize();
         if (preferences.MessageListWidth == _services.Preferences.Current.MessageListWidth)
+        {
+            return;
+        }
+
+        _services.Preferences.Current = preferences;
+        if (_services.PreferencesStore is { } store)
+        {
+            UiTasks.Observe(store.SaveAsync(preferences, CancellationToken.None));
+        }
+    }
+
+    /// <summary>Height of the list chosen by dragging its edge when the message opens under it (0: the design's).</summary>
+    public double MessageListHeight => _services.Preferences.Current.MessageListHeight;
+
+    /// <summary>Keeps the height the user gave the list above the message (called by the view at the end of a drag).</summary>
+    public void OnMessageListHeightResized(double height)
+    {
+        var preferences = (_services.Preferences.Current with { MessageListHeight = height }).Normalize();
+        if (preferences.MessageListHeight == _services.Preferences.Current.MessageListHeight)
         {
             return;
         }

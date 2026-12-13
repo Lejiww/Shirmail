@@ -119,6 +119,13 @@ public static class IconFactory
         [IconKind.Check] = new(0xf00c, IconStyle.Solid),
         [IconKind.Code] = new(0xf121, IconStyle.Solid),
         [IconKind.Bolt] = new(0xf0e7, IconStyle.Solid),
+        [IconKind.Assistant] = new(0xf544, IconStyle.Solid),
+        [IconKind.Stacks] = new(0xf5fd, IconStyle.Solid),
+        [IconKind.AtSign] = new(0x40, IconStyle.Solid),
+        [IconKind.List] = new(0xf03a, IconStyle.Solid),
+        [IconKind.Kinds] = new(0xf02c, IconStyle.Solid),
+        [IconKind.Newsletter] = new(0xf1ea, IconStyle.Regular),
+        [IconKind.Pin] = new(0xf08d, IconStyle.Solid),
         [IconKind.Play] = new(0xf04b, IconStyle.Solid),
     };
 

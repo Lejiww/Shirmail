@@ -21,7 +21,7 @@ public sealed class SettingsBackupUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        return (shell, window, Assert.IsType<SettingsViewModel>(shell.Overlay));
+        return (shell, window, Assert.IsType<SettingsViewModel>(shell.OpenedSettings));
     }
 
     [AvaloniaTheory]
@@ -41,15 +41,15 @@ public sealed class SettingsBackupUiTests
         Assert.DoesNotContain("helene@example.org", Encoding.UTF8.GetString(file), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(harness.Localizer["settings.backup.saved"], UiHarness.Find<TextBlock>(window, "BackupStatus").Text);
         UiHarness.Pump();
-        UiHarness.Capture(window, $"settings-backup-{theme.ToString().ToLowerInvariant()}-{language}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-backup-{theme.ToString().ToLowerInvariant()}-{language}");
 
         // Changed since, then read back from the file: the page is opened again on the restored values.
         settings.BlockTrackingPixels = true;
         settings.CloseToTray = false;
         harness.Files.ToPick.Add(new PickedFile("settings.json", "application/json", file));
         UiHarness.Run(() => settings.RestoreSettingsCommand.ExecuteAsync(null));
-        UiHarness.WaitUntil(() => shell.Overlay is SettingsViewModel opened && !ReferenceEquals(opened, settings), "settings opened again");
-        var restored = (SettingsViewModel)shell.Overlay!;
+        UiHarness.WaitUntil(() => shell.OpenedSettings is SettingsViewModel opened && !ReferenceEquals(opened, settings), "settings opened again");
+        var restored = shell.OpenedSettings!;
         Assert.False(restored.BlockTrackingPixels);
         Assert.True(restored.CloseToTray);
         Assert.Equal(harness.Localizer["settings.backup.restored"], restored.BackupStatus);
@@ -69,7 +69,7 @@ public sealed class SettingsBackupUiTests
         harness.Files.ToPick.Add(new PickedFile("notes.json", "application/json", Encoding.UTF8.GetBytes("{ \"theme\": \"Dark\" }")));
         UiHarness.Run(() => settings.RestoreSettingsCommand.ExecuteAsync(null));
 
-        Assert.Same(settings, shell.Overlay);
+        Assert.Same(settings, shell.OpenedSettings);
         Assert.Same(before, harness.Session.Current);
         Assert.Equal(harness.Localizer["settings.backup.invalid"], UiHarness.Find<TextBlock>(window, "BackupStatus").Text);
         window.Close();

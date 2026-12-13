@@ -166,7 +166,7 @@ public sealed class LoadingScreenUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         var row = UiHarness.Find<StackPanel>(window, "StartWithSystemRow");
         Assert.False(row.IsVisible);
 
@@ -179,7 +179,7 @@ public sealed class LoadingScreenUiTests
         box.IsChecked = true;
         UiHarness.Pump();
         Assert.True(startup.IsEnabled);
-        UiHarness.Capture(window, "settings-general-start-with-system");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-general-start-with-system");
 
         settings.SearchText = harness.Localizer["settings.startWithSystem.title"];
         Assert.Equal([SettingsSection.General], settings.Sections.Where(s => s.IsMatch).Select(s => s.Section));

@@ -364,6 +364,7 @@ public sealed partial class ShellViewModel
         }
 
         IsCalendarShown = false;
+        IsStacksShown = false;
         if (Overlay is not null)
         {
             Overlay = null;
@@ -372,7 +373,7 @@ public sealed partial class ShellViewModel
         item.IsExpanded = true;
         if (Mailbox is { } current && current.Account.Id == accountId)
         {
-            if (inboxId is { } id && current.SystemFolders.FirstOrDefault(f => f.Folder.Id == id) is { } inbox && !ReferenceEquals(current.SelectedFolder, inbox))
+            if (inboxId is { } id && current.SystemFolders.Concat(current.UserFolders).FirstOrDefault(f => f.Folder.Id == id) is { } inbox && !ReferenceEquals(current.SelectedFolder, inbox))
             {
                 current.SelectedFolder = inbox;
                 await current.WhenListLoadedAsync();

@@ -18,6 +18,12 @@ public sealed partial class ShellViewModel
     /// <summary>Messages opened in their own windows; the view creates one window per item.</summary>
     public ObservableCollection<MessageWindowViewModel> MessageWindows { get; } = [];
 
+    /// <summary>The settings in their own window, on a computer (at most one; on a phone they open over the page).</summary>
+    public ObservableCollection<SettingsViewModel> SettingsWindows { get; } = [];
+
+    /// <summary>The settings open now, in their window or over the page.</summary>
+    public SettingsViewModel? OpenedSettings => SettingsWindows.FirstOrDefault() ?? Overlay as SettingsViewModel;
+
     /// <summary>How often scheduled drafts ("Send later") are checked while Shirmail is open.</summary>
     public static readonly TimeSpan ScheduledCheckInterval = TimeSpan.FromSeconds(30);
 

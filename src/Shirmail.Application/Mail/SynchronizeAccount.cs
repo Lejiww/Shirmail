@@ -425,8 +425,8 @@ public sealed partial class SynchronizeAccount
     }
 
     /// <summary>
-    /// Cached messages without threading headers (In-Reply-To, References) are read again, a bounded number
-    /// per pass, from the open folder.
+    /// Cached messages without threading headers (In-Reply-To, References) or without their kind of mail are
+    /// read again, a bounded number per pass, from the open folder.
     /// </summary>
     private async Task ThreadCachedMessagesAsync(IImapSession session, MailFolder folder, CancellationToken cancellationToken)
     {
@@ -434,6 +434,13 @@ public sealed partial class SynchronizeAccount
         if (uids.Count > 0)
         {
             await _store.ApplyThreadingAsync(folder.Id, await FetchInPagesAsync(session, uids, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        }
+
+        // The kind of mail (Stacks) of messages cached before it was kept: read again the same way.
+        var unclassified = await _store.GetUnclassifiedUidsAsync(folder.Id, InitialWindow, cancellationToken).ConfigureAwait(false);
+        if (unclassified.Count > 0)
+        {
+            await _store.ApplyClassificationAsync(folder.Id, await FetchInPagesAsync(session, unclassified, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         }
     }
 

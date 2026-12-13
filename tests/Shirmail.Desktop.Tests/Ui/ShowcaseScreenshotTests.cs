@@ -127,6 +127,25 @@ public sealed class ShowcaseScreenshotTests
     [AvaloniaTheory]
     [InlineData(AppTheme.Light)]
     [InlineData(AppTheme.Dark)]
+    public void Command_bar_over_the_mailbox(AppTheme theme)
+    {
+        var (harness, shell, window) = Open(theme);
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Sender == "Emma Laurent");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        shell.OpenCommandBarCommand.Execute(null);
+        var bar = Assert.IsType<CommandBarViewModel>(shell.Overlay);
+        bar.Query = "re";
+        UiHarness.Run(() => Task.Delay(250));
+        UiHarness.Pump();
+        UiHarness.Capture(window, $"showcase-commands-{theme.ToString().ToLowerInvariant()}");
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light)]
+    [InlineData(AppTheme.Dark)]
     public void Tracking_pixel_blocked(AppTheme theme)
     {
         var (harness, shell, window) = Open(theme);

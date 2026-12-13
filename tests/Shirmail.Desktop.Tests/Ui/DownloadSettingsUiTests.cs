@@ -123,16 +123,16 @@ public sealed class DownloadSettingsUiTests
         var window = harness.ShowMainWindow(shell);
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        ((SettingsViewModel)shell.Overlay!).Show(SettingsSection.Downloads);
+        (shell.OpenedSettings!).Show(SettingsSection.Downloads);
         UiHarness.Pump();
 
         UiHarness.Find<ComboBox>(window, "SyncWindowBox").BringIntoView();
         UiHarness.Pump();
         Assert.True(UiHarness.Find<ComboBox>(window, "DownloadCountBox").IsEffectivelyEnabled);
-        UiHarness.Capture(window, $"settings-downloads-{language}-{theme.ToString().ToLowerInvariant()}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-downloads-{language}-{theme.ToString().ToLowerInvariant()}");
 
         // Turned off: the download-ahead choices are disabled; the first synchronization window stays.
-        ((SettingsViewModel)shell.Overlay!).DownloadAhead = false;
+        (shell.OpenedSettings!).DownloadAhead = false;
         UiHarness.Pump();
         Assert.False(UiHarness.Find<ComboBox>(window, "DownloadCountBox").IsEffectivelyEnabled);
         Assert.True(UiHarness.Find<ComboBox>(window, "SyncWindowBox").IsEffectivelyEnabled);

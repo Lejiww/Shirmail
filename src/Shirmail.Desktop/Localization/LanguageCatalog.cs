@@ -23,6 +23,29 @@ public sealed partial class LanguageCatalog
         _logger = logger;
     }
 
+    /// <summary>The folder where the user adds or overrides translations: the last one searched.</summary>
+    public string? UserDirectory => _directories.Count > 0 ? _directories[^1] : null;
+
+    /// <summary>Creates the user's folder if needed and returns it, or null when there is none or it cannot be made.</summary>
+    public string? EnsureUserDirectory()
+    {
+        if (UserDirectory is not { } directory)
+        {
+            return null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            return directory;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogFolderFailed(ex.GetType().Name);
+            return null;
+        }
+    }
+
     public IReadOnlyDictionary<string, LanguageFile> Discover()
     {
         var languages = new Dictionary<string, LanguageFile>(StringComparer.OrdinalIgnoreCase);
@@ -100,6 +123,9 @@ public sealed partial class LanguageCatalog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Language file {FileName} ignored: {Reason}")]
     private partial void LogIgnored(string fileName, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "User languages folder could not be created: {Reason}")]
+    private partial void LogFolderFailed(string reason);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Reference language file en.json was not found; keys will be displayed")]
     private partial void LogReferenceMissing();

@@ -29,6 +29,9 @@ public enum UpdateProblem
     Checksum,
     Download,
     Install,
+
+    /// <summary>The system asked for an administrator's password, and it was not given.</summary>
+    Declined,
 }
 
 /// <summary>
@@ -66,7 +69,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         AppRelease.ParseVersion(typeof(UpdateViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion) ?? new Version(0, 0, 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsAttention), nameof(AttentionText), nameof(ShowsDownload), nameof(ShowsInstall), nameof(ShowsPage), nameof(ShowsManualHint), nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsAttention), nameof(AttentionText), nameof(ShowsDownload), nameof(ShowsInstall), nameof(ShowsPage), nameof(ShowsManualHint), nameof(ShowsAuthorizationHint), nameof(IsBusy))]
     [NotifyCanExecuteChangedFor(nameof(CheckCommand))]
     public partial UpdateStage Stage { get; private set; }
 
@@ -93,6 +96,8 @@ public sealed partial class UpdateViewModel : ObservableObject
     /// <summary>There is something for the user to do: the navigation says so.</summary>
     public bool IsAttention => Stage is UpdateStage.Available or UpdateStage.Ready;
 
+    public string InstallText => _localizer[$"settings.updates.install.{_updates.Style}"];
+
     public string AttentionText => _localizer[Stage == UpdateStage.Ready ? "nav.update.Ready" : "nav.update.Available"];
 
     public bool ShowsDownload => Stage == UpdateStage.Available && InstallsHere;
@@ -103,13 +108,21 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     public bool ShowsManualHint => Stage == UpdateStage.Available && !InstallsHere;
 
+    /// <summary>Installing will make the system ask for an administrator's password: the user is told before.</summary>
+    public bool ShowsAuthorizationHint => Stage == UpdateStage.Ready && _updates.Style == UpdateInstallStyle.SystemPassword;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(InstallCommand))]
+    public partial bool IsInstalling { get; private set; }
+
     public string StatusText => Stage switch
     {
         UpdateStage.Checking => _localizer["settings.updates.status.Checking"],
         UpdateStage.UpToDate => _localizer.Format("settings.updates.status.UpToDate", ("version", Text(Current))),
         UpdateStage.Available => _localizer.Format("settings.updates.status.Available", ("latest", LatestText)),
         UpdateStage.Downloading => _localizer.Format("settings.updates.status.Downloading", ("latest", LatestText), ("percent", ProgressPercent)),
-        UpdateStage.Ready => _localizer.Format("settings.updates.status.Ready", ("latest", LatestText)),
+        UpdateStage.Ready when Problem == UpdateProblem.Declined => _localizer[$"settings.updates.problem.{Problem}"],
+        UpdateStage.Ready => _localizer.Format($"settings.updates.status.Ready.{_updates.Style}", ("latest", LatestText)),
         UpdateStage.Failed => _localizer[$"settings.updates.problem.{Problem}"],
         _ => _localizer.Format("settings.updates.status.Idle", ("version", Text(Current))),
     };
@@ -195,6 +208,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         {
             case UpdateDownloadStatus.Ready:
                 _packagePath = download.PackagePath;
+                Problem = UpdateProblem.None;
                 Stage = UpdateStage.Ready;
                 break;
             case UpdateDownloadStatus.ChecksumMismatch:
@@ -209,22 +223,42 @@ public sealed partial class UpdateViewModel : ObservableObject
         }
     }
 
-    /// <summary>Starts the installer and asks Shirmail to quit; it comes back by itself once updated.</summary>
-    [RelayCommand]
-    private void Install()
+    private bool CanInstallNow() => !IsInstalling;
+
+    /// <summary>
+    /// Installs the downloaded version: Shirmail quits and comes back by itself once updated, or, on a phone,
+    /// the system takes over. A refused password leaves the version ready to install.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanInstallNow))]
+    private async Task InstallAsync()
     {
         if (Stage != UpdateStage.Ready || _packagePath is null)
         {
             return;
         }
 
-        if (_updates.Install(_packagePath))
+        IsInstalling = true;
+        try
         {
-            QuitRequested?.Invoke(this, EventArgs.Empty);
+            switch (await _updates.InstallAsync(_packagePath, CancellationToken.None))
+            {
+                case UpdateInstallResult.Quit:
+                    QuitRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+                case UpdateInstallResult.HandedOver:
+                    break;
+                case UpdateInstallResult.Declined:
+                    Problem = UpdateProblem.Declined;
+                    OnPropertyChanged(nameof(StatusText));
+                    break;
+                default:
+                    Fail(UpdateProblem.Install);
+                    break;
+            }
         }
-        else
+        finally
         {
-            Fail(UpdateProblem.Install);
+            IsInstalling = false;
         }
     }
 
@@ -238,5 +272,6 @@ public sealed partial class UpdateViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(AttentionText));
+        OnPropertyChanged(nameof(InstallText));
     }
 }

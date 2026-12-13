@@ -285,7 +285,7 @@ public sealed class NotificationPopupsUiTests
         using var _ = harness;
         using var __ = host;
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
-        var settings = Assert.IsType<SettingsViewModel>(shell.Overlay);
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
         settings.Show(SettingsSection.Notifications);
         UiHarness.Pump();
         foreach (var name in new[] { "NotificationStyleBox", "NewMailDurationBox", "ReminderNotificationsBox", "ReminderDetailChoices", "ReminderDurationBox", "RuleNotificationsBox", "RuleDurationBox" })
@@ -305,11 +305,10 @@ public sealed class NotificationPopupsUiTests
         Assert.Equal("1 minute", settings.SelectedReminderDuration!.Label);
         Assert.Equal(language == "en" ? "Until I close it" : "Jusqu'à ce que je la ferme", settings.NewMailDurationOptions[^1].Label);
         UiHarness.Pump();
-        UiHarness.Capture(window, $"settings-notifications-kinds-{theme.ToString().ToLowerInvariant()}-{language}");
-        AssertRedUnderPointer(window, UiHarness.Find<Button>(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<SettingsView>().Single(), "CloseButton"), $"settings-close-hover-{theme.ToString().ToLowerInvariant()}-{language}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-notifications-kinds-{theme.ToString().ToLowerInvariant()}-{language}");
         UiHarness.Find<Control>(window, "RuleDurationBox").BringIntoView();
         UiHarness.Pump();
-        UiHarness.Capture(window, $"settings-notifications-reminders-{theme.ToString().ToLowerInvariant()}-{language}");
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-notifications-reminders-{theme.ToString().ToLowerInvariant()}-{language}");
 
         // "Try": the example of the level chosen, for the time chosen.
         settings.TryNotificationCommand.Execute(NotificationKind.Reminder);

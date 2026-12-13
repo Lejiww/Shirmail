@@ -186,8 +186,13 @@
               <Binding Path="HasAnalysis" />
             </MultiBinding>
           </DockPanel.IsVisible>
-          <TextBox DockPanel.Dock="Top" Name="SenderSearch" Classes="field" Text="{Binding SenderSearch}" PlaceholderText="{l:Tr cleanup.sender.search}"
-                   AutomationProperties.Name="{l:Tr cleanup.sender.search}" Margin="0,0,0,10" />
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <TextBox Name="SenderSearch" Classes="field" Text="{Binding SenderSearch}" PlaceholderText="{l:Tr cleanup.sender.search}"
+                     AutomationProperties.Name="{l:Tr cleanup.sender.search}" />
+            <ComboBox Grid.Column="1" Name="SenderSortChoice" ItemsSource="{Binding SenderSorts}" SelectedItem="{Binding SelectedSenderSort}" MinWidth="170" Margin="10,0,0,0"
+                      VerticalAlignment="Stretch" AutomationProperties.Name="{l:Tr cleanup.sender.sort}" ToolTip.Tip="{l:Tr cleanup.sender.sort}" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Bottom" Name="MoreSenders" Classes="secondary" Text="{Binding MoreSendersText}" IsVisible="{Binding HasMoreSenders}" TextWrapping="Wrap" Margin="0,8,0,0" />
           <ScrollViewer MaxHeight="440">
             <ItemsControl Name="SenderRows" ItemsSource="{Binding Senders}">
               <!-- Only the rows on screen are built: two hundred senders, each with its list of actions, would stall the page -->
@@ -279,6 +284,7 @@
               <TextBlock Name="LargeCountText" Text="{Binding LargeCountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
               <Button Name="LargeTrashButton" Classes="outline" Command="{Binding LargeTrashCommand}" Content="{l:Tr cleanup.action.trash}" IsVisible="{Binding HasLargeCount}" />
             </WrapPanel>
+            <CheckBox Name="LargeKeepStarred" IsChecked="{Binding LargeKeepStarred}" Content="{l:Tr cleanup.keepStarred}" />
             <TextBlock Classes="subtitle" Text="{l:Tr cleanup.large.list}" IsVisible="{Binding HasAnalysis}" Margin="0,6,0,0" />
           </StackPanel>
           <ScrollViewer MaxHeight="320" IsVisible="{Binding HasAnalysis}">

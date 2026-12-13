@@ -174,7 +174,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUnread), nameof(IsFlagged), nameof(AccessibleName), nameof(CountText), nameof(HasCount), nameof(CountSuffix))]
+    [NotifyPropertyChangedFor(nameof(IsUnread), nameof(ReadToggleText), nameof(IsFlagged), nameof(AccessibleName), nameof(CountText), nameof(HasCount), nameof(CountSuffix))]
     public partial MessageSummary Summary { get; set; }
 
     /// <summary>Set when the row stands for a conversation (its newest message in the folder).</summary>
@@ -201,6 +201,14 @@ public sealed partial class MessageItemViewModel : ObservableObject
     public string Subject { get; }
 
     public string Preview { get; }
+
+    public bool HasPreview => !string.IsNullOrWhiteSpace(Preview);
+
+    /// <summary>Size of the message on the server, for the table layout.</summary>
+    public string SizeText => DisplayFormat.FileSize(Summary.Size, _localizer);
+
+    /// <summary>What the read button of the row does: mark read, or mark unread.</summary>
+    public string ReadToggleText => _localizer[IsUnread ? "list.row.markRead" : "list.row.markUnread"];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AccessibleName))]

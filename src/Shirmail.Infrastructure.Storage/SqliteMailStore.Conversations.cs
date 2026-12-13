@@ -196,6 +196,53 @@ public sealed partial class SqliteMailStore
         await transaction.CommitAsync(cancellationToken);
     }, cancellationToken);
 
+    public Task<IReadOnlyList<uint>> GetUnclassifiedUidsAsync(FolderId folderId, int limit, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT uid FROM messages WHERE folder_id = $f AND mail_kind = 0
+              AND uid_validity = (SELECT uid_validity FROM folders WHERE id = $f)
+            ORDER BY uid DESC LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$f", folderId.Value);
+        command.Parameters.AddWithValue("$limit", limit);
+        var uids = new List<uint>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            uids.Add((uint)reader.GetInt64(0));
+        }
+
+        return (IReadOnlyList<uint>)uids;
+    }, cancellationToken);
+
+    public Task ApplyClassificationAsync(FolderId folderId, IReadOnlyList<RemoteMessage> messages, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE messages SET mail_kind = $kind, list_id = $list
+            WHERE folder_id = $f AND uid = $uid AND uid_validity = (SELECT uid_validity FROM folders WHERE id = $f);
+            """;
+        var kind = update.Parameters.Add("$kind", SqliteType.Integer);
+        var list = update.Parameters.Add("$list", SqliteType.Text);
+        var uid = update.Parameters.Add("$uid", SqliteType.Integer);
+        update.Parameters.AddWithValue("$f", folderId.Value);
+        foreach (var message in messages.Where(m => m.Kind != MailKind.Unknown))
+        {
+            kind.Value = (long)message.Kind;
+            list.Value = (object?)message.ListId ?? DBNull.Value;
+            uid.Value = (long)message.Uid;
+            await update.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }, cancellationToken);
+
     public Task<IReadOnlyList<string>> GetReferencesAsync(MessageKey key, CancellationToken cancellationToken) => Task.Run(async () =>
     {
         await using var connection = await _database.OpenAsync(cancellationToken);

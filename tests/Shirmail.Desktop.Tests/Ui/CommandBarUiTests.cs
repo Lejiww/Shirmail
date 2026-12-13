@@ -110,7 +110,7 @@ public sealed class CommandBarUiTests
         window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
         Assert.Same(bar.Items[0], bar.SelectedItem);
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        UiHarness.WaitUntil(() => shell.Overlay is SettingsViewModel, "settings opened");
+        UiHarness.WaitUntil(() => shell.OpenedSettings is SettingsViewModel, "settings opened");
         window.Close();
     }
 
@@ -139,7 +139,7 @@ public sealed class CommandBarUiTests
         Assert.Same(trash, mailbox.SelectedFolder);
 
         // While a page is open, the letters are not shortcuts.
-        UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
+        UiHarness.Run(() => shell.OpenRulesPageCommand.ExecuteAsync(null));
         Assert.False(shell.TryRunShortcut("j"));
         Assert.False(shell.TryRunShortcut("?"));
         window.Close();

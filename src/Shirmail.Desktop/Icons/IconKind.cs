@@ -110,4 +110,13 @@ public enum IconKind
     Code,
     Bolt,
     Play,
+
+    /// <summary>Assistants connected to Shirmail (MCP).</summary>
+    Assistant,
+    Stacks,
+    AtSign,
+    List,
+    Kinds,
+    Newsletter,
+    Pin,
 }

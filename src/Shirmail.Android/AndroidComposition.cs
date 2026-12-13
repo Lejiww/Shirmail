@@ -102,6 +102,8 @@ internal static class AndroidComposition
         services.AddSingleton<IBrowserLauncher>(new CustomTabBrowser(application, () => MainActivity.Current));
         // Android has no resolv.conf: the name servers come from the network in use.
         services.AddSingleton(new DnsResolver(AndroidNameServers.For(application)));
+        // A new version is installed by Android's own installer (registered before the defaults).
+        services.AddSingleton<Shirmail.Application.Updates.IUpdateTarget>(new AndroidUpdateTarget(application, Path.Combine(paths.Root, "updates"), () => MainActivity.Current));
         services.AddShirmailCore(paths, bundle);
         services.AddSingleton<ISecretVault>(new AndroidKeystoreVault(Path.Combine(paths.Root, "secrets")));
         services.AddSingleton<IFileDialogs, AvaloniaFileDialogs>();
