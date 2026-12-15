@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only folder Shirmail shares with Android's installer: the verified update packages. -->
+<!-- The only folders Shirmail shares, one file at a time and for reading: the verified update packages, for
+     Android's installer, and the copy of an attachment being opened, for the application that opens it. -->
 <paths>
   <files-path name="updates" path="Shirmail/updates/" />
+  <cache-path name="attachments" path="attachments/" />
 </paths>

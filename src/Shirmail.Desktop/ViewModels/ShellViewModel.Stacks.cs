@@ -29,7 +29,7 @@ public sealed partial class ShellViewModel : IStacksHost
         }
 
         StacksPage ??= new StacksViewModel(this, _services.Mail, _services.Actions, _services.Sync, _services.Preferences,
-            _services.PreferencesStore, _services.Localizer, _services.Time);
+            _services.PreferencesStore, _services.Localizer, _services.Time, _services.Senders);
         IsCalendarShown = false;
         IsStacksShown = true;
         if (Overlay is not null)
@@ -46,6 +46,29 @@ public sealed partial class ShellViewModel : IStacksHost
     {
         IsStacksShown = false;
         await OpenNotifiedMailAsync(accountId, folderId, key);
+        // The mail view offers the way back to the stack the message came from.
+        CanReturnToStacks = true;
+    }
+
+    void IStacksHost.LeaveStacks() => LeaveStacks();
+
+    /// <summary>A message was opened from the Stacks page: the mail view shows "Back to Stacks" until the user goes elsewhere.</summary>
+    [ObservableProperty]
+    public partial bool CanReturnToStacks { get; private set; }
+
+    /// <summary>Back to the Stacks page, on the stack it was left on.</summary>
+    [RelayCommand]
+    private Task ReturnToStacksAsync() => ShowStacksAsync();
+
+    [RelayCommand]
+    private void DismissReturnToStacks() => CanReturnToStacks = false;
+
+    partial void OnIsStacksShownChanged(bool value)
+    {
+        if (value)
+        {
+            CanReturnToStacks = false;
+        }
     }
 
     void IStacksHost.WriteTo(AccountId accountId, string address)
@@ -75,12 +98,23 @@ public sealed partial class ShellViewModel : IStacksHost
         }
     }
 
-    /// <summary>A folder or a view picked in the navigation leaves the Stacks page for the mail view.</summary>
+    /// <summary>Leaves the Stacks page for the mail view, on the folder shown before.</summary>
+    [RelayCommand]
     public void LeaveStacks()
     {
         if (IsStacksShown)
         {
             IsStacksShown = false;
         }
+    }
+
+    /// <summary>
+    /// A folder or a view was picked in the navigation: the mail view shows it, whatever page was open (Stacks
+    /// included, even on the folder already selected), and the way back to Stacks is no longer offered.
+    /// </summary>
+    public void OnNavigated()
+    {
+        LeaveStacks();
+        CanReturnToStacks = false;
     }
 }

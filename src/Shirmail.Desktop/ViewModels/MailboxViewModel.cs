@@ -34,6 +34,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     private readonly IFileDialogs _files;
     private readonly MessageImages _images;
     private readonly MessageHeaders? _headers;
+    private readonly MailRules? _rules;
     private readonly Shirmail.Application.Preferences.IPreferencesStore? _preferencesStore;
     private readonly PreferencesSession _preferences;
     private readonly HtmlEditorSupport _webView;
@@ -78,6 +79,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         _files = services.Files;
         _images = services.Images;
         _headers = services.Headers;
+        _rules = services.Rules;
         _preferencesStore = services.PreferencesStore;
         _preferences = services.Preferences;
         _undoWindow = services.UndoWindow;
@@ -264,7 +266,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>A reading pane of its own, for a message opened in a separate window.</summary>
-    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone };
+    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone, Rules = _rules };
 
     private QuoteTexts QuoteTexts(MessageItemViewModel item) => MeetingTexts.Quote(item.Summary, item.Subject, _localizer);
 
@@ -400,6 +402,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         }
 
         // The counters were updated in place: the header's count follows the badges.
+        RefreshSortedFolders();
         OnPropertyChanged(nameof(HasUserFolders));
         OnPropertyChanged(nameof(UnreadText));
         OnPropertyChanged(nameof(PositionText));
@@ -444,6 +447,11 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         UiTasks.Observe(CommitPendingRemovalAsync());
         ShowUnsent = false;
         SelectedMessage = null;
+        if (value is not null)
+        {
+            ForgetSortedFolder(value.Folder.Id);
+        }
+
         IsUnified = false;
         if (IsSearchActive && !FilterCurrentFolder)
         {

@@ -463,6 +463,7 @@
   "size.kilobytes": "{value} KB",
   "size.megabytes": "{value} MB",
   "size.gigabytes": "{value} GB",
+  "reading.sortedByRule": "Sorted into this folder by the rule \u201c{rule}\u201d on {date}.",
   "reading.position": "{index} of {total}",
   "reading.previous": "Previous message",
   "reading.next": "Next message",
@@ -509,6 +510,8 @@
   "action.toggleRead": "Mark as read / unread (Ctrl+U)",
   "action.toggleStar": "Star / unstar (S)",
   "action.move": "Move to",
+  "action.moveToNewFolder": "Move to a new folder…",
+  "rules.folder.new": "New folder…",
   "action.more": "More actions",
   "selection.count": {
     "one": "{count} message selected",
@@ -900,6 +903,15 @@
   "cleanup.what.sender": "from {sender}",
   "cleanup.what.old": "older than {age}",
   "cleanup.what.search": "matching “{search}”",
+  "rules.sorted.banner": {
+    "one": "Your rules sorted 1 new message:",
+    "other": "Your rules sorted {count} new messages:"
+  },
+  "rules.sorted.folder": {
+    "one": "Open {folder}: 1 message sorted here by your rules",
+    "other": "Open {folder}: {count} messages sorted here by your rules"
+  },
+  "rules.sorted.dismiss": "Hide",
   "rules.title": "Rules",
   "rules.intro": "Do the same thing with some mail, automatically: after each synchronization, Shirmail looks at the new messages of the inbox and applies the rules that match them, in this order.",
   "rules.empty": "No rule yet. Create one here, or from a message (right-click, Create a rule).",
@@ -1125,7 +1137,6 @@
   "unsent.retry.confirm": "Send again",
   "unsent.discard.message": "This message will not be sent and will be deleted.",
   "attachment.save": "Save attachment",
-  "attachment.save.tip": "Save {name}",
   "attachment.saveAll": "Download all",
   "attachment.saved": "{name} saved.",
   "attachment.failed": "{name} could not be downloaded.",
@@ -1137,11 +1148,13 @@
   "attachment.risky.phone": "{name} can run programs on your phone. Save and open it only if you trust the sender.",
   "attachment.menu": "More actions for {name}",
   "attachment.open": "Open",
+  "attachment.open.tip": "Open {name}",
   "attachment.saveAs": "Save as…",
   "attachment.openFailed": "{name} could not be opened.",
   "attachment.downloaded": "{name} saved to Downloads and opened.",
   "attachment.downloadedNotOpened": "{name} saved to Downloads. No app on this computer could open it.",
-  "attachment.downloadedNotOpened.phone": "{name} saved to Downloads. No app on this phone could open it.",
+  "attachment.downloaded.phone": "{name} opened.",
+  "attachment.downloadedNotOpened.phone": "No app on this phone can open {name}.",
   "attachment.run.title": "Open a file that can run programs?",
   "attachment.run.message": "{name} is a program, a script or a document with macros. Once opened, it can do anything you can do on this computer: read, change or delete your files, install software, or steal your passwords.\n\nEmail is the most common way viruses spread, and a message from someone you know can come from a hacked account.\n\nOpen it only if you were expecting this file and you trust the sender. Shirmail will save it to your Downloads folder, then open it.",
   "attachment.run.message.phone": "{name} is a program, a script or a document with macros. Once opened, it can do anything you can do on this phone: read, change or delete your files, install software, or steal your passwords.\n\nEmail is the most common way viruses spread, and a message from someone you know can come from a hacked account.\n\nOpen it only if you were expecting this file and you trust the sender. Shirmail will save it to your Downloads folder, then open it.",
@@ -1229,6 +1242,13 @@
   },
   "settings.download.syncWindow.hint": "Older messages are listed when you scroll down, so a mailbox of tens of thousands of messages is never downloaded whole.",
   "notify.message": "{sender}: {subject}",
+  "notify.messageIn": "{sender}: {subject} (in {folder})",
+  "notify.movedTo": "Moved to {folder}",
+  "notify.movedToByRule": "Moved to {folder} by the rule \u201c{rule}\u201d",
+  "notify.sorted": {
+    "one": "1 sorted into a folder by your rules",
+    "other": "{count} sorted into folders by your rules"
+  },
   "oauth.signIn.Google": "Sign in with Google",
   "oauth.signIn.Microsoft": "Sign in with Microsoft",
   "oauth.privacy": "Sign-in happens in your web browser, on your provider's page. Shirmail never sees your password.",
@@ -2269,6 +2289,14 @@
   "welcome.feature.local.phone": "Kept on this phone",
   "nav.stacks": "Stacks",
   "nav.stacks.tip": "Your mail grouped by sender, organization or kind (Ctrl+3)",
+  "stacks.account": "Account",
+  "stacks.account.tip": "Whose mail is grouped: every account, or one of them",
+  "stacks.account.all": "All accounts",
+  "stacks.summary.account": "{summary} · {account}",
+  "stacks.leave": "Back to mail",
+  "stacks.leave.tip": "Back to mail (Esc)",
+  "stacks.return": "Back to Stacks",
+  "stacks.return.text": "Opened from Stacks.",
   "nav.new": "NEW",
   "stacks.by.Sender": "Sender",
   "stacks.by.Sender.text": "Each address on its own.",
@@ -2439,6 +2467,40 @@
   "stacks.pin": "Pin",
   "stacks.unpin": "Unpin",
   "stacks.delete": "Delete all",
+  "stacks.moveTo": "Move all to",
+  "stacks.moveTo.account": "Received by {account}",
+  "stacks.moved": {
+    "one": "1 message moved to {folder}.",
+    "other": "{count} messages moved to {folder}."
+  },
+  "stacks.moved.none": "Every message of this stack is already in {folder}.",
+  "stacks.markUnread": "Mark all unread",
+  "stacks.markedUnread": {
+    "one": "1 message marked as unread.",
+    "other": "{count} messages marked as unread."
+  },
+  "stacks.markedUnread.none": "Every message of this stack is already unread.",
+  "stacks.star": "Star all",
+  "stacks.starred": {
+    "one": "1 message starred.",
+    "other": "{count} messages starred."
+  },
+  "stacks.starred.none": "Every message of this stack is already starred.",
+  "stacks.spam": "Report all as spam",
+  "stacks.spam.title": "Report this stack as spam?",
+  "stacks.spam.message": {
+    "one": "1 message goes to Spam.",
+    "other": "{count} messages go to Spam."
+  },
+  "stacks.spam.senders": {
+    "one": "Its sender is blocked: their next messages go to Spam too.",
+    "other": "Their {count} senders are blocked: their next messages go to Spam too."
+  },
+  "stacks.spam.confirm": "Report spam",
+  "stacks.spammed": {
+    "one": "1 message moved to Spam.",
+    "other": "{count} messages moved to Spam."
+  },
   "stacks.more": "More",
   "stacks.senders.title": "Senders in this stack",
   "stacks.sender.open": "Show this sender's stack",

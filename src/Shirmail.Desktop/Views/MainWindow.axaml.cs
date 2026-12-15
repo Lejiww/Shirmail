@@ -530,6 +530,13 @@ public sealed partial class MainWindow : Window
         // Only one list holds the selection at a time.
         var other = ReferenceEquals(sender, SystemFolderList) ? UserFolderList : SystemFolderList;
         other.SelectedItem = null;
+
+        // Picked by the user (not shown from the mailbox): the mail view shows it, leaving Stacks if it was open.
+        if (!_showingFolder)
+        {
+            Shell?.OnNavigated();
+        }
+
         if (!ReferenceEquals(mailbox.SelectedFolder, folder))
         {
             mailbox.SelectedFolder = folder;
@@ -625,21 +632,43 @@ public sealed partial class MainWindow : Window
         {
             FollowMailbox(_shell?.Mailbox);
         }
+        else if (e.PropertyName == nameof(ShellViewModel.IsStacksShown) && _mailbox is { } mailbox)
+        {
+            // Stacks is not a folder: no folder looks selected while it is shown, so that any folder clicked
+            // (the one shown before included) leads back to the mail.
+            ShowSelectedFolder(mailbox);
+        }
     }
 
     private void OnMailboxChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MailboxViewModel.ShowUnsent) && _mailbox is { ShowUnsent: true })
+        {
+            // "Unsent" picked in the navigation: shown in the mail view.
+            _shell?.OnNavigated();
+        }
+
         if (e.PropertyName is nameof(MailboxViewModel.SelectedFolder) or nameof(MailboxViewModel.ShowUnsent) && _mailbox is { } mailbox)
         {
             ShowSelectedFolder(mailbox);
         }
     }
 
+    private bool _showingFolder;
+
     private void ShowSelectedFolder(MailboxViewModel mailbox)
     {
-        var folder = mailbox.ShowUnsent ? null : mailbox.SelectedFolder;
-        SystemFolderList.SelectedItem = folder is { IsSystem: true } ? folder : null;
-        UserFolderList.SelectedItem = folder is { IsSystem: false } ? folder : null;
+        var folder = mailbox.ShowUnsent || _shell is { IsStacksShown: true } ? null : mailbox.SelectedFolder;
+        _showingFolder = true;
+        try
+        {
+            SystemFolderList.SelectedItem = folder is { IsSystem: true } ? folder : null;
+            UserFolderList.SelectedItem = folder is { IsSystem: false } ? folder : null;
+        }
+        finally
+        {
+            _showingFolder = false;
+        }
     }
 
     // Drag and drop of messages onto a folder of the navigation.

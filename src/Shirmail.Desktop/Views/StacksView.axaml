@@ -162,7 +162,7 @@
     <Border Name="StackListPane" Classes="card" CornerRadius="0" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,1,0">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="20,16,12,8" Spacing="10">
-          <Grid ColumnDefinitions="Auto,*,Auto">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto">
             <Border Width="28" Height="28" CornerRadius="8" VerticalAlignment="Center" Margin="0,0,10,0" Background="{DynamicResource Brush.Accent.Gradient}">
               <ui:IconView Kind="Stacks" FontSize="{DynamicResource Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary.Foreground}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -173,10 +173,16 @@
             </StackPanel>
             <Button Grid.Column="2" Name="StacksRefresh" Classes="icon" Content="{ui:Icon Refresh}" Command="{Binding LoadCommand}"
                     AutomationProperties.Name="{l:Tr stacks.refresh}" ToolTip.Tip="{l:Tr stacks.refresh}" />
+            <!-- Leaves the page for the mail view (also Escape, Ctrl+1, or any folder of the navigation). -->
+            <Button Grid.Column="3" Name="StacksLeave" Classes="icon" Content="{ui:Icon Close}" Command="{Binding LeaveCommand}" Margin="2,0,0,0"
+                    AutomationProperties.Name="{l:Tr stacks.leave}" ToolTip.Tip="{l:Tr stacks.leave.tip}" />
           </Grid>
 
-          <!-- Grouping, order, unread, period, which folders -->
+          <!-- Whose mail (with several accounts), grouping, order, unread, period, which folders -->
           <WrapPanel Name="StackChips" Orientation="Horizontal">
+            <ComboBox Name="AccountBox" Margin="0,0,6,6" MinHeight="28" ItemsSource="{Binding AccountOptions}" SelectedItem="{Binding SelectedAccount}"
+                      IsVisible="{Binding HasSeveralAccounts}" DisplayMemberBinding="{Binding Label}"
+                      AutomationProperties.Name="{l:Tr stacks.account}" ToolTip.Tip="{l:Tr stacks.account.tip}" />
             <Button Name="GroupingChip" Classes="chip active" Margin="0,0,6,6" AutomationProperties.Name="{l:Tr stacks.groupBy}" ToolTip.Tip="{Binding Subtitle}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <ui:IconView Kind="{Binding SelectedGrouping.Icon, FallbackValue=User}" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" />
@@ -345,6 +351,25 @@
                         Command="{Binding $parent[UserControl].((vm:StacksViewModel)DataContext).ArchiveAllCommand, FallbackValue={x:Null}}">
                   <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Archive" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.archive}" /></StackPanel>
                 </Button>
+                <Button Name="StackMoveTo" Classes="cardAction" IsEnabled="{Binding HasDetails}" AutomationProperties.Name="{l:Tr stacks.moveTo}" ToolTip.Tip="{l:Tr stacks.moveTo}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="Move" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.moveTo}" /></StackPanel>
+                  <Button.Styles>
+                    <!-- One account: its folders. Several: a folder under the account whose messages move. -->
+                    <Style Selector="MenuFlyoutPresenter MenuItem" x:DataType="vm:StackMoveNode">
+                      <Setter Property="Header" Value="{Binding Header}" />
+                      <Setter Property="Command" Value="{Binding Move}" />
+                      <Setter Property="ItemsSource" Value="{Binding Children}" />
+                      <Setter Property="Icon">
+                        <Template>
+                          <ui:IconView Kind="{Binding Icon}" c:ThemeBrush.Foreground="{Binding IconBrushKey}" />
+                        </Template>
+                      </Setter>
+                    </Style>
+                  </Button.Styles>
+                  <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding MoveMenu}" />
+                  </Button.Flyout>
+                </Button>
                 <Button Name="StackMore" Classes="cardAction" DataContext="{Binding $parent[UserControl].DataContext}" x:DataType="vm:StacksViewModel"
                         AutomationProperties.Name="{l:Tr stacks.more}" ToolTip.Tip="{l:Tr stacks.more}">
                   <StackPanel Orientation="Horizontal" Spacing="6"><ui:IconView Kind="More" FontSize="{DynamicResource Size.Icon.Tiny}" VerticalAlignment="Center" /><TextBlock Text="{l:Tr stacks.more}" /></StackPanel>
@@ -362,6 +387,10 @@
                           </Style>
                         </MenuItem.Styles>
                       </MenuItem>
+                      <MenuItem Name="StackMarkUnread" Header="{l:Tr stacks.markUnread}" Command="{Binding MarkAllUnreadCommand}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackStar" Header="{l:Tr stacks.star}" Command="{Binding StarAllCommand}" Icon="{ui:Icon Star, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackSpam" Header="{l:Tr stacks.spam}" Command="{Binding SpamAllCommand}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Body}" />
+                      <Separator />
                       <MenuItem Name="StackCleanup" Header="{l:Tr stacks.cleanup}" Command="{Binding OpenCleanupCommand}" IsEnabled="{Binding CanOpenCleanup}" IsVisible="{Binding SelectedStack.IsBulk, FallbackValue=False}" ToolTip.Tip="{l:Tr stacks.cleanup.tip}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
                       <Separator />
                       <MenuItem Name="StackDelete" Header="{l:Tr stacks.delete}" Command="{Binding DeleteAllCommand}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />

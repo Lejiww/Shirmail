@@ -430,6 +430,30 @@ public sealed partial class MailboxViewModel
             new UndoText("undo.move", _ => Task.FromResult(true), target.Name));
     }
 
+    /// <summary>"New folder…" of the Move lists: the folder is named and created, then the messages go there.</summary>
+    public bool CanMoveToNewFolder => _feedback.CanCreateFolder;
+
+    [RelayCommand]
+    private async Task MoveToNewFolderAsync()
+    {
+        // The messages are taken before the dialog: what is selected behind it may change meanwhile.
+        var targets = Targets;
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var account = AccountOf(IsUnified && SelectedMessage is { } shown ? shown : targets[0]);
+        if (await _feedback.CreateFolderAsync(account.Id) is not { } created)
+        {
+            return;
+        }
+
+        var target = (IsUnified ? _ownerFolders : SystemFolders.Concat(UserFolders)).FirstOrDefault(f => f.Folder.Id == created.Id)
+            ?? new FolderItemViewModel(created, _localizer);
+        await MoveAsync(targets, target);
+    }
+
     [RelayCommand]
     private async Task DeleteAsync()
     {

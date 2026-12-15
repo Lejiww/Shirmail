@@ -34,6 +34,9 @@ public sealed record DesktopStartup(
     /// <summary>Builds the single full-screen view of a phone or tablet (Android, iOS), where there are no windows.</summary>
     public Func<ShellViewModel, Control>? CreateSingleView { get; init; }
 
+    /// <summary>Tells when Shirmail must end (its installer replaces it): it quits as from the notification-area menu.</summary>
+    public IAppActivation? QuitRequest { get; init; }
+
     /// <summary>Told once the shell exists, so that the host can attach its system services (back button, background work).</summary>
     public Action<ShellViewModel>? ShellCreated { get; init; }
 }
@@ -168,6 +171,15 @@ public sealed class ShirmailApp : Avalonia.Application
             if (!closed)
             {
                 shell.ShowWindowCommand.Execute(null);
+            }
+        }));
+
+        // The installer is about to replace Shirmail: it ends for real, drafts saved, even from the notification area.
+        _startup.QuitRequest?.OnRequested(() => Dispatcher.UIThread.Post(() =>
+        {
+            if (!closed)
+            {
+                shell.QuitCommand.Execute(null);
             }
         }));
     }

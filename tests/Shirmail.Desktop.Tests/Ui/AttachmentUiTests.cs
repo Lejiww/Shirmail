@@ -43,7 +43,7 @@ public sealed class AttachmentUiTests
     }
 
     [AvaloniaFact]
-    public void Clicking_an_attachment_saves_it_where_the_user_chose()
+    public void Saving_an_attachment_writes_it_where_the_user_chose()
     {
         var (harness, shell, window, mailbox) = OpenFirstMessage();
         using var _ = harness;
@@ -254,11 +254,16 @@ public sealed class AttachmentUiTests
     }
 
     [AvaloniaFact]
-    public void Each_attachment_card_has_a_menu_to_open_or_save_it()
+    public void Clicking_an_attachment_card_opens_it_and_its_menu_also_saves_it()
     {
         var (harness, shell, window, mailbox) = OpenFirstMessage();
         using var _ = harness;
         var pdf = mailbox.Reading.Attachments[0];
+
+        // The card itself opens the file, as a double-click in the file manager would; saving is in its menu.
+        var card = window.GetVisualDescendants().OfType<Avalonia.Controls.Button>().First(b => b.Name == "AttachmentOpen");
+        Assert.Same(mailbox.Reading.OpenAttachmentCommand, card.Command);
+        Assert.Equal("Open Cahier_des_charges.pdf", pdf.ToolTip);
 
         Assert.Same(mailbox.Reading.OpenAttachmentCommand, pdf.Open);
         Assert.Same(mailbox.Reading.SaveAttachmentCommand, pdf.Save);

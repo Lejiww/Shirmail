@@ -55,9 +55,9 @@ internal static class AndroidComposition
 
     /// <summary>
     /// A notification of the background check was pressed: once the window is up and its accounts are read, the
-    /// account's new message opens (or its inbox, for several messages).
+    /// account's new message opens, where it is (or its inbox, for several messages).
     /// </summary>
-    private static void OpenWhenReady(Shirmail.Domain.Accounts.AccountId account, Shirmail.Domain.Mail.FolderId? inbox, Shirmail.Domain.Mail.MessageKey? message) =>
+    private static void OpenWhenReady(Shirmail.Domain.Accounts.AccountId account, Shirmail.Desktop.ViewModels.NotifiedMail target) =>
         Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
         {
             var until = DateTime.UtcNow + OpenWait;
@@ -68,7 +68,7 @@ internal static class AndroidComposition
 
             if (Shell is { IsStarting: false } shell)
             {
-                await shell.OpenNotifiedMailAsync(account, inbox, message);
+                await shell.OpenNotifiedMailAsync(account, target);
             }
         });
 
@@ -106,7 +106,7 @@ internal static class AndroidComposition
         services.AddSingleton<Shirmail.Application.Updates.IUpdateTarget>(new AndroidUpdateTarget(application, Path.Combine(paths.Root, "updates"), () => MainActivity.Current));
         services.AddShirmailCore(paths, bundle);
         services.AddSingleton<ISecretVault>(new AndroidKeystoreVault(Path.Combine(paths.Root, "secrets")));
-        services.AddSingleton<IFileDialogs, AvaloniaFileDialogs>();
+        services.AddSingleton<IFileDialogs>(new AndroidFileDialogs(new AvaloniaFileDialogs(), application, () => MainActivity.Current));
         services.AddSingleton<IDesktopNotifier>(new AndroidNotifier(context.ApplicationContext ?? context, () => Localizer.Current?["phone.notifications.channel"] ?? "Mail"));
         services.AddSingleton<INetworkMonitor, SystemNetworkMonitor>();
         services.AddSingleton(StartupRegistration.CreateForCurrentPlatform());
@@ -118,7 +118,10 @@ internal static class AndroidComposition
             true,
             Path.Combine(bundle, "editor", "editor.html"),
             Path.Combine(paths.Root, "WebView"),
-            Path.Combine(bundle, "reader", "reader.html"));
+            Path.Combine(bundle, "reader", "reader.html"))
+        {
+            ShowsPdf = false,
+        };
 
         var startup = ShirmailComposition.CreateStartup(_services, htmlEditor) with
         {

@@ -30,6 +30,12 @@ public sealed class HtmlEditorSupport
     /// <summary>Full path of <c>reader/reader.html</c> next to the application; null: messages use the built-in renderer.</summary>
     public string? ReaderPage { get; }
 
+    /// <summary>
+    /// The web view shows a PDF by itself (WebView2, WKWebView). Android's and WebKitGTK's have no PDF viewer: they
+    /// would only offer to save it, so a PDF attachment opens in the system's application there.
+    /// </summary>
+    public bool ShowsPdf { get; init; } = true;
+
     /// <summary>Private folder of the web view (cache, settings); never shared with a browser profile.</summary>
     public string? ProfileDirectory { get; }
 

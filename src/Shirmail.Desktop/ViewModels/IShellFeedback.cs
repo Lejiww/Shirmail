@@ -43,4 +43,13 @@ public interface IShellFeedback
     /// yet (opened, refreshed or grown); a request for another folder of the account replaces it.
     /// </summary>
     void RequestPrefetch(Domain.Accounts.AccountId accountId, Domain.Mail.FolderId folderId);
+
+    /// <summary>A folder can be created from where one is chosen (moving messages, a rule's folder).</summary>
+    bool CanCreateFolder { get; }
+
+    /// <summary>
+    /// Asks for the name and place of a new folder of <paramref name="accountId"/> over what is shown, creates it
+    /// on the server and lists it: the folder made, or null when refused or failed (the dialog said why).
+    /// </summary>
+    Task<Domain.Mail.MailFolder?> CreateFolderAsync(Domain.Accounts.AccountId accountId);
 }

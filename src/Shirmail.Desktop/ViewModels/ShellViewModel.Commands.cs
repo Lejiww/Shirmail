@@ -103,7 +103,7 @@ public sealed partial class ShellViewModel
         Add("reading.previous", IconKind.Previous, mailbox?.SelectPreviousCommand, "K", mailbox is not null);
         Add("commands.search", IconKind.Search, FocusSearchCommand, "/", HasAccounts);
         Add("commands.refresh", IconKind.Refresh, RefreshCommand, "F5", HasAccounts);
-        Add("nav.mail", IconKind.Mail, ShowMailCommand, "Ctrl+1", IsCalendarShown);
+        Add("nav.mail", IconKind.Mail, ShowMailCommand, "Ctrl+1", !IsMailShown);
         Add("nav.calendar", IconKind.Calendar, ShowCalendarCommand, "Ctrl+2", HasCalendar && !IsCalendarShown);
         Add("nav.stacks", IconKind.Stacks, ShowStacksCommand, "Ctrl+3", HasAccounts && !IsStacksShown);
         Add("nav.allInboxes", IconKind.AllInboxes, ShowAllInboxesCommand, when: HasSeveralAccounts);

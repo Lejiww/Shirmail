@@ -270,7 +270,7 @@ public sealed class AvaloniaFileDialogs : IFileDialogs
     }
 
     /// <summary>Creates <paramref name="name"/> in <paramref name="folder"/>, or "name (2)"…, never replacing a file.</summary>
-    internal static CreatedFile CreateUnique(string folder, string name)
+    public static CreatedFile CreateUnique(string folder, string name)
     {
         var leaf = Path.GetFileName(name);
         if (string.IsNullOrWhiteSpace(leaf))

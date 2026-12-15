@@ -47,6 +47,9 @@ public sealed class RuleChoices
 
     public IReadOnlyList<CleanupChoice<FolderId>> Folders { get; }
 
+    /// <summary>Creates a folder and lists it among <see cref="Folders"/> (null: folders cannot be created here).</summary>
+    public Func<Task<CleanupChoice<FolderId>?>>? CreateFolder { get; init; }
+
     public IReadOnlyList<CleanupChoice<long>> Templates { get; }
 
     public IReadOnlyList<CleanupChoice<int>> SnoozeHours { get; }
@@ -292,6 +295,18 @@ public sealed partial class RuleStepViewModel : ObservableObject
     public IReadOnlyList<CleanupChoice<RuleAction>> Actions => _choices.Actions;
 
     public IReadOnlyList<CleanupChoice<FolderId>> Folders => _choices.Folders;
+
+    public bool CanCreateFolder => _choices.CreateFolder is not null;
+
+    /// <summary>"New folder…": the folder made becomes the one this step moves mail to.</summary>
+    [RelayCommand]
+    private async Task NewFolderAsync()
+    {
+        if (_choices.CreateFolder is { } create && await create() is { } folder)
+        {
+            Folder = folder;
+        }
+    }
 
     public IReadOnlyList<CleanupChoice<long>> Templates => _choices.Templates;
 

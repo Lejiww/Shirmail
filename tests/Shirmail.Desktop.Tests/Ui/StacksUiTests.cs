@@ -43,7 +43,7 @@ public sealed class StacksUiTests
     [AvaloniaTheory]
     [InlineData(AppTheme.Light)]
     [InlineData(AppTheme.Dark)]
-    public void The_stack_with_the_newest_message_comes_first_and_its_card_opens(AppTheme theme)
+    public void The_biggest_stacks_come_first_down_to_stacks_of_one_and_a_card_opens(AppTheme theme)
     {
         var (harness, shell, window) = Open(theme: theme);
         using var _ = harness;
@@ -53,8 +53,10 @@ public sealed class StacksUiTests
         Assert.False(UiHarness.Find<Grid>(window, "ContentGrid").IsVisible);
         Assert.Contains("selected", UiHarness.Find<Button>(window, "StacksNavButton").Classes);
         Assert.NotEmpty(page.Stacks);
-        var latest = page.Stacks.Select(s => s.Stack.Latest.Message.Date).ToList();
-        Assert.Equal(latest.OrderByDescending(d => d), latest);
+        var counts = page.Stacks.Select(s => s.Stack.Count).ToList();
+        Assert.Equal(counts.OrderByDescending(c => c), counts);
+        Assert.Equal(1, counts[^1]);
+        Assert.Equal(StackOrder.Count, page.SelectedOrder?.Value);
         Assert.Equal(page.Stacks.Count, page.Stacks.Select(s => s.Stack.Key).Distinct().Count());
 
         // The notice says the page groups what is on this device.
@@ -79,7 +81,8 @@ public sealed class StacksUiTests
         var more = UiHarness.Find<Button>(window, "StackMore");
         Assert.True(more.IsEffectivelyVisible);
         var menu = Assert.IsType<MenuFlyout>(more.Flyout).Items.OfType<MenuItem>().ToDictionary(i => i.Name!);
-        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCreateRuleFor", "StackCleanup", "StackDelete"], menu.Keys);
+        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCreateRuleFor", "StackMarkUnread", "StackStar", "StackSpam", "StackCleanup", "StackDelete"], menu.Keys);
+        Assert.True(UiHarness.Find<Button>(window, "StackMoveTo").IsEffectivelyVisible);
         more.Flyout!.ShowAt(more);
         UiHarness.Pump();
         Assert.True(menu["StackPin"].IsVisible && !menu["StackUnpin"].IsVisible);
@@ -87,6 +90,9 @@ public sealed class StacksUiTests
         Assert.True(menu["StackCreateRule"].IsVisible);
         Assert.False(menu["StackCreateRuleFor"].IsVisible, "one account received it: no account to pick");
         Assert.Same(page.DeleteAllCommand, menu["StackDelete"].Command);
+        Assert.Same(page.SpamAllCommand, menu["StackSpam"].Command);
+        Assert.Same(page.MarkAllUnreadCommand, menu["StackMarkUnread"].Command);
+        Assert.Same(page.StarAllCommand, menu["StackStar"].Command);
         more.Flyout.Hide();
         UiHarness.Pump();
         UiHarness.Capture(window, $"stacks-sender-{theme.ToString().ToLowerInvariant()}");
@@ -501,6 +507,225 @@ public sealed class StacksUiTests
         UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
         UiHarness.Run(() => page.MarkAllReadCommand.ExecuteAsync(null));
         Assert.Equal("Every message of this stack is already read.", shell.StatusMessage);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_stack_moves_whole_to_a_folder_picked_in_its_menu_and_what_is_already_there_stays()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        var stack = page.SelectedStack!;
+
+        // One account received it: its folders are listed directly, without the views made by the server.
+        var move = UiHarness.Find<Button>(window, "StackMoveTo");
+        Assert.True(move.IsEffectivelyVisible && move.IsEnabled);
+        Assert.Equal("Move all to", ((TextBlock)((StackPanel)move.Content!).Children[1]).Text);
+        var names = stack.MoveMenu.Select(n => n.Header).ToList();
+        Assert.Contains("Factures", names);
+        Assert.Contains("Spam", names);
+        Assert.DoesNotContain("Starred", names);
+        Assert.DoesNotContain("Sent", names);
+        Assert.DoesNotContain("Drafts", names);
+        Assert.All(stack.MoveMenu, n => Assert.Empty(n.Children));
+        move.Flyout!.ShowAt(move);
+        UiHarness.Pump();
+        UiHarness.Capture(window, "stacks-move-to");
+        move.Flyout.Hide();
+
+        var factures = stack.MoveMenu.Single(n => n.Header == "Factures");
+        factures.Move!.Execute(null);
+        UiHarness.WaitUntil(() => shell.StatusMessage == "9 messages moved to Factures. The server is up to date.", "the server has the move");
+        harness.WaitForServer();
+        Assert.Equal(9, harness.Server["Factures"].Messages.Values.Count(m => m.Message.From?.Address == "digest@weekly.example"));
+        Assert.DoesNotContain(harness.Server["INBOX"].Messages.Values, m => m.Message.From?.Address == "digest@weekly.example");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_stack_is_marked_unread_starred_or_reported_as_spam_with_its_sender_blocked()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = ShowStacks(shell);
+        StackItemViewModel Digest()
+        {
+            UiHarness.WaitUntil(() => page.HasLoaded && !page.IsLoading, "stacks grouped");
+            page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+            UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+            return page.SelectedStack!;
+        }
+
+        Digest();
+        UiHarness.Run(() => page.MarkAllUnreadCommand.ExecuteAsync(null));
+        UiHarness.WaitUntil(() => shell.StatusMessage == "8 messages marked as unread. The server is up to date.", "the server has the change");
+        Assert.Equal(9, Digest().Stack.Unread);
+        UiHarness.Run(() => page.MarkAllUnreadCommand.ExecuteAsync(null));
+        Assert.Equal("Every message of this stack is already unread.", shell.StatusMessage);
+
+        UiHarness.Run(() => page.StarAllCommand.ExecuteAsync(null));
+        UiHarness.WaitUntil(() => shell.StatusMessage == "9 messages starred. The server is up to date.", "the server has the stars");
+        harness.WaitForServer();
+        Assert.All(harness.Server["INBOX"].Messages.Values.Where(m => m.Message.From?.Address == "digest@weekly.example"), m => Assert.True(m.Message.Flags.HasFlag(MessageMarks.Flagged)));
+        Digest();
+        UiHarness.Run(() => page.StarAllCommand.ExecuteAsync(null));
+        Assert.Equal("Every message of this stack is already starred.", shell.StatusMessage);
+
+        // Spam is confirmed first: refused, nothing moves; confirmed, the stack goes to Spam and its sender is blocked.
+        var pending = page.SpamAllCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "confirmation");
+        var dialog = (ConfirmViewModel)shell.Overlay!;
+        Assert.False(dialog.IsDestructive);
+        Assert.Contains("9 messages go to Spam.", dialog.Message, StringComparison.Ordinal);
+        Assert.Contains("Its sender is blocked", dialog.Message, StringComparison.Ordinal);
+        UiHarness.Capture(window, "stacks-spam-confirm");
+        dialog.CancelCommand.Execute(null);
+        UiHarness.Run(() => pending);
+        Assert.Empty(harness.Server["Spam"].Messages);
+
+        pending = page.SpamAllCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ConfirmViewModel, "confirmation");
+        ((ConfirmViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+        UiHarness.Run(() => pending);
+        harness.WaitForServer();
+        Assert.Equal(9, harness.Server["Spam"].Messages.Count);
+        var blocked = UiHarness.Run(() => harness.Senders.ListAsync(CancellationToken.None));
+        Assert.Contains(blocked, r => r.Pattern == "digest@weekly.example" && r.Kind == SenderListKind.Blocked);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Stacks_are_left_by_any_folder_of_the_navigation_the_close_button_or_escape_and_a_message_opened_there_leads_back()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var systemFolders = UiHarness.Find<ListBox>(window, "SystemFolderList");
+        var inbox = shell.Mailbox!.SelectedFolder!;
+        Assert.Same(inbox, systemFolders.SelectedItem);
+
+        // While Stacks is shown no folder looks selected: the inbox, shown before, is clicked to go back to it.
+        var page = ShowStacks(shell);
+        Assert.Null(systemFolders.SelectedItem);
+        Assert.Contains("selected", UiHarness.Find<Button>(window, "StacksNavButton").Classes);
+        systemFolders.SelectedItem = inbox;
+        UiHarness.Pump();
+        Assert.False(shell.IsStacksShown);
+        Assert.True(UiHarness.Find<Grid>(window, "ContentGrid").IsVisible);
+        Assert.Same(inbox, systemFolders.SelectedItem);
+
+        // Another folder: the mail view on it.
+        ShowStacks(shell);
+        var factures = shell.Mailbox.UserFolders.First(f => f.Name == "Factures");
+        UiHarness.Find<ListBox>(window, "UserFolderList").SelectedItem = factures;
+        UiHarness.Pump();
+        Assert.False(shell.IsStacksShown);
+        Assert.Same(factures, shell.Mailbox.SelectedFolder);
+        shell.Mailbox.SelectedFolder = inbox;
+        UiHarness.Pump();
+
+        // The close button of the page, and Ctrl+1 (the command palette lists it while Stacks is shown).
+        ShowStacks(shell);
+        var leave = UiHarness.Find<Button>(window, "StacksLeave");
+        Assert.True(leave.IsEffectivelyVisible);
+        Assert.Equal("Back to mail (Esc)", ToolTip.GetTip(leave));
+        leave.Command!.Execute(null);
+        UiHarness.Pump();
+        Assert.False(shell.IsStacksShown);
+        Assert.Same(inbox, systemFolders.SelectedItem);
+
+        // Escape closes the card of a stack first, then leaves the page.
+        ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        shell.CloseOverlayCommand.Execute(null);
+        Assert.True(shell.IsStacksShown);
+        Assert.Null(page.SelectedStack);
+        shell.CloseOverlayCommand.Execute(null);
+        UiHarness.Pump();
+        Assert.False(shell.IsStacksShown);
+
+        // A message opened from a stack: the mail view offers the way back, to that same stack.
+        ShowStacks(shell);
+        var digest = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        page.SelectedStack = digest;
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        UiHarness.Run(() => page.OpenMessageCommand.ExecuteAsync(digest.Messages[1]));
+        UiHarness.Pump();
+        Assert.False(shell.IsStacksShown);
+        Assert.True(shell.CanReturnToStacks);
+        Assert.True(UiHarness.Find<Border>(window, "ReturnToStacksBanner").IsEffectivelyVisible);
+        UiHarness.Capture(window, "stacks-return-banner");
+        UiHarness.Run(() => shell.ReturnToStacksCommand.ExecuteAsync(null));
+        UiHarness.WaitUntil(() => page.HasLoaded && !page.IsLoading, "stacks grouped");
+        UiHarness.Pump();
+        Assert.True(shell.IsStacksShown);
+        Assert.Equal("digest@weekly.example", page.SelectedStack?.Stack.Key);
+        Assert.False(shell.CanReturnToStacks);
+
+        // Opened again, then another folder picked: the way back is no longer offered.
+        UiHarness.Run(() => page.OpenMessageCommand.ExecuteAsync(page.SelectedStack!.Messages[0]));
+        UiHarness.Pump();
+        Assert.True(shell.CanReturnToStacks);
+        UiHarness.Find<ListBox>(window, "UserFolderList").SelectedItem = factures;
+        UiHarness.Pump();
+        Assert.False(shell.CanReturnToStacks);
+        Assert.False(UiHarness.Find<Border>(window, "ReturnToStacksBanner").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_several_accounts_the_page_says_whose_mail_it_groups_and_one_account_can_be_picked_and_remembered()
+    {
+        using var harness = new UiHarness();
+        harness.Server["INBOX"].Add("The Weekly Digest", "digest@weekly.example", "Five stories worth your time", "A calmer inbox.", UiHarness.Now.AddHours(-30), kind: MailKind.Newsletter);
+        var first = UiHarness.Run(harness.AddAccountAsync);
+        var second = UiHarness.Run(() => harness.AddAccountAsync("Bob", "bob@example.org"));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(first.Id, null, CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(second.Id, null, CancellationToken.None));
+        var page = ShowStacks(shell);
+
+        // Every account by default, said under the title and in the account box at the head of the filters.
+        var box = UiHarness.Find<ComboBox>(window, "AccountBox");
+        Assert.True(box.IsEffectivelyVisible);
+        // "All accounts" first, then every account in the order of the navigation.
+        Assert.Equal("All accounts", page.AccountOptions[0].Label);
+        Assert.Equal(shell.Accounts.Select(a => a.Account.EmailAddress), page.AccountOptions.Skip(1).Select(o => o.Label));
+        Assert.Equal(new[] { first.EmailAddress, "bob@example.org" }.Order(StringComparer.Ordinal), page.AccountOptions.Skip(1).Select(o => o.Label).Order(StringComparer.Ordinal));
+        Assert.Null(page.SelectedAccount?.Value);
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Stacks.SingleOrDefault(s => s.Stack.Key == "digest@weekly.example")?.Stack.Count == 2, "both accounts grouped");
+        Assert.EndsWith("· All accounts", page.Summary, StringComparison.Ordinal);
+        UiHarness.Capture(window, "stacks-account-all");
+
+        // One account: only its mail, said under the title, and remembered.
+        box.SelectedItem = page.AccountOptions.Single(o => o.Label == "bob@example.org");
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Summary.EndsWith("· bob@example.org", StringComparison.Ordinal)
+            && page.Stacks.SingleOrDefault(s => s.Stack.Key == "digest@weekly.example")?.Stack.Count == 1, "the stacks of Bob's account");
+        Assert.Equal(second.Id.Value, harness.Session.Current.StacksAccount);
+        UiHarness.Capture(window, "stacks-account-one");
+
+        // Read again (another time the page opens), the choice holds.
+        shell.LeaveStacks();
+        page = ShowStacks(shell);
+        Assert.Equal(second.Id.Value, page.SelectedAccount?.Value);
+        UiHarness.WaitUntil(() => !page.IsLoading && page.Stacks.SingleOrDefault(s => s.Stack.Key == "digest@weekly.example")?.Stack.Count == 1, "still Bob's account only");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_one_account_there_is_no_account_to_pick()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        var page = ShowStacks(shell);
+        Assert.False(page.HasSeveralAccounts);
+        Assert.False(UiHarness.Find<ComboBox>(window, "AccountBox").IsVisible);
+        Assert.DoesNotContain("·", page.Summary, StringComparison.Ordinal);
         window.Close();
     }
 }

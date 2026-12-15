@@ -463,6 +463,7 @@
   "size.kilobytes": "{value} Ko",
   "size.megabytes": "{value} Mo",
   "size.gigabytes": "{value} Go",
+  "reading.sortedByRule": "Rangé dans ce dossier par la règle « {rule} » le {date}.",
   "reading.position": "{index} sur {total}",
   "reading.previous": "Message précédent",
   "reading.next": "Message suivant",
@@ -509,6 +510,8 @@
   "action.toggleRead": "Marquer comme lu / non lu (Ctrl+U)",
   "action.toggleStar": "Suivre / ne plus suivre (S)",
   "action.move": "Déplacer vers",
+  "action.moveToNewFolder": "Déplacer vers un nouveau dossier…",
+  "rules.folder.new": "Nouveau dossier…",
   "action.more": "Plus d'actions",
   "selection.count": {
     "one": "{count} message sélectionné",
@@ -900,6 +903,15 @@
   "cleanup.what.sender": "de {sender}",
   "cleanup.what.old": "plus anciens que {age}",
   "cleanup.what.search": "correspondant à « {search} »",
+  "rules.sorted.banner": {
+    "one": "Vos règles ont rangé 1 nouveau message :",
+    "other": "Vos règles ont rangé {count} nouveaux messages :"
+  },
+  "rules.sorted.folder": {
+    "one": "Ouvrir {folder} : 1 message rangé ici par vos règles",
+    "other": "Ouvrir {folder} : {count} messages rangés ici par vos règles"
+  },
+  "rules.sorted.dismiss": "Masquer",
   "rules.title": "Règles",
   "rules.intro": "Traiter automatiquement certains messages : après chaque synchronisation, Shirmail examine les nouveaux messages de la boîte de réception et leur applique les règles qui leur correspondent, dans cet ordre.",
   "rules.empty": "Aucune règle pour l'instant. Créez-en une ici, ou depuis un message (clic droit, Créer une règle).",
@@ -1125,7 +1137,6 @@
   "unsent.retry.confirm": "Renvoyer",
   "unsent.discard.message": "Ce message ne sera pas envoyé et sera supprimé.",
   "attachment.save": "Enregistrer la pièce jointe",
-  "attachment.save.tip": "Enregistrer {name}",
   "attachment.saveAll": "Tout télécharger",
   "attachment.saved": "{name} enregistré.",
   "attachment.failed": "Impossible de télécharger {name}.",
@@ -1137,11 +1148,13 @@
   "attachment.risky.phone": "{name} peut exécuter des programmes sur votre téléphone. Ne l'enregistrez et ne l'ouvrez que si vous faites confiance à l'expéditeur.",
   "attachment.menu": "Autres actions pour {name}",
   "attachment.open": "Ouvrir",
+  "attachment.open.tip": "Ouvrir {name}",
   "attachment.saveAs": "Enregistrer sous…",
   "attachment.openFailed": "Impossible d'ouvrir {name}.",
   "attachment.downloaded": "{name} a été enregistré dans Téléchargements et ouvert.",
   "attachment.downloadedNotOpened": "{name} a été enregistré dans Téléchargements. Aucune application de cet ordinateur ne sait l'ouvrir.",
-  "attachment.downloadedNotOpened.phone": "{name} a été enregistré dans Téléchargements. Aucune application de ce téléphone ne sait l'ouvrir.",
+  "attachment.downloaded.phone": "{name} est ouvert.",
+  "attachment.downloadedNotOpened.phone": "Aucune application de ce téléphone ne sait ouvrir {name}.",
   "attachment.run.title": "Ouvrir un fichier qui peut exécuter des programmes ?",
   "attachment.run.message": "{name} est un programme, un script ou un document avec macros. Une fois ouvert, il peut faire tout ce que vous pouvez faire sur cet ordinateur : lire, modifier ou supprimer vos fichiers, installer des logiciels ou voler vos mots de passe.\n\nL'e-mail est le premier moyen de propagation des virus, et un message d'une personne que vous connaissez peut venir d'un compte piraté.\n\nNe l'ouvrez que si vous attendiez ce fichier et que vous faites confiance à l'expéditeur. Shirmail va l'enregistrer dans votre dossier Téléchargements, puis l'ouvrir.",
   "attachment.run.message.phone": "{name} est un programme, un script ou un document avec macros. Une fois ouvert, il peut faire tout ce que vous pouvez faire sur ce téléphone : lire, modifier ou supprimer vos fichiers, installer des logiciels ou voler vos mots de passe.\n\nL'e-mail est le premier moyen de propagation des virus, et un message d'une personne que vous connaissez peut venir d'un compte piraté.\n\nNe l'ouvrez que si vous attendiez ce fichier et que vous faites confiance à l'expéditeur. Shirmail va l'enregistrer dans votre dossier Téléchargements, puis l'ouvrir.",
@@ -1229,6 +1242,13 @@
   },
   "settings.download.syncWindow.hint": "Les plus anciens sont listés quand vous faites défiler la liste : une boîte de dizaines de milliers de messages n'est jamais téléchargée en entier.",
   "notify.message": "{sender} : {subject}",
+  "notify.messageIn": "{sender} : {subject} (dans {folder})",
+  "notify.movedTo": "Rangé dans {folder}",
+  "notify.movedToByRule": "Rangé dans {folder} par la règle « {rule} »",
+  "notify.sorted": {
+    "one": "1 rangé dans un dossier par vos règles",
+    "other": "{count} rangés dans des dossiers par vos règles"
+  },
   "oauth.signIn.Google": "Se connecter avec Google",
   "oauth.signIn.Microsoft": "Se connecter avec Microsoft",
   "oauth.privacy": "La connexion se fait dans votre navigateur, sur la page de votre fournisseur. Shirmail ne voit jamais votre mot de passe.",
@@ -2269,6 +2289,14 @@
   "welcome.feature.local.phone": "Gardé sur ce téléphone",
   "nav.stacks": "Piles",
   "nav.stacks.tip": "Vos messages regroupés par expéditeur, organisation ou type (Ctrl+3)",
+  "stacks.account": "Compte",
+  "stacks.account.tip": "Le courrier regroupé : celui de tous les comptes, ou d’un seul",
+  "stacks.account.all": "Tous les comptes",
+  "stacks.summary.account": "{summary} · {account}",
+  "stacks.leave": "Retour au courrier",
+  "stacks.leave.tip": "Retour au courrier (Échap)",
+  "stacks.return": "Retour aux piles",
+  "stacks.return.text": "Ouvert depuis les piles.",
   "nav.new": "NOUVEAU",
   "stacks.by.Sender": "Expéditeur",
   "stacks.by.Sender.text": "Chaque adresse à part.",
@@ -2439,6 +2467,40 @@
   "stacks.pin": "Épingler",
   "stacks.unpin": "Désépingler",
   "stacks.delete": "Tout supprimer",
+  "stacks.moveTo": "Tout déplacer vers",
+  "stacks.moveTo.account": "Reçus par {account}",
+  "stacks.moved": {
+    "one": "1 message déplacé vers {folder}.",
+    "other": "{count} messages déplacés vers {folder}."
+  },
+  "stacks.moved.none": "Tous les messages de cette pile sont déjà dans {folder}.",
+  "stacks.markUnread": "Tout marquer comme non lu",
+  "stacks.markedUnread": {
+    "one": "1 message marqué comme non lu.",
+    "other": "{count} messages marqués comme non lus."
+  },
+  "stacks.markedUnread.none": "Tous les messages de cette pile sont déjà non lus.",
+  "stacks.star": "Tout suivre",
+  "stacks.starred": {
+    "one": "1 message suivi.",
+    "other": "{count} messages suivis."
+  },
+  "stacks.starred.none": "Tous les messages de cette pile sont déjà suivis.",
+  "stacks.spam": "Tout signaler comme spam",
+  "stacks.spam.title": "Signaler cette pile comme spam ?",
+  "stacks.spam.message": {
+    "one": "1 message part dans Spam.",
+    "other": "{count} messages partent dans Spam."
+  },
+  "stacks.spam.senders": {
+    "one": "Son expéditeur est bloqué : ses prochains messages iront aussi dans Spam.",
+    "other": "Leurs {count} expéditeurs sont bloqués : leurs prochains messages iront aussi dans Spam."
+  },
+  "stacks.spam.confirm": "Signaler comme spam",
+  "stacks.spammed": {
+    "one": "1 message déplacé dans Spam.",
+    "other": "{count} messages déplacés dans Spam."
+  },
   "stacks.more": "Plus",
   "stacks.senders.title": "Expéditeurs de cette pile",
   "stacks.sender.open": "Afficher la pile de cet expéditeur",

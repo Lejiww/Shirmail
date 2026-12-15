@@ -49,6 +49,15 @@ public interface IStacksHost
 
     /// <summary>The mail changed here (read, archived, deleted): the mail view and its counters follow.</summary>
     Task RefreshAfterStackChangeAsync();
+
+    /// <summary>Leaves the Stacks page for the mail view.</summary>
+    void LeaveStacks();
+
+    /// <summary>A folder can be created from "Move all to".</summary>
+    bool CanCreateFolder { get; }
+
+    /// <summary>Asks for a new folder of the account and creates it: the folder, or null when refused or failed.</summary>
+    Task<MailFolder?> CreateFolderAsync(AccountId accountId);
 }
 
 /// <summary>
@@ -69,6 +78,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private readonly IPreferencesStore? _store;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly SenderLists? _senders;
     private IReadOnlyList<MessageStack> _stacks = [];
     private IReadOnlyList<MailFolder> _folders = [];
     private StackQuery? _query;
@@ -78,8 +88,9 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private bool _applying;
 
     public StacksViewModel(IStacksHost host, MailQueries mail, MessageActions actions, SynchronizeAccount sync, PreferencesSession preferences,
-        IPreferencesStore? store, Localizer localizer, TimeProvider time)
+        IPreferencesStore? store, Localizer localizer, TimeProvider time, SenderLists? senders = null)
     {
+        _senders = senders;
         _host = host;
         _mail = mail;
         _actions = actions;
@@ -99,14 +110,63 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         var current = preferences.Current;
         _applying = true;
         SelectedGrouping = GroupingOptions.First(o => o.Value == current.StacksGrouping);
-        SelectedOrder = OrderOptions.First(o => o.Value == current.StacksOrder);
+        SelectedOrder = OrderOptions.First(o => o.Value == current.StacksSort);
         SelectedScope = ScopeOptions.First(o => o.Value == current.StacksScope);
         SelectedPeriod = PeriodOptions[0];
         _applying = false;
+        RefreshAccountOptions();
         _localizer.PropertyChanged += OnLanguageChanged;
     }
 
     public IReadOnlyList<OptionItem<StackGrouping>> GroupingOptions { get; }
+
+    /// <summary>Whose mail is grouped: every account, or one of them (shown when there are several).</summary>
+    public ObservableCollection<OptionItem<Guid?>> AccountOptions { get; } = [];
+
+    [ObservableProperty]
+    public partial OptionItem<Guid?>? SelectedAccount { get; set; }
+
+    /// <summary>Several accounts: the page says whose mail it groups and lets the user pick.</summary>
+    public bool HasSeveralAccounts => AccountOptions.Count > 2;
+
+    /// <summary>
+    /// Lists "All accounts" then every account, again only when the accounts changed, and selects the one remembered
+    /// (every account when it is no longer there).
+    /// </summary>
+    private void RefreshAccountOptions()
+    {
+        var accounts = _host.StackAccounts;
+        if (AccountOptions.Count == accounts.Count + 1 && accounts.Select(a => (Guid?)a.Id.Value).SequenceEqual(AccountOptions.Skip(1).Select(o => o.Value)))
+        {
+            return;
+        }
+
+        var wanted = SelectedAccount?.Value ?? _preferences.Current.StacksAccount;
+        _applying = true;
+        try
+        {
+            foreach (var option in AccountOptions)
+            {
+                option.Dispose();
+            }
+
+            AccountOptions.Clear();
+            AccountOptions.Add(new OptionItem<Guid?>(null, "stacks.account.all", _localizer));
+            foreach (var account in accounts)
+            {
+                var address = account.EmailAddress;
+                AccountOptions.Add(new OptionItem<Guid?>(account.Id.Value, string.Empty, _localizer, _ => address));
+            }
+
+            SelectedAccount = AccountOptions.FirstOrDefault(o => o.Value == wanted) ?? AccountOptions[0];
+        }
+        finally
+        {
+            _applying = false;
+        }
+
+        OnPropertyChanged(nameof(HasSeveralAccounts));
+    }
 
     public IReadOnlyList<OptionItem<StackOrder>> OrderOptions { get; }
 
@@ -149,6 +209,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         var details = await _mail.GetStackDetailsAsync(query, item.Stack.Key, StackItemViewModel.MessagesShown, StackItemViewModel.SendersShown, CancellationToken.None);
         item.Accounts = [.. details.Accounts.Select(id => new StackAccountItem(id, query.AccountAddresses.GetValueOrDefault(id, string.Empty),
             new AsyncRelayCommand(() => CreateRuleAsync(item, id))))];
+        item.MoveAccounts = await MoveAccountsAsync(item, details.Accounts, query);
         item.Show(details);
     }
 
@@ -197,6 +258,23 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void CloseStack() => SelectedStack = null;
 
+    /// <summary>Back to the mail view (the close button of the page).</summary>
+    [RelayCommand]
+    private void Leave() => _host.LeaveStacks();
+
+    /// <summary>Escape: closes the stack's card if one is open, otherwise leaves the page.</summary>
+    public void Escape()
+    {
+        if (SelectedStack is not null)
+        {
+            SelectedStack = null;
+        }
+        else
+        {
+            _host.LeaveStacks();
+        }
+    }
+
     /// <summary>Reads the cache again and groups it (shown the first time, and after each change).</summary>
     [RelayCommand]
     public async Task LoadAsync()
@@ -213,8 +291,10 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         IsLoading = true;
         try
         {
+            RefreshAccountOptions();
             var scope = SelectedScope?.Value ?? StackScope.Inboxes;
-            var accounts = _host.StackAccounts.Select(a => a.Id).ToHashSet();
+            var chosen = SelectedAccount?.Value;
+            var accounts = _host.StackAccounts.Select(a => a.Id).Where(id => chosen is null || id.Value == chosen).ToHashSet();
             var folders = (await _mail.GetAllFoldersAsync(token)).Where(f => accounts.Contains(f.AccountId) && f.IsSelectable && InScope(f, scope)).ToList();
             var now = _time.GetUtcNow();
             var grouping = SelectedGrouping?.Value ?? StackGrouping.Sender;
@@ -230,7 +310,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
                 UnreadOnly = UnreadOnly,
             };
             var pinned = _preferences.Current.PinnedStacks.ToHashSet(StringComparer.Ordinal);
-            var stacks = await _mail.GetStacksAsync(query, SelectedOrder?.Value ?? StackOrder.Latest, pinned, token);
+            var stacks = await _mail.GetStacksAsync(query, SelectedOrder?.Value ?? StackOrder.Count, pinned, token);
             var coverage = await _mail.GetStackCoverageAsync(query.Folders, token);
             token.ThrowIfCancellationRequested();
             _folders = folders;
@@ -269,11 +349,15 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         Stacks.Clear();
         foreach (var stack in _stacks)
         {
-            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names, SelectedOrder?.Value ?? StackOrder.Latest));
+            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names, SelectedOrder?.Value ?? StackOrder.Count));
         }
 
         SelectedStack = Stacks.FirstOrDefault(s => s.Stack.PinKey == selectedKey);
         Summary = _localizer.Plural($"stacks.summary.{grouping}", _stacks.Count);
+        if (HasSeveralAccounts && SelectedAccount is { } account)
+        {
+            Summary = _localizer.Format("stacks.summary.account", ("summary", Summary), ("account", account.Label));
+        }
         var cached = _coverage.Messages;
         var onServer = _folders.Sum(f => (long)f.TotalCount);
         HasMoreOnServer = onServer > cached;
@@ -289,9 +373,11 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedGroupingChanged(OptionItem<StackGrouping>? value) => OnFilterChanged(p => p with { StacksGrouping = value?.Value ?? StackGrouping.Sender });
 
-    partial void OnSelectedOrderChanged(OptionItem<StackOrder>? value) => OnFilterChanged(p => p with { StacksOrder = value?.Value ?? StackOrder.Latest });
+    partial void OnSelectedOrderChanged(OptionItem<StackOrder>? value) => OnFilterChanged(p => p with { StacksSort = value?.Value ?? StackOrder.Count });
 
     partial void OnSelectedPeriodChanged(OptionItem<StackPeriod>? value) => OnFilterChanged(null);
+
+    partial void OnSelectedAccountChanged(OptionItem<Guid?>? value) => OnFilterChanged(p => p with { StacksAccount = value?.Value });
 
     partial void OnUnreadOnlyChanged(bool value) => OnFilterChanged(null);
 
@@ -383,7 +469,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         }
 
         Save(p => p with { PinnedStacks = pinned });
-        _stacks = MessageStacks.Arrange(_stacks, SelectedOrder?.Value ?? StackOrder.Latest, pinned.ToHashSet(StringComparer.Ordinal), _query?.AccountAddresses ?? new Dictionary<AccountId, string>());
+        _stacks = MessageStacks.Arrange(_stacks, SelectedOrder?.Value ?? StackOrder.Count, pinned.ToHashSet(StringComparer.Ordinal), _query?.AccountAddresses ?? new Dictionary<AccountId, string>());
         Show();
     }
 
@@ -529,6 +615,170 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         else
         {
             _host.Notify(done);
+        }
+
+        await AfterChangeAsync();
+    }
+
+    /// <summary>
+    /// Where "Move all to" can send the stack: for each account that received it, every folder of that account a
+    /// message can be filed in, in the order and colors of the navigation (its Spam and Trash included; not the views made by the server, such as Starred or
+    /// All mail, nor Drafts, Sent or Snoozed).
+    /// </summary>
+    private async Task<IReadOnlyList<StackMoveAccount>> MoveAccountsAsync(StackItemViewModel item, IReadOnlyList<AccountId> accounts, StackQuery query)
+    {
+        var folders = await _mail.GetAllFoldersAsync(CancellationToken.None);
+        return [.. accounts.Select(id => new StackMoveAccount(
+            _localizer.Format("stacks.moveTo.account", ("account", query.AccountAddresses.GetValueOrDefault(id, string.Empty))),
+            [.. FolderLayout.Rows([.. folders.Where(f => f.AccountId == id)], _localizer)
+                .Where(f => f.Folder.IsSelectable && f.Folder.Role is not (SpecialFolder.Flagged or SpecialFolder.All or SpecialFolder.Snoozed or SpecialFolder.Drafts or SpecialFolder.Sent))
+                .Select(f => new StackMoveTarget(f, new AsyncRelayCommand(() => MoveAllAsync(item, f))))],
+            _host.CanCreateFolder ? new AsyncRelayCommand(() => MoveAllToNewFolderAsync(item, id)) : null))];
+    }
+
+    /// <summary>"New folder…" of "Move all to": the folder is named and created, then the stack's messages of that account go there.</summary>
+    private async Task MoveAllToNewFolderAsync(StackItemViewModel stack, AccountId accountId)
+    {
+        if (await _host.CreateFolderAsync(accountId) is { } created)
+        {
+            await MoveAllAsync(stack, new FolderItemViewModel(created, _localizer));
+        }
+    }
+
+    /// <summary>Moves the messages of the stack received by the folder's account there; those already in it stay.</summary>
+    internal async Task MoveAllAsync(StackItemViewModel stack, FolderItemViewModel target)
+    {
+        ArgumentNullException.ThrowIfNull(stack);
+        ArgumentNullException.ThrowIfNull(target);
+        var keys = (await TargetsAsync(stack)).Where(m => m.AccountId == target.Folder.AccountId && m.FolderId != target.Folder.Id).Select(m => m.Key).ToList();
+        if (keys.Count == 0)
+        {
+            _host.Notify(_localizer.Format("stacks.moved.none", ("folder", target.FullName)));
+            return;
+        }
+
+        var watch = _actions.WatchServer([target.Folder.AccountId]);
+        var result = await _actions.MoveAsync(target.Folder.AccountId, keys, target.Folder.Id, CancellationToken.None);
+        if (result.Succeeded)
+        {
+            NotifyChange(_localizer.Plural("stacks.moved", keys.Count, ("folder", target.FullName)), watch);
+        }
+
+        await AfterChangeAsync();
+    }
+
+    [RelayCommand]
+    private async Task MarkAllUnreadAsync()
+    {
+        if (SelectedStack is not { } stack)
+        {
+            return;
+        }
+
+        var read = (await TargetsAsync(stack)).Where(m => m.Flags.HasFlag(MessageMarks.Seen)).GroupBy(m => m.AccountId).ToList();
+        var watch = _actions.WatchServer([.. read.Select(g => g.Key)]);
+        var marked = 0;
+        foreach (var group in read)
+        {
+            var result = await _actions.MarkReadAsync(group.Key, [.. group.Select(m => m.Key)], false, CancellationToken.None);
+            marked += result.Succeeded ? group.Count() : 0;
+        }
+
+        if (marked > 0)
+        {
+            NotifyChange(_localizer.Plural("stacks.markedUnread", marked), watch);
+        }
+        else
+        {
+            _host.Notify(_localizer["stacks.markedUnread.none"]);
+        }
+
+        await AfterChangeAsync();
+    }
+
+    [RelayCommand]
+    private async Task StarAllAsync()
+    {
+        if (SelectedStack is not { } stack)
+        {
+            return;
+        }
+
+        var unstarred = (await TargetsAsync(stack)).Where(m => !m.Flags.HasFlag(MessageMarks.Flagged)).GroupBy(m => m.AccountId).ToList();
+        var watch = _actions.WatchServer([.. unstarred.Select(g => g.Key)]);
+        var starred = 0;
+        foreach (var group in unstarred)
+        {
+            var result = await _actions.SetFlaggedAsync(group.Key, [.. group.Select(m => m.Key)], true, CancellationToken.None);
+            starred += result.Succeeded ? group.Count() : 0;
+        }
+
+        if (starred > 0)
+        {
+            NotifyChange(_localizer.Plural("stacks.starred", starred), watch);
+        }
+        else
+        {
+            _host.Notify(_localizer["stacks.starred.none"]);
+        }
+
+        await AfterChangeAsync();
+    }
+
+    /// <summary>
+    /// "Report all as spam", after a confirmation: the messages go to Spam and, as from the message list, their
+    /// senders are blocked. What is already in Spam stays there.
+    /// </summary>
+    [RelayCommand]
+    private async Task SpamAllAsync()
+    {
+        if (SelectedStack is not { } stack)
+        {
+            return;
+        }
+
+        var outside = (await TargetsAsync(stack)).Where(m => !IsInRole(m, SpecialFolder.Junk)).ToList();
+        if (outside.Count == 0)
+        {
+            _host.Notify(_localizer["action.noTarget.Junk"]);
+            return;
+        }
+
+        var senders = outside.Select(m => m.Sender).Where(a => !string.IsNullOrEmpty(a)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var text = _localizer.Plural("stacks.spam.message", outside.Count);
+        if (senders.Count > 0 && _senders is not null)
+        {
+            text += Environment.NewLine + _localizer.Plural("stacks.spam.senders", senders.Count);
+        }
+
+        if (!await _host.ConfirmAsync(_localizer["stacks.spam.title"], text, _localizer["stacks.spam.confirm"], destructive: false))
+        {
+            return;
+        }
+
+        var groups = outside.GroupBy(m => m.AccountId).ToList();
+        var watch = _actions.WatchServer([.. groups.Select(g => g.Key)]);
+        var moved = 0;
+        foreach (var group in groups)
+        {
+            var result = await _actions.MarkSpamAsync(group.Key, [.. group.Select(m => m.Key)], CancellationToken.None);
+            if (result.Succeeded)
+            {
+                moved += group.Count();
+                if (_senders is not null)
+                {
+                    await _senders.LearnAsync(group.Select(m => m.Sender), SenderListKind.Blocked, CancellationToken.None);
+                }
+            }
+        }
+
+        if (moved > 0)
+        {
+            NotifyChange(_localizer.Plural("stacks.spammed", moved), watch);
+        }
+        else
+        {
+            _host.Notify(_localizer["action.noTarget.Junk"]);
         }
 
         await AfterChangeAsync();
@@ -840,6 +1090,17 @@ public sealed class StackItemViewModel : ObservableObject
     /// <summary>The accounts that received the stack, each with the command that creates a rule for it.</summary>
     public IReadOnlyList<StackAccountItem> Accounts { get; set; } = [];
 
+    /// <summary>"Move all to": the folders of each account that received the stack.</summary>
+    public IReadOnlyList<StackMoveAccount> MoveAccounts { get; set; } = [];
+
+    /// <summary>
+    /// The "Move all to" menu: the folders of the account when one received the whole stack; otherwise one entry per
+    /// account, with its folders under it (only that account's messages move).
+    /// </summary>
+    public IReadOnlyList<StackMoveNode> MoveMenu => MoveAccounts.Count == 1
+        ? MoveAccounts[0].Nodes(_localizer)
+        : [.. MoveAccounts.Select(a => new StackMoveNode(a.Header, IconKind.Account, null, null, a.Nodes(_localizer)))];
+
     /// <summary>Several accounts received this sender: a rule is created for the one picked.</summary>
     public bool AsksRuleAccount => CanWrite && Accounts.Count > 1;
 
@@ -884,6 +1145,31 @@ public sealed class StackItemViewModel : ObservableObject
         ShowsAllSenders = allSenders;
         HasDetails = true;
         OnPropertyChanged(string.Empty);
+    }
+}
+
+/// <summary>A folder "Move all to" can send a stack to.</summary>
+public sealed record StackMoveTarget(FolderItemViewModel Folder, System.Windows.Input.ICommand Move);
+
+/// <summary>An entry of the "Move all to" menu: a folder (with its command), or an account holding folders.</summary>
+public sealed record StackMoveNode(string Header, IconKind Icon, string? IconBrushKey, System.Windows.Input.ICommand? Move, IReadOnlyList<StackMoveNode> Children)
+{
+    public static StackMoveNode Of(StackMoveTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return new StackMoveNode(target.Folder.FullName, target.Folder.Icon, target.Folder.IconBrushKey, target.Move, []);
+    }
+}
+
+/// <summary>An account that received a stack, with the folders its messages can be moved to.</summary>
+public sealed record StackMoveAccount(string Header, IReadOnlyList<StackMoveTarget> Targets, System.Windows.Input.ICommand? NewFolder = null)
+{
+    /// <summary>Its folders, then "New folder…" when folders can be created.</summary>
+    public IReadOnlyList<StackMoveNode> Nodes(Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        IEnumerable<StackMoveNode> nodes = Targets.Select(StackMoveNode.Of);
+        return [.. NewFolder is { } create ? nodes.Append(new StackMoveNode(localizer["folder.menu.newFolder"], IconKind.Add, null, create, [])) : nodes];
     }
 }
 

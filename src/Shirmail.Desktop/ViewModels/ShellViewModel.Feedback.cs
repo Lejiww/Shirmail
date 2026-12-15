@@ -277,8 +277,77 @@ public sealed partial class ShellViewModel
     internal async Task NotifyNewMessagesAsync(Account account, SortedSyncReport sorted, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sorted);
+        ShowSortedByRules(account, sorted.Rules.Placements);
         await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken);
-        await NotifyNewMessagesAsync(account, sorted.NewMessagesToNotify, cancellationToken);
+        await NotifyNewMessagesAsync(account, sorted.NewMessagesToNotify, sorted.Rules.Placements, cancellationToken);
+    }
+
+    // Work of the shell that outlives a pass (reading the folders the rules filled): stopped when it closes.
+    private readonly CancellationTokenSource _lifetime = new();
+
+    // New messages the rules put in each folder of each account, until the user looks (the banner above the list).
+    private readonly Dictionary<AccountId, Dictionary<Domain.Mail.FolderId, int>> _sortedByRules = [];
+
+    private Dictionary<Domain.Mail.FolderId, int> SortedTally(AccountId accountId)
+    {
+        if (!_sortedByRules.TryGetValue(accountId, out var tally))
+        {
+            _sortedByRules[accountId] = tally = [];
+        }
+
+        return tally;
+    }
+
+    /// <summary>
+    /// New mail the rules moved out of the inbox: counted in the banner above the list of the account, and the folders
+    /// it went to are read as soon as the server has moved it, so that their counters and lists show it at once.
+    /// </summary>
+    private void ShowSortedByRules(Account account, IReadOnlyList<RulePlacement> placements)
+    {
+        if (placements.Count == 0)
+        {
+            return;
+        }
+
+        if (MailboxViewModel.Tally(SortedTally(account.Id), placements) && Mailbox is { IsUnified: false } mailbox && mailbox.Account.Id == account.Id)
+        {
+            mailbox.RefreshSortedFolders();
+        }
+
+        UiTasks.Observe(ReadSortedFoldersAsync(account.Id, [.. placements.Where(p => !p.Silenced).Select(p => p.Folder).Distinct()]));
+    }
+
+    private async Task ReadSortedFoldersAsync(AccountId accountId, IReadOnlyList<Domain.Mail.FolderId> folders)
+    {
+        if (folders.Count == 0)
+        {
+            return;
+        }
+
+        var token = _lifetime.Token;
+        try
+        {
+            await Task.WhenAny(_services.Actions.WhenSentAsync(accountId), Task.Delay(MailboxViewModel.RevealSendWait, _services.Time, token));
+            foreach (var folder in folders)
+            {
+                await Task.Run(() => _services.Sync.SyncFolderNowAsync(accountId, folder, null, token), token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (Mailbox is { IsUnified: false } mailbox && mailbox.Account.Id == accountId)
+        {
+            await mailbox.ReloadFoldersAsync();
+            if (mailbox.SelectedFolder is { } shown && folders.Contains(shown.Folder.Id))
+            {
+                await mailbox.RefreshFromCacheAsync(token);
+            }
+        }
+
+        await RefreshAccountCountersAsync(token);
     }
 
     /// <summary>
@@ -295,20 +364,20 @@ public sealed partial class ShellViewModel
         var inbox = (await _services.Mail.GetFoldersAsync(account.Id, cancellationToken)).FirstOrDefault(f => f.Role == Domain.Mail.SpecialFolder.Inbox);
         foreach (var notice in notices)
         {
-            var key = notice.Message;
-            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, inbox?.Id, key)));
+            var target = NewMailNotification.TargetOf(notice, inbox?.Id);
+            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)));
         }
     }
 
-    internal async Task NotifyNewMessagesAsync(Account account, int count, CancellationToken cancellationToken)
+    internal async Task NotifyNewMessagesAsync(Account account, int count, IReadOnlyList<RulePlacement> placed, CancellationToken cancellationToken)
     {
         if (IsWindowActive
-            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, _services.Preferences.Current, _services.Localizer, cancellationToken) is not { } alert)
+            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, placed, _services.Preferences.Current, _services.Localizer, cancellationToken) is not { } alert)
         {
             return;
         }
 
-        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Inbox, alert.Opened)), await NewMailActionsAsync(account.Id, alert.Opened, cancellationToken));
+        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken));
     }
 
     /// <summary>
@@ -351,12 +420,19 @@ public sealed partial class ShellViewModel
         }
     }
 
+    /// <summary>Opens <paramref name="message"/> of <paramref name="folderId"/>, as pressing its notification would.</summary>
+    public Task OpenNotifiedMailAsync(AccountId accountId, Domain.Mail.FolderId? folderId, Domain.Mail.MessageKey? message) =>
+        OpenNotifiedMailAsync(accountId, new NotifiedMail(folderId, message));
+
     /// <summary>
-    /// What pressing a new-mail notification does: the window comes back on the mail view, on the account's inbox,
-    /// with the message selected and shown as if it had been clicked in the list.
+    /// What pressing a new-mail notification does: the window comes back on the mail view, on the folder the message
+    /// is in (the inbox, or the folder a rule moved it to), with the message selected and shown as if it had been
+    /// clicked in the list. A message a rule moved appears there once the server has moved it and the folder is read.
     /// </summary>
-    public async Task OpenNotifiedMailAsync(AccountId accountId, Domain.Mail.FolderId? inboxId, Domain.Mail.MessageKey? message)
+    public async Task OpenNotifiedMailAsync(AccountId accountId, NotifiedMail target)
     {
+        ArgumentNullException.ThrowIfNull(target);
+        var inboxId = target.Folder;
         ActivateRequested?.Invoke(this, EventArgs.Empty);
         if (Accounts.FirstOrDefault(a => a.Account.Id == accountId) is not { } item)
         {
@@ -384,7 +460,7 @@ public sealed partial class ShellViewModel
             await ShowAccountAsync(item.Account, CancellationToken.None, inboxId);
         }
 
-        if (message is { } key && Mailbox is { } mailbox)
+        if (target.Key is { } key && Mailbox is { } mailbox)
         {
             if (mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(key)) is not { } row)
             {
@@ -396,6 +472,10 @@ public sealed partial class ShellViewModel
             {
                 mailbox.SelectedMessage = row;
             }
+        }
+        else if (target is { MessageId: { } messageId, Folder: { } folder } && Mailbox is { } moved && moved.Account.Id == accountId)
+        {
+            await moved.RevealMovedMessageAsync(folder, messageId, CancellationToken.None);
         }
     }
 }

@@ -103,13 +103,32 @@ public enum RuleLogKind
 /// </summary>
 public sealed record RuleLogEntry(DateTimeOffset At, AccountId AccountId, string RuleName, string Subject, string Sender, RuleLogKind Kind, IReadOnlyList<RuleAction> Done, IReadOnlyList<string> Notes);
 
-/// <summary>A notification asked for by a rule: its text, already filled with the message's subject and sender.</summary>
-public sealed record RuleNotice(AccountId AccountId, MessageKey Message, string Text);
+/// <summary>
+/// A notification asked for by a rule: its text, already filled with the message's subject and sender, and where
+/// the message went when a rule also took it out of the inbox (pressing the notification follows it there).
+/// </summary>
+public sealed record RuleNotice(AccountId AccountId, MessageKey Message, string Text)
+{
+    public RulePlacement? MovedTo { get; init; }
+}
+
+/// <summary>
+/// A new message a rule took out of the inbox: the message as it was in the inbox (its key there is gone: the
+/// folder it went to gives it another one once read), the folder it went to and the rule that sent it there.
+/// <paramref name="Silenced"/>: sent to the Trash or to Spam, or silenced by a rule: never notified.
+/// </summary>
+public sealed record RulePlacement(MessageSummary Message, FolderId Folder, string Rule, bool Silenced);
+
+/// <summary>Where a rule put a message, as remembered on this computer: why the message is in that folder.</summary>
+public sealed record RulePlacementRecord(string MessageId, FolderId Folder, string Rule, DateTimeOffset At);
 
 /// <summary>What the rules did after a synchronization.</summary>
 public sealed record RulesPass(int Handled, int Silenced, IReadOnlyList<RuleNotice> Notices)
 {
     public static RulesPass None { get; } = new(0, 0, []);
+
+    /// <summary>The new messages the rules moved out of the inbox, in the order they arrived.</summary>
+    public IReadOnlyList<RulePlacement> Placements { get; init; } = [];
 }
 
 /// <summary>A message a rule matches, and what the rule would do to it (for "Test" and "Apply now").</summary>
@@ -147,6 +166,12 @@ public interface IMailRuleStore
     Task<IReadOnlyList<RuleLogEntry>> ListRuleLogAsync(AccountId accountId, int limit, CancellationToken cancellationToken);
 
     Task ClearRuleLogAsync(AccountId accountId, CancellationToken cancellationToken);
+
+    /// <summary>Remembers where rules put messages (the oldest ones beyond <see cref="MailRules.PlacementsKept"/> go).</summary>
+    Task AddPlacementsAsync(AccountId accountId, IReadOnlyList<RulePlacementRecord> placements, CancellationToken cancellationToken);
+
+    /// <summary>The last place a rule put the message of <paramref name="messageId"/> in, or null.</summary>
+    Task<RulePlacementRecord?> FindPlacementAsync(AccountId accountId, string messageId, CancellationToken cancellationToken);
 }
 
 /// <summary>What keeps a rule from being saved or applied; the presentation says it in the user's language.</summary>
@@ -205,6 +230,9 @@ public sealed partial class MailRules
 
     /// <summary>Lines kept in the rules' journal of an account.</summary>
     public const int JournalSize = 500;
+
+    /// <summary>Messages of an account whose place, given by a rule, is remembered.</summary>
+    public const int PlacementsKept = 5000;
 
     private static readonly TimeSpan PolicyEvery = TimeSpan.FromDays(1);
 
@@ -529,6 +557,18 @@ public sealed partial class MailRules
     private sealed record MessagePlan(MessageSummary Message, List<string> Rules, List<RuleStep> Steps, List<string> Notes, bool ScriptFailed)
     {
         public IReadOnlyList<HeaderField>? Headers { get; init; }
+
+        /// <summary>The rule that asked for each step, in the order of <see cref="Steps"/>.</summary>
+        public List<string> StepRules { get; } = [];
+
+        public void Add(RuleStep step, string rule)
+        {
+            Steps.Add(step);
+            StepRules.Add(rule);
+        }
+
+        /// <summary>The rule that asked for <paramref name="step"/> (the first one that did).</summary>
+        public string RuleOf(RuleStep step) => Steps.IndexOf(step) is var index and >= 0 && index < StepRules.Count ? StepRules[index] : string.Join(", ", Rules.Distinct());
     }
 
     private async Task<RuleContext> ContextAsync(AccountId accountId, MailFolder inbox, CancellationToken cancellationToken)
@@ -608,7 +648,7 @@ public sealed partial class MailRules
                     {
                         if (ScriptActions.ToStep(request, context.Folders) is { } asked)
                         {
-                            plan.Steps.Add(asked);
+                            plan.Add(asked, rule.Name);
                             stop |= asked.Action == RuleAction.StopRules;
                         }
                         else
@@ -619,7 +659,7 @@ public sealed partial class MailRules
                 }
                 else
                 {
-                    plan.Steps.Add(step);
+                    plan.Add(step, rule.Name);
                     stop |= step.Action == RuleAction.StopRules;
                 }
             }
@@ -650,6 +690,7 @@ public sealed partial class MailRules
         var moves = new Dictionary<RuleStep, List<MessageKey>>();
         var snoozes = new Dictionary<int, List<MessageKey>>();
         var notices = new List<RuleNotice>();
+        var placed = new Dictionary<MessageKey, (MessageSummary Message, string Rule, bool Silenced)>();
         var journal = new List<RuleLogEntry>();
         var handled = 0;
         var silenced = 0;
@@ -721,6 +762,7 @@ public sealed partial class MailRules
 
                     list.Add(message.Key);
                     done.Add(place.Action);
+                    placed[message.Key] = (message, plan.RuleOf(place), place.Action is RuleAction.Trash or RuleAction.Spam || plan.Steps.Any(s => s.Action == RuleAction.Silence));
                 }
             }
             else if (plan.Steps.FirstOrDefault(s => s.Action == RuleAction.Snooze) is { } snooze
@@ -794,6 +836,7 @@ public sealed partial class MailRules
             await _snooze!.SnoozeAsync(keys, context.Now.AddHours(hours), cancellationToken).ConfigureAwait(false);
         }
 
+        var placements = new List<RulePlacement>();
         foreach (var (step, keys) in moves)
         {
             var result = step.Action switch
@@ -807,6 +850,10 @@ public sealed partial class MailRules
             {
                 LogActionFailed(accountId, step.Action, result.Status);
             }
+            else if (TargetOf(step, context) is { } target)
+            {
+                placements.AddRange(keys.Where(placed.ContainsKey).Select(k => new RulePlacement(placed[k].Message, target, placed[k].Rule, placed[k].Silenced)));
+            }
         }
 
         if (journal.Count > 0)
@@ -814,7 +861,43 @@ public sealed partial class MailRules
             await _store.AddRuleLogAsync(journal, cancellationToken).ConfigureAwait(false);
         }
 
-        return new RulesPass(handled, silenced, notices);
+        var remembered = placements.Where(p => !string.IsNullOrWhiteSpace(p.Message.MessageIdHeader))
+            .Select(p => new RulePlacementRecord(p.Message.MessageIdHeader!, p.Folder, p.Rule, context.Now)).ToList();
+        if (remembered.Count > 0)
+        {
+            await _store.AddPlacementsAsync(accountId, remembered, cancellationToken).ConfigureAwait(false);
+        }
+
+        // A notification of a message moved away follows it to its folder.
+        placements.Sort((a, b) => a.Message.Uid.CompareTo(b.Message.Uid));
+        var movedTo = placements.ToDictionary(p => p.Message.Key);
+        return new RulesPass(handled, silenced, [.. notices.Select(n => movedTo.TryGetValue(n.Message, out var p) ? n with { MovedTo = p } : n)]) { Placements = placements };
+    }
+
+    /// <summary>The folder a moving step sends messages to: its own, or the account's folder of that role.</summary>
+    private static FolderId? TargetOf(RuleStep step, RuleContext context) => step.Action switch
+    {
+        RuleAction.Move => step.Folder,
+        RuleAction.Archive => context.Folders.FirstOrDefault(f => f.Role == SpecialFolder.Archive)?.Id,
+        RuleAction.Trash => context.Folders.FirstOrDefault(f => f.Role == SpecialFolder.Trash)?.Id,
+        RuleAction.Spam => context.Folders.FirstOrDefault(f => f.Role == SpecialFolder.Junk)?.Id,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Why <paramref name="message"/> is in its folder when a rule put it there (and it has not been moved since),
+    /// or null.
+    /// </summary>
+    public async Task<RulePlacementRecord?> PlacementOfAsync(AccountId accountId, MessageSummary message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (string.IsNullOrWhiteSpace(message.MessageIdHeader))
+        {
+            return null;
+        }
+
+        var placement = await _store.FindPlacementAsync(accountId, message.MessageIdHeader, cancellationToken).ConfigureAwait(false);
+        return placement is not null && placement.Folder == message.FolderId ? placement : null;
     }
 
     /// <summary>The text of a notification of the user's, with {subject}, {from} and {account} filled in.</summary>

@@ -217,6 +217,37 @@ public sealed class MailRulesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_message_a_rule_moved_says_where_it_went_and_why_it_is_there()
+    {
+        var rules = FullRules();
+        var invoices = await FolderAsync("Invoices");
+        _server["INBOX"].Add("Invoice 9", DateTimeOffset.UtcNow, from: "billing@power.test");
+        await _sync.ExecuteAsync(_account.Id, null, Ct);
+        await SaveAsync(rules, "Bills", RuleGroup.Of(RuleMatch.All, C(RuleField.Subject, RuleOperator.Contains, "Invoice 9")),
+            new RuleStep(RuleAction.Notify, Value: "Bill: {subject}"), new RuleStep(RuleAction.Move, invoices.Id));
+        await SaveAsync(rules, "Quiet", RuleGroup.Of(RuleMatch.All, C(RuleField.Subject, RuleOperator.Contains, "Invoice 9")), new RuleStep(RuleAction.MarkRead));
+
+        var pass = await rules.ApplyRulesAsync(_account.Id, Ct);
+
+        // Where it went, by which rule (the one that asked for the move, not the others that matched).
+        var placement = Assert.Single(pass.Placements);
+        Assert.Equal(invoices.Id, placement.Folder);
+        Assert.Equal("Bills", placement.Rule);
+        Assert.Equal("Invoice 9", placement.Message.Subject);
+        Assert.False(placement.Silenced);
+        Assert.Equal(invoices.Id, Assert.Single(pass.Notices).MovedTo?.Folder);
+
+        // In its new folder (another key), the message says which rule put it there; elsewhere, nothing.
+        await _processor.WhenIdleAsync(_account.Id);
+        await _sync.SyncFolderNowAsync(_account.Id, invoices.Id, null, Ct);
+        var moved = (await _db.Mail.GetMessagesAsync(invoices.Id, 0, 10, false, Ct)).Single(m => m.Subject == "Invoice 9");
+        Assert.NotEqual(placement.Message.Key, moved.Key);
+        var why = await rules.PlacementOfAsync(_account.Id, moved, Ct);
+        Assert.Equal("Bills", why?.Rule);
+        Assert.Null(await rules.PlacementOfAsync(_account.Id, moved with { FolderId = placement.Message.FolderId }, Ct));
+    }
+
+    [Fact]
     public async Task Silenced_and_trashed_mail_is_not_announced()
     {
         var rules = FullRules();
@@ -229,6 +260,7 @@ public sealed class MailRulesTests : IAsyncLifetime
         var pass = await rules.ApplyRulesAsync(_account.Id, Ct);
 
         Assert.Equal(2, pass.Silenced);
+        Assert.All(pass.Placements, p => Assert.True(p.Silenced));
         Assert.Equal(0, new SortedSyncReport(new SyncReport(SyncStatus.Success, NewMessages: 2)) { Rules = pass }.NewMessagesToNotify);
     }
 

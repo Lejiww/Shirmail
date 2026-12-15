@@ -20,6 +20,10 @@ public sealed partial class ReadingView : UserControl
     public ReadingView()
     {
         InitializeComponent();
+
+        // "New folder…" opens its dialog over the window: the list of folders closes first.
+        MoveNewFolder.Click += (_, _) => MoveButton.Flyout?.Hide();
+        SelectionMoveNewFolder.Click += (_, _) => SelectionMoveButton.Flyout?.Hide();
         if (DeviceTraits.IsPhone)
         {
             ArrangeForPhone();

@@ -341,7 +341,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         }
 
         IsCalendarShown = false;
-        IsStacksShown = false;
+        OnNavigated();
         await mailbox.ShowUnifiedAsync([.. Accounts.Select(a => a.Account)], CancellationToken.None, role);
         mailbox.UnreadOnly = unreadOnly;
     }
@@ -415,6 +415,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         }
 
         item.IsExpanded = true;
+        OnNavigated();
         if (Mailbox is { } mailbox && mailbox.Account.Id == item.Account.Id)
         {
             if (mailbox.SystemFolders.FirstOrDefault(f => f.Folder.Role == Domain.Mail.SpecialFolder.Inbox) is { } inbox && !ReferenceEquals(mailbox.SelectedFolder, inbox))
@@ -438,6 +439,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
             return;
         }
 
+        OnNavigated();
         if (Mailbox is { } mailbox && mailbox.Account.Id == item.Account.Id)
         {
             mailbox.SelectedFolder = mailbox.SystemFolders.Concat(mailbox.UserFolders).FirstOrDefault(f => f.Folder.Id == folder.Folder.Id) ?? mailbox.SelectedFolder;
@@ -695,6 +697,11 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
 
     public void Dispose()
     {
+        if (!_lifetime.IsCancellationRequested)
+        {
+            _lifetime.Cancel();
+        }
+
         DisposeCalendar();
         _services.Network.NetworkAvailable -= OnNetworkAvailable;
         _services.Preferences.Changed -= OnPreferencesChanged;

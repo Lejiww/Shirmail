@@ -15,6 +15,32 @@ public sealed partial class ShellViewModel
     /// <summary>Folders can be created, renamed, moved and deleted (the folder menu offers it).</summary>
     public bool CanManageFolders => _services.Folders is not null;
 
+    public bool CanCreateFolder => CanManageFolders;
+
+    /// <summary>
+    /// "New folder…" where a folder is chosen: the dialog is asked over what is shown (a page comes back once it is
+    /// answered), the folder is created and the navigation lists it before it is returned.
+    /// </summary>
+    public async Task<Domain.Mail.MailFolder?> CreateFolderAsync(AccountId accountId)
+    {
+        if (_services.Folders is not { } manage)
+        {
+            return null;
+        }
+
+        var folders = await _services.Mail.GetFoldersAsync(accountId, CancellationToken.None);
+        var dialog = new FolderDialogViewModel(FolderDialogMode.Create, accountId, null, folders, manage, _services.Localizer);
+        var closed = new TaskCompletionSource<Domain.Mail.MailFolder?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.CloseRequested += (_, _) => closed.TrySetResult(dialog.Result);
+        var created = await AskAsync(dialog, h => dialog.CloseRequested += h, closed.Task);
+        if (created is not null)
+        {
+            await FoldersChangedAsync(accountId, created, null);
+        }
+
+        return created;
+    }
+
     /// <summary>A new folder below the one given (none: at the top of the account shown).</summary>
     [RelayCommand]
     private Task NewFolderAsync(FolderItemViewModel? parent) =>

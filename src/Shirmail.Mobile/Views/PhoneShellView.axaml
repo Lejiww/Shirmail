@@ -860,6 +860,37 @@
                                   IsVisible="{Binding Mailbox.IsLoadingMore, FallbackValue=False}" />
                   <TextBlock Classes="secondary" Text="{l:Tr list.loadingMore}" VerticalAlignment="Center" />
                 </StackPanel>
+                <!-- New mail the rules moved out of the inbox: where it went, one tap away, until the user looks -->
+                <Border DockPanel.Dock="Top" Name="SortedByRulesBanner" IsVisible="{Binding Mailbox.HasSortedFolders, FallbackValue=False}"
+                        Margin="12,0,12,8" Padding="10,8" CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Brush.Surface.App}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                    <ContentControl Content="{ui:Icon Filter, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="1" Name="SortedByRulesText" Classes="secondary" Text="{Binding Mailbox.SortedFoldersText, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Name="SortedByRulesDismiss" Classes="icon" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                            Command="{Binding Mailbox.DismissSortedFoldersCommand, FallbackValue={x:Null}}"
+                            AutomationProperties.Name="{l:Tr rules.sorted.dismiss}" />
+                    <ItemsControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="SortedByRulesFolders" Margin="0,6,0,0"
+                                  ItemsSource="{Binding Mailbox.SortedFolders, FallbackValue={x:Null}}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SortedFolderItem">
+                          <Button Classes="chip" Margin="0,0,6,6" AutomationProperties.Name="{Binding AccessibleName}"
+                                  Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.OpenSortedFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <ContentControl Content="{ui:Icon Folder, SizeKey=Size.Icon.Small}" />
+                              <TextBlock Text="{Binding Name}" />
+                              <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                </Border>
                 <ListBox Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
                          SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
                          AutomationProperties.Name="{l:Tr list.name}">

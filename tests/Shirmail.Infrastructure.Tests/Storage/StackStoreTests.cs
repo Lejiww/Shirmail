@@ -224,6 +224,7 @@ public sealed class StackStoreTests : IAsyncLifetime
         Assert.Equal(1, targets.Count(t => t.FolderId == _archive.Id));
         Assert.Equal(1, targets.Count(t => t.Flags.HasFlag(MessageMarks.Flagged)));
         Assert.Equal(1, targets.Count(t => !t.Flags.HasFlag(MessageMarks.Seen)));
+        Assert.Equal(["digest@weekly.example", "shop@deals.example"], targets.Select(t => t.Sender).Distinct().Order(StringComparer.Ordinal));
         Assert.Empty(await _db.Mail.GetStackTargetsAsync(query, "nothing", Ct));
         Assert.Empty((await _db.Mail.GetStackDetailsAsync(query with { Folders = [] }, key, 50, 50, Ct)).Messages);
     }

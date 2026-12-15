@@ -17,7 +17,7 @@ namespace Shirmail.Android.Platform;
 /// </summary>
 internal sealed class AndroidUpdateTarget(Context context, string downloadDirectory, Func<Context?> currentActivity) : IUpdateTarget
 {
-    /// <summary>Declared in the manifest, with the folder it shares (Resources/xml/update_paths.xml).</summary>
+    /// <summary>Declared in the manifest, with the folders it shares (Resources/xml/update_paths.xml).</summary>
     private const string Authority = "io.github.lejiww.shirmail.updates";
     private const string ApkType = "application/vnd.android.package-archive";
 

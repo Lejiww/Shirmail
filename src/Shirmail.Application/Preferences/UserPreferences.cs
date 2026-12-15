@@ -137,9 +137,16 @@ public sealed record UserPreferences
     /// <summary>How the Stacks page groups messages, orders its stacks, which folders it reads and how far back.</summary>
     public Mail.StackGrouping StacksGrouping { get; init; } = Mail.StackGrouping.Sender;
 
-    public Mail.StackOrder StacksOrder { get; init; } = Mail.StackOrder.Latest;
+    /// <summary>
+    /// Order of the stacks: the biggest first by default, down to the stacks of one message. Named apart from the
+    /// former setting (newest first), which is no longer read: every installation starts again on the biggest first.
+    /// </summary>
+    public Mail.StackOrder StacksSort { get; init; } = Mail.StackOrder.Count;
 
     public Mail.StackScope StacksScope { get; init; } = Mail.StackScope.Inboxes;
+
+    /// <summary>The account whose mail the Stacks page groups (its id); null groups every account.</summary>
+    public Guid? StacksAccount { get; init; }
 
     /// <summary>Stacks kept at the top of the Stacks page ("grouping:key").</summary>
     public IReadOnlyList<string> PinnedStacks { get; init; } = [];
@@ -343,8 +350,9 @@ public sealed record UserPreferences
         Density = Enum.IsDefined(Density) ? Density : UiDensity.Comfortable,
         Layout = Enum.IsDefined(Layout) ? Layout : MailLayout.Classic,
         StacksGrouping = Enum.IsDefined(StacksGrouping) ? StacksGrouping : Mail.StackGrouping.Sender,
-        StacksOrder = Enum.IsDefined(StacksOrder) ? StacksOrder : Mail.StackOrder.Latest,
+        StacksSort = Enum.IsDefined(StacksSort) ? StacksSort : Mail.StackOrder.Count,
         StacksScope = Enum.IsDefined(StacksScope) ? StacksScope : Mail.StackScope.Inboxes,
+        StacksAccount = StacksAccount == Guid.Empty ? null : StacksAccount,
         AssistantAccess = Enum.IsDefined(AssistantAccess) ? AssistantAccess : AssistantAccess.Read,
         AssistantAccountLimits = AssistantAccountLimits is null ? [] :
         [

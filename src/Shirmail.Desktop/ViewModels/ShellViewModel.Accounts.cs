@@ -239,6 +239,7 @@ public sealed partial class ShellViewModel
     private async Task ShowAccountAsync(Account account, CancellationToken cancellationToken, Domain.Mail.FolderId? folderId = null)
     {
         var mailbox = new MailboxViewModel(account, _services, this);
+        mailbox.ShareSortedTally(SortedTally(account.Id));
         var previous = Mailbox;
         if (previous is not null)
         {

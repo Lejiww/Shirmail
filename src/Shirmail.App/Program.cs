@@ -41,6 +41,9 @@ internal static partial class Program
         // needed). No window, no lock taken, nothing written to standard output but the protocol.
         if (args.Length > 0 && string.Equals(args[0], Shirmail.Infrastructure.Platform.Assistants.AssistantPipe.Command, StringComparison.OrdinalIgnoreCase))
         {
+            // The installer replacing the program ends the relay: it has no window the installer could close.
+            using var relayQuit = QuitSignal.Create();
+            relayQuit?.OnRequested(() => Environment.Exit(0));
             return RelayAssistant(paths);
         }
 
@@ -54,10 +57,11 @@ internal static partial class Program
         }
 
         using var services = ConfigureServices(paths);
+        using var quit = QuitSignal.Create();
 
         // Compiles the HTML parser and sanitizer while the window opens (first message shown at once).
         _ = MailContentWarmUp.RunAsync();
-        var startup = CreateStartup(services) with { Activation = instance, StartsInBackground = background };
+        var startup = CreateStartup(services) with { Activation = instance, StartsInBackground = background, QuitRequest = quit };
         StartupTimeline.Mark("preferences and languages loaded");
         return BuildAvaloniaApp(() => new ShirmailApp(startup)).StartWithClassicDesktopLifetime(args);
     }
@@ -142,7 +146,7 @@ internal static partial class Program
         // Received messages too; SHIRMAIL_HTML_RENDERER=1 keeps the built-in renderer.
         var reader = Path.Combine(AppContext.BaseDirectory, "reader", "reader.html");
         var useReader = File.Exists(reader) && Environment.GetEnvironmentVariable("SHIRMAIL_HTML_RENDERER") != "1";
-        return new HtmlEditorSupport(true, page, Path.Combine(paths.Root, "WebView"), useReader ? reader : null);
+        return new HtmlEditorSupport(true, page, Path.Combine(paths.Root, "WebView"), useReader ? reader : null) { ShowsPdf = !OperatingSystem.IsLinux() };
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Formatted editor unavailable: web view platform not registered ({ExceptionType})")]

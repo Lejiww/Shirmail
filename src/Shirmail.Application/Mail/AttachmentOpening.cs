@@ -39,7 +39,11 @@ public static class AttachmentOpening
         ".log", ".csv", ".tsv", ".md", ".json", ".xml", ".ini", ".cfg", ".conf", ".yaml", ".yml", ".ics", ".vcf", ".eml",
     };
 
-    public static AttachmentOpenMode ModeOf(AttachmentInfo attachment)
+    /// <summary>
+    /// How <paramref name="attachment"/> opens. <paramref name="previewsPdf"/>: the web view of this system shows a PDF
+    /// by itself (not the one of Android or of Linux, which would only offer to save it): otherwise the system opens it.
+    /// </summary>
+    public static AttachmentOpenMode ModeOf(AttachmentInfo attachment, bool previewsPdf = true)
     {
         ArgumentNullException.ThrowIfNull(attachment);
         if (AttachmentDownloads.IsPotentiallyExecutable(attachment.FileName))
@@ -47,23 +51,29 @@ public static class AttachmentOpening
             return AttachmentOpenMode.ConfirmThenSystem;
         }
 
-        return PreviewExtension(attachment) is null ? AttachmentOpenMode.System : AttachmentOpenMode.Preview;
+        return PreviewExtension(attachment, previewsPdf) is null ? AttachmentOpenMode.System : AttachmentOpenMode.Preview;
     }
 
     /// <summary>
     /// Name of the temporary copy shown by the preview: the extension decides how the web view renders
     /// it, so text-like files get <c>.txt</c>. Null when the format has no preview.
     /// </summary>
-    public static string? PreviewFileName(AttachmentInfo attachment)
+    public static string? PreviewFileName(AttachmentInfo attachment, bool previewsPdf = true)
     {
         ArgumentNullException.ThrowIfNull(attachment);
-        if (PreviewExtension(attachment) is not { } extension)
+        if (PreviewExtension(attachment, previewsPdf) is not { } extension)
         {
             return null;
         }
 
         var name = string.IsNullOrWhiteSpace(attachment.FileName) ? "attachment" : attachment.FileName;
         return Path.GetExtension(name).Equals(extension, StringComparison.OrdinalIgnoreCase) ? name : name + extension;
+    }
+
+    private static string? PreviewExtension(AttachmentInfo attachment, bool previewsPdf)
+    {
+        var extension = PreviewExtension(attachment);
+        return extension == ".pdf" && !previewsPdf ? null : extension;
     }
 
     private static string? PreviewExtension(AttachmentInfo attachment)

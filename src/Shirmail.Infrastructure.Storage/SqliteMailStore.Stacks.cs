@@ -138,7 +138,7 @@ public sealed partial class SqliteMailStore
 
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = StackCommand(connection, query);
-        command.CommandText += " SELECT id, folder_id, account_id, flags FROM s WHERE k = $key ORDER BY date_utc DESC, id DESC;";
+        command.CommandText += " SELECT id, folder_id, account_id, flags, sender FROM s WHERE k = $key ORDER BY date_utc DESC, id DESC;";
         command.Parameters.AddWithValue("$key", key);
         var targets = new List<StackTarget>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -148,7 +148,10 @@ public sealed partial class SqliteMailStore
                 new AccountId(Guid.ParseExact(reader.GetString(2), "N")),
                 new MessageKey(reader.GetInt64(0)),
                 new FolderId(reader.GetInt64(1)),
-                (MessageMarks)reader.GetInt64(3)));
+                (MessageMarks)reader.GetInt64(3))
+            {
+                Sender = reader.IsDBNull(4) ? null : reader.GetString(4),
+            });
         }
 
         return (IReadOnlyList<StackTarget>)targets;

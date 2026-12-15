@@ -50,4 +50,12 @@ public sealed class AttachmentOpeningTests
         Assert.Equal("readme.txt", AttachmentOpening.PreviewFileName(File("readme", "text/plain")));
         Assert.Equal(AttachmentOpenMode.System, AttachmentOpening.ModeOf(File("blob")));
     }
+
+    [Fact]
+    public void A_pdf_opens_in_the_system_application_where_the_web_view_cannot_show_it()
+    {
+        Assert.Equal(AttachmentOpenMode.System, AttachmentOpening.ModeOf(File("report.pdf"), previewsPdf: false));
+        Assert.Null(AttachmentOpening.PreviewFileName(File("scan", "application/pdf"), previewsPdf: false));
+        Assert.Equal(AttachmentOpenMode.Preview, AttachmentOpening.ModeOf(File("photo.jpg"), previewsPdf: false));
+    }
 }

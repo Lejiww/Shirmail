@@ -1,4 +1,4 @@
-; SPDX-License-Identifier: AGPL-3.0-or-later
+﻿; SPDX-License-Identifier: AGPL-3.0-or-later
 ; Shirmail per-user installer (no administrator rights). Build with Inno Setup 6:
 ;   iscc /DAppVersion=0.1.8 /DSourceDir=..\..\artifacts\publish\win-x64 build\windows\shirmail.iss
 
@@ -34,6 +34,12 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
+[CustomMessages]
+english.ForceClose=Shirmail is still running and did not close by itself.%n%nClose it now? Unsaved text in an open editor may be lost.
+french.ForceClose=Shirmail est toujours ouvert et ne s'est pas fermé de lui-même.%n%nLe fermer maintenant ? Un texte non enregistré dans un éditeur ouvert peut être perdu.
+english.StillRunning=Shirmail is still running. Close it (also from the notification area), then try again.
+french.StillRunning=Shirmail est toujours ouvert. Fermez-le (y compris depuis la zone de notification), puis réessayez.
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -61,6 +67,78 @@ Filename: "{app}\Shirmail.exe"; Flags: nowait skipifnotsilent; Check: RelaunchAs
 function RelaunchAsked: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+function CreateEvent(Attributes: Cardinal; ManualReset, InitialState: BOOL; Name: String): Cardinal;
+  external 'CreateEventW@kernel32.dll stdcall';
+function SetEvent(Handle: Cardinal): BOOL;
+  external 'SetEvent@kernel32.dll stdcall';
+function ResetEvent(Handle: Cardinal): BOOL;
+  external 'ResetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: Cardinal): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// A Shirmail of this user is running: its window, or a process relaying an assistant ("Shirmail.exe mcp").
+function ShirmailRunning: Boolean;
+var
+  ResultCode: Integer;
+  ListFile: String;
+  Listed: AnsiString;
+begin
+  ListFile := ExpandConstant('{tmp}\shirmail-running.txt');
+  Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq Shirmail.exe" /FI "USERNAME eq ' + GetUserNameString + '" /NH > "' + ListFile + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := LoadStringFromFile(ListFile, Listed) and (Pos('shirmail.exe', Lowercase(String(Listed))) > 0);
+end;
+
+// Asks every Shirmail of the session to end (the event Shirmail waits on, QuitSignal.EventName), waits for them,
+// then offers to end those that did not (older versions do not know the signal). True when none is left.
+function CloseShirmail(Silent: Boolean): Boolean;
+var
+  Signal: Cardinal;
+  Waited, ResultCode: Integer;
+begin
+  Result := not ShirmailRunning;
+  if Result then
+    Exit;
+
+  Signal := CreateEvent(0, True, False, 'Local\Shirmail.Quit');
+  if Signal <> 0 then
+    SetEvent(Signal);
+  Waited := 0;
+  while ShirmailRunning and (Waited < 30) do
+  begin
+    Sleep(500);
+    Waited := Waited + 1;
+  end;
+
+  if ShirmailRunning and (Silent or (MsgBox(CustomMessage('ForceClose'), mbConfirmation, MB_YESNO) = IDYES)) then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Shirmail.exe /FI "USERNAME eq ' + GetUserNameString + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1000);
+  end;
+
+  // Set no longer: a Shirmail started after the installation must not end at once.
+  if Signal <> 0 then
+  begin
+    ResetEvent(Signal);
+    CloseHandle(Signal);
+  end;
+  Result := not ShirmailRunning;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not CloseShirmail(WizardSilent) then
+    Result := CustomMessage('StillRunning');
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := CloseShirmail(UninstallSilent);
+  if not Result then
+    MsgBox(CustomMessage('StillRunning'), mbError, MB_OK);
 end;
 
 // The local cache and preferences are kept unless the user explicitly asks to remove them.

@@ -197,6 +197,9 @@
           </Style>
         </MenuItem.Styles>
       </MenuItem>
+      <MenuItem Name="MessageMoveToNewFolder" Header="{l:Tr action.moveToNewFolder}" Icon="{ui:Icon Add, SizeKey=Size.Icon.Small}"
+                IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.CanMoveToNewFolder, FallbackValue=False}"
+                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.MoveToNewFolderCommand, FallbackValue={x:Null}}" />
       <Separator />
       <!-- About the sender: one entry, so that the menu stays short -->
       <MenuItem Name="SenderMenu" Header="{l:Tr menu.sender}" Icon="{ui:Icon User, SizeKey=Size.Icon.Small}">
@@ -1432,6 +1435,55 @@
                                 IsVisible="{Binding Mailbox.IsLoadingMore, FallbackValue=False}" />
                 <TextBlock Classes="secondary" Text="{l:Tr list.loadingMore}" VerticalAlignment="Center" />
               </StackPanel>
+              <!-- New mail the rules moved out of the inbox: where it went, one click away, until the user looks -->
+              <!-- A message opened from Stacks: the way back to its stack. -->
+              <Border DockPanel.Dock="Top" Name="ReturnToStacksBanner" IsVisible="{Binding CanReturnToStacks}"
+                      Margin="12,0,12,8" Padding="10,6" CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Brush.Surface.App}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <ContentControl Content="{ui:Icon Stacks, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr stacks.return.text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Name="ReturnToStacksButton" Classes="chip" Margin="8,0,4,0" Command="{Binding ReturnToStacksCommand}"
+                          AutomationProperties.Name="{l:Tr stacks.return}" ToolTip.Tip="{l:Tr nav.stacks.tip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ContentControl Content="{ui:Icon Back, SizeKey=Size.Icon.Small}" />
+                      <TextBlock Text="{l:Tr stacks.return}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="3" Name="ReturnToStacksDismiss" Classes="icon small" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                          Command="{Binding DismissReturnToStacksCommand}"
+                          AutomationProperties.Name="{l:Tr rules.sorted.dismiss}" ToolTip.Tip="{l:Tr rules.sorted.dismiss}" />
+                </Grid>
+              </Border>
+              <Border DockPanel.Dock="Top" Name="SortedByRulesBanner" IsVisible="{Binding Mailbox.HasSortedFolders, FallbackValue=False}"
+                      Margin="12,0,12,8" Padding="10,8" CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Brush.Surface.App}">
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                  <ContentControl Content="{ui:Icon Filter, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="1" Name="SortedByRulesText" Classes="secondary" Text="{Binding Mailbox.SortedFoldersText, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Name="SortedByRulesDismiss" Classes="icon small" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
+                          Command="{Binding Mailbox.DismissSortedFoldersCommand, FallbackValue={x:Null}}"
+                          AutomationProperties.Name="{l:Tr rules.sorted.dismiss}" ToolTip.Tip="{l:Tr rules.sorted.dismiss}" />
+                  <ItemsControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="SortedByRulesFolders" Margin="0,6,0,0"
+                                ItemsSource="{Binding Mailbox.SortedFolders, FallbackValue={x:Null}}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SortedFolderItem">
+                        <Button Classes="chip" Margin="0,0,6,6" AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding AccessibleName}"
+                                Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.OpenSortedFolderCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ContentControl Content="{ui:Icon Folder, SizeKey=Size.Icon.Small}" />
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </Border>
               <!-- Table layout: the columns, a click sorts by one of them -->
               <Border DockPanel.Dock="Top" Name="TableHeader" IsVisible="{Binding IsTable}" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
                 <Grid ColumnDefinitions="18,220,*,26,76,96,30" Height="32">

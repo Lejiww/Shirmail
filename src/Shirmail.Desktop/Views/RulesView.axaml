@@ -117,8 +117,12 @@
             <Button Grid.Column="4" Name="StepRemove" Classes="icon" Command="{Binding RemoveCommand}"
                     Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.step.remove}" ToolTip.Tip="{l:Tr rules.step.remove}" />
           </Grid>
-          <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" IsVisible="{Binding NeedsFolder}"
-                    HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding NeedsFolder}">
+            <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}"
+                      HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+            <Button Grid.Column="1" Name="StepNewFolder" Classes="icon" Margin="4,0,0,0" Command="{Binding NewFolderCommand}" IsVisible="{Binding CanCreateFolder}"
+                    Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.folder.new}" ToolTip.Tip="{l:Tr rules.folder.new}" />
+          </Grid>
           <ComboBox Name="StepHours" ItemsSource="{Binding SnoozeHours}" SelectedItem="{Binding Hours}" IsVisible="{Binding NeedsHours}"
                     HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr rules.step.hours}" />
           <ComboBox Name="StepTemplate" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" IsVisible="{Binding NeedsTemplate}"
@@ -200,8 +204,12 @@
             <ComboBox Name="StepAction" ItemsSource="{Binding Actions}" SelectedItem="{Binding Action}" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="{l:Tr rules.step.action}" />
             <Panel Grid.Column="2">
-              <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}" IsVisible="{Binding NeedsFolder}"
-                        HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding NeedsFolder}">
+                <ComboBox Name="StepFolder" ItemsSource="{Binding Folders}" SelectedItem="{Binding Folder}"
+                          HorizontalAlignment="Stretch" PlaceholderText="{l:Tr rules.folder}" AutomationProperties.Name="{l:Tr rules.folder}" />
+                <Button Grid.Column="1" Name="StepNewFolder" Classes="icon" Margin="4,0,0,0" Command="{Binding NewFolderCommand}" IsVisible="{Binding CanCreateFolder}"
+                        Content="{ui:Icon Add, SizeKey=Size.Icon.Small}" AutomationProperties.Name="{l:Tr rules.folder.new}" ToolTip.Tip="{l:Tr rules.folder.new}" />
+              </Grid>
               <ComboBox Name="StepHours" ItemsSource="{Binding SnoozeHours}" SelectedItem="{Binding Hours}" IsVisible="{Binding NeedsHours}"
                         HorizontalAlignment="Stretch" AutomationProperties.Name="{l:Tr rules.step.hours}" />
               <ComboBox Name="StepTemplate" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" IsVisible="{Binding NeedsTemplate}"

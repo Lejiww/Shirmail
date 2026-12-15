@@ -319,7 +319,7 @@ public sealed class AttachmentItemViewModel(AttachmentInfo attachment, Localizer
 
     public string ToolTip { get; } = Application.Mail.AttachmentDownloads.IsPotentiallyExecutable(attachment.FileName)
         ? localizer.Format("attachment.risky", ("name", attachment.FileName))
-        : localizer.Format("attachment.save.tip", ("name", attachment.FileName));
+        : localizer.Format("attachment.open.tip", ("name", attachment.FileName));
 
     public string SizeText { get; } = DisplayFormat.FileSize(attachment.Size, localizer);
 

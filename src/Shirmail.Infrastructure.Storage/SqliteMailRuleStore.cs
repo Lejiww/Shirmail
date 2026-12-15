@@ -262,6 +262,52 @@ public sealed class SqliteMailRuleStore : IMailRuleStore
         }
     }
 
+    public Task AddPlacementsAsync(AccountId accountId, IReadOnlyList<RulePlacementRecord> placements, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        if (placements.Count == 0)
+        {
+            return;
+        }
+
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "INSERT INTO rule_placements (account_id, message_id, folder_id, rule_name, at) VALUES ($a, $m, $f, $rule, $at);";
+        foreach (var placement in placements)
+        {
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$a", accountId.ToString());
+            command.Parameters.AddWithValue("$m", Cut(placement.MessageId, 998));
+            command.Parameters.AddWithValue("$f", placement.Folder.Value);
+            command.Parameters.AddWithValue("$rule", Cut(placement.Rule, 500));
+            command.Parameters.AddWithValue("$at", placement.At.ToString("O", CultureInfo.InvariantCulture));
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // Only the newest places of each account are remembered.
+        command.Parameters.Clear();
+        command.CommandText = "DELETE FROM rule_placements WHERE account_id = $a AND id NOT IN (SELECT id FROM rule_placements WHERE account_id = $a ORDER BY id DESC LIMIT $keep);";
+        command.Parameters.AddWithValue("$a", accountId.ToString());
+        command.Parameters.AddWithValue("$keep", MailRules.PlacementsKept);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }, cancellationToken);
+
+    public Task<RulePlacementRecord?> FindPlacementAsync(AccountId accountId, string messageId, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT message_id, folder_id, rule_name, at FROM rule_placements WHERE account_id = $a AND message_id = $m ORDER BY id DESC LIMIT 1;";
+        command.Parameters.AddWithValue("$a", accountId.ToString());
+        command.Parameters.AddWithValue("$m", messageId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new RulePlacementRecord(reader.GetString(0), new FolderId(reader.GetInt64(1)), reader.GetString(2), ParseDate(reader.GetString(3)))
+            : null;
+    }, cancellationToken);
+
     private static AccountId ParseAccount(string value) => new(Guid.ParseExact(value, "N"));
 
     private static DateTimeOffset ParseDate(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

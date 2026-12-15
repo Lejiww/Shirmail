@@ -183,5 +183,9 @@ public sealed class HtmlComposeTests
         public void RequestPrefetch(Domain.Accounts.AccountId accountId, Domain.Mail.FolderId folderId)
         {
         }
+
+        public bool CanCreateFolder => false;
+
+        public Task<Domain.Mail.MailFolder?> CreateFolderAsync(Domain.Accounts.AccountId accountId) => Task.FromResult<Domain.Mail.MailFolder?>(null);
     }
 }

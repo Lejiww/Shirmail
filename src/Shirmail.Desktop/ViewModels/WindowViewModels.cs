@@ -120,6 +120,11 @@ public sealed partial class ComposeWindowViewModel : ObservableObject, IShellFee
     {
     }
 
+    /// <summary>The editor's window lists no folder to move to.</summary>
+    public bool CanCreateFolder => false;
+
+    public Task<MailFolder?> CreateFolderAsync(Domain.Accounts.AccountId accountId) => Task.FromResult<MailFolder?>(null);
+
     internal void RequestActivate() => ActivateRequested?.Invoke(this, EventArgs.Empty);
 }
 

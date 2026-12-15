@@ -29,6 +29,10 @@ public sealed partial class ShellViewModel
             case null when IsSinglePane && IsMailShown && Mailbox is { HasSelection: true, HasMultipleSelection: false } mailbox:
                 mailbox.CloseReadingCommand.Execute(null);
                 return;
+            // The Stacks page: Escape closes the card of a stack, then leaves the page.
+            case null when IsStacksShown && StacksPage is { } stacks:
+                stacks.Escape();
+                return;
             case null:
                 return;
             case IOverlayPage page:

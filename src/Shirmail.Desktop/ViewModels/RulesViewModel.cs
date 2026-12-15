@@ -61,10 +61,14 @@ public sealed partial class RulesViewModel : ObservableObject, IOverlayPage
         _localizer = localizer;
         _account = account;
         _afterChange = afterChange;
+        _folders = [.. folders];
         var labels = FolderLayout.FullLabels(folders, localizer);
         Folders = [.. folders.Where(f => f.IsSelectable && f.Role is not (SpecialFolder.Inbox or SpecialFolder.Drafts or SpecialFolder.Sent))
             .Select(f => new CleanupChoice<FolderId>(f.Id, labels[f.Id]))];
-        Choices = new RuleChoices(localizer, Folders, templates ?? [], rules.CanRunScripts, rules.CanSend);
+        Choices = new RuleChoices(localizer, Folders, templates ?? [], rules.CanRunScripts, rules.CanSend)
+        {
+            CreateFolder = feedback.CanCreateFolder ? CreateFolderAsync : null,
+        };
         _root = NewRoot(RuleGroup.Empty);
     }
 
@@ -76,7 +80,24 @@ public sealed partial class RulesViewModel : ObservableObject, IOverlayPage
 
     public ObservableCollection<RuleItemViewModel> Items { get; } = [];
 
-    public IReadOnlyList<CleanupChoice<FolderId>> Folders { get; }
+    /// <summary>Where a rule can move mail; a folder created from the editor joins it.</summary>
+    public ObservableCollection<CleanupChoice<FolderId>> Folders { get; }
+
+    private readonly List<MailFolder> _folders;
+
+    /// <summary>"New folder…" next to a rule's folder: the folder is created on the server and listed here.</summary>
+    private async Task<CleanupChoice<FolderId>?> CreateFolderAsync()
+    {
+        if (await _feedback.CreateFolderAsync(_account.Id) is not { } created)
+        {
+            return null;
+        }
+
+        _folders.Add(created);
+        var choice = new CleanupChoice<FolderId>(created.Id, FolderLayout.FullLabels(_folders, _localizer)[created.Id]);
+        Folders.Add(choice);
+        return choice;
+    }
 
     /// <summary>The actions offered (scripts and sending only when they are available).</summary>
     public IReadOnlyList<CleanupChoice<RuleAction>> Actions => Choices.Actions;

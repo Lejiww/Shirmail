@@ -54,6 +54,16 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// <summary>Time zone of the calendar, in which invitations say when a meeting is.</summary>
     public TimeZoneInfo CalendarZone { get; init; } = TimeZoneInfo.Local;
 
+    /// <summary>Rules, to say why a message is in the folder a rule put it in (none when not provided).</summary>
+    public MailRules? Rules { get; init; }
+
+    /// <summary>"Sorted into this folder by the rule …", when a rule put the message where it is; empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSortedByRule))]
+    public partial string SortedByRuleText { get; private set; } = string.Empty;
+
+    public bool HasSortedByRule => SortedByRuleText.Length > 0;
+
     /// <summary>The invitation, answer or cancellation the message carries, or null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasInvitation))]
@@ -328,8 +338,9 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var mode = AttachmentOpening.ModeOf(item.Attachment);
-        if (mode == AttachmentOpenMode.Preview && UsesWebView && AttachmentOpening.PreviewFileName(item.Attachment) is { } previewName)
+        var previewsPdf = WebView?.ShowsPdf ?? false;
+        var mode = AttachmentOpening.ModeOf(item.Attachment, previewsPdf);
+        if (mode == AttachmentOpenMode.Preview && UsesWebView && AttachmentOpening.PreviewFileName(item.Attachment, previewsPdf) is { } previewName)
         {
             await PreviewAttachmentAsync(item, message, previewName);
             return;
@@ -654,6 +665,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
         ShowRecipients(message.Summary);
         State = ReadingState.Loading;
+        UiTasks.Observe(ShowPlacementAsync(message, cancellationToken));
 
         // The other messages of the conversation come from the local cache: listed while the body loads.
         var thread = LoadConversationAsync(message, cancellationToken);
@@ -679,10 +691,35 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         await LoadTrustedImagesAsync(message);
     }
 
+    /// <summary>Says which rule put the message in its folder, when one did (and it has not moved since).</summary>
+    private async Task ShowPlacementAsync(MessageItemViewModel message, CancellationToken cancellationToken)
+    {
+        if (Rules is not { } rules || IsConversationEntry)
+        {
+            return;
+        }
+
+        RulePlacementRecord? placement;
+        try
+        {
+            placement = await rules.PlacementOfAsync(_account.Id, message.Summary, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (placement is not null && ReferenceEquals(_pending, message))
+        {
+            SortedByRuleText = _localizer.Format("reading.sortedByRule", ("rule", placement.Rule), ("date", DisplayFormat.FullDate(placement.At, _localizer)));
+        }
+    }
+
     /// <summary>Empties the pane for <paramref name="message"/> (or for nothing).</summary>
     private void Reset(MessageItemViewModel? message)
     {
         _settled = false;
+        SortedByRuleText = string.Empty;
         _pending = message;
         _account = message?.Owner ?? _mailboxAccount;
         Message = message;

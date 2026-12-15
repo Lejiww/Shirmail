@@ -135,7 +135,11 @@ public sealed record StackDetails(IReadOnlyList<StackRow> Messages, IReadOnlyLis
 }
 
 /// <summary>A message of a stack as the group actions need it: where it is and its marks.</summary>
-public sealed record StackTarget(AccountId AccountId, MessageKey Key, FolderId FolderId, MessageMarks Flags);
+public sealed record StackTarget(AccountId AccountId, MessageKey Key, FolderId FolderId, MessageMarks Flags)
+{
+    /// <summary>The sender's address (normalized), when the message has one: "Report spam" blocks it.</summary>
+    public string? Sender { get; init; }
+}
 
 /// <summary>How many messages the Stacks page reads on this device, and how many of them have no kind yet.</summary>
 public sealed record StackCoverage(int Messages, int Unsorted);

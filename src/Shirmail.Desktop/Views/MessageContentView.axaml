@@ -69,6 +69,11 @@
       <ContentControl Content="{ui:Icon Warning}" Foreground="{DynamicResource Brush.Warning}" />
       <TextBlock Name="ReadingError" Classes="secondary" Text="{Binding ErrorText}" TextWrapping="Wrap" />
     </StackPanel>
+    <!-- Why the message is in this folder: a rule put it here -->
+    <StackPanel Name="SortedByRuleRow" Classes="statusLine" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSortedByRule}">
+      <ContentControl Content="{ui:Icon Filter, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" />
+      <TextBlock Name="SortedByRuleText" Classes="caption" Text="{Binding SortedByRuleText}" TextWrapping="Wrap" />
+    </StackPanel>
     <!-- HTML: privacy notices (remote images, tracking pixels) and format switch -->
     <StackPanel Spacing="8" IsVisible="{Binding HasHtml}">
       <!-- A phone: what privacy kept out, on one line; the choices on a page of their own -->
@@ -239,11 +244,11 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:AttachmentItemViewModel">
-            <!-- The card saves the attachment; its arrow opens a menu (Open, Save as). -->
+            <!-- The card opens the attachment; its arrow opens a menu (Open, Save as). -->
             <Border Classes="attachmentCard">
               <Grid ColumnDefinitions="*,Auto">
-                <Button Name="AttachmentSave" Classes="attachmentMain" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}"
-                        Command="{Binding Save}" CommandParameter="{Binding}">
+                <Button Name="AttachmentOpen" Classes="attachmentMain" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}"
+                        Command="{Binding Open}" CommandParameter="{Binding}">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <ui:IconView Classes="attachmentIcon" Kind="{Binding Icon}" VerticalAlignment="Center" c:ThemeBrush.Foreground="{Binding IconBrushKey}" />
                     <StackPanel VerticalAlignment="Center">

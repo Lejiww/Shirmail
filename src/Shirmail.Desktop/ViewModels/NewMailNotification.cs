@@ -10,15 +10,34 @@ using Shirmail.Domain.Mail;
 
 namespace Shirmail.Desktop.ViewModels;
 
-/// <summary>A new message as a notification may show it: who sent it, its subject and the beginning of its text.</summary>
-public sealed record NewMailSample(string Sender, string Subject, string Preview);
+/// <summary>
+/// A new message as a notification may show it: who sent it, its subject and the beginning of its text, and, when a
+/// rule took it out of the inbox, the folder it went to and that rule.
+/// </summary>
+public sealed record NewMailSample(string Sender, string Subject, string Preview)
+{
+    public string? Folder { get; init; }
+
+    public string? Rule { get; init; }
+}
+
+/// <summary>
+/// What pressing a notification opens: a folder of the account and, in it, a message. A message a rule moved has no
+/// key in its new folder until that folder is read: it is then found by its Message-ID.
+/// </summary>
+public sealed record NotifiedMail(FolderId? Folder, MessageKey? Key = null, string? MessageId = null);
 
 /// <summary>A new-mail notification ready to show, and what pressing it opens (the message, or the account's inbox).</summary>
-public sealed record NewMailAlert(string Title, string Body, FolderId? Inbox, MessageKey? Opened);
+public sealed record NewMailAlert(string Title, string Body, NotifiedMail Target)
+{
+    /// <summary>The message is still where it arrived: the notification's buttons can act on it.</summary>
+    public MessageKey? ActsOn => Target.MessageId is null ? Target.Key : null;
+}
 
 /// <summary>
 /// The text of a new-mail notification: the address of the account that received the mail is its title, and the
 /// level of detail chosen in the settings says what its body adds (the same text for the examples of the settings).
+/// A message a rule moved says where it went, and pressing its notification opens it there.
 /// </summary>
 public static class NewMailNotification
 {
@@ -30,61 +49,110 @@ public static class NewMailNotification
 
     /// <summary>
     /// The notification of <paramref name="count"/> new messages of an account, read from the local copy just
-    /// synchronized; null when none is due (notifications off for the application or for the account).
+    /// synchronized and from what the rules moved (<paramref name="placed"/>); null when none is due (notifications
+    /// off for the application or for the account).
     /// </summary>
-    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken)
+    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(placed);
         ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(localizer);
         if (count <= 0 || !preferences.NotificationsEnabled || !account.NotifyNewMail)
         {
             return null;
         }
 
-        var inbox = (await mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
-        IReadOnlyList<MessageSummary> newest = inbox is null ? []
+        var folders = await mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false);
+        var inbox = folders.FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
+        var moved = placed.Where(p => !p.Silenced).ToList();
+        IReadOnlyList<MessageSummary> stayed = inbox is null ? []
             : [.. (await mail.GetMessagesAsync(inbox.Id, 0, Math.Min(count, Named), cancellationToken).ConfigureAwait(false)).Where(m => m.IsUnread)];
+        var newest = stayed.Select(m => (Message: m, Placement: (RulePlacement?)null))
+            .Concat(moved.Select(p => (p.Message, Placement: (RulePlacement?)p)))
+            .OrderByDescending(n => n.Message.Date)
+            .Take(Math.Min(count, Named))
+            .ToList();
+
+        string FolderName(FolderId id) => folders.FirstOrDefault(f => f.Id == id) is { } folder
+            ? folder.IsSystem ? localizer[$"folder.role.{folder.Role}"] : folder.Name
+            : string.Empty;
+
         var detail = preferences.NewMailDetail;
-        var samples = detail == NotificationDetail.Account ? [] : newest.Select(m => new NewMailSample(m.From?.Label ?? string.Empty, m.Subject, m.Preview)).ToList();
-        var (title, body) = Compose(account.EmailAddress, count, samples, detail, localizer);
-        return new NewMailAlert(title, body, inbox?.Id, count == 1 && newest.Count == 1 ? newest[0].Key : null);
+        var samples = detail == NotificationDetail.Account ? [] : newest.Select(n => new NewMailSample(n.Message.From?.Label ?? string.Empty, n.Message.Subject, n.Message.Preview)
+        {
+            Folder = n.Placement is { } p ? FolderName(p.Folder) : null,
+            Rule = n.Placement?.Rule,
+        }).ToList();
+        var (title, body) = Compose(account.EmailAddress, count, samples, detail, localizer, Math.Min(moved.Count, count));
+        NotifiedMail target = count == 1 && newest.Count == 1
+            ? newest[0].Placement is { } only
+                ? new NotifiedMail(only.Folder, null, only.Message.MessageIdHeader)
+                : new NotifiedMail(inbox?.Id, newest[0].Message.Key)
+            : new NotifiedMail(inbox?.Id);
+        return new NewMailAlert(title, body, target);
     }
 
-    public static (string Title, string Body) Compose(string address, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer)
+    /// <summary>What pressing the notification a rule asked for opens: the message, where it is now.</summary>
+    public static NotifiedMail TargetOf(RuleNotice notice, FolderId? inbox)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        return notice.MovedTo is { } moved
+            ? new NotifiedMail(moved.Folder, null, moved.Message.MessageIdHeader)
+            : new NotifiedMail(inbox, notice.Message);
+    }
+
+    /// <summary>
+    /// The title and body of a notification of <paramref name="count"/> new messages, <paramref name="sorted"/> of
+    /// them moved out of the inbox by the rules.
+    /// </summary>
+    public static (string Title, string Body) Compose(string address, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer, int sorted = 0)
     {
         ArgumentNullException.ThrowIfNull(newest);
         ArgumentNullException.ThrowIfNull(localizer);
         var total = Math.Max(count, 1);
         var counted = localizer.Plural("notify.count", total);
+        string WithSorted(string text) => sorted > 0 ? text + "\n" + localizer.Plural("notify.sorted", Math.Min(sorted, total)) : text;
         if (detail == NotificationDetail.Account || newest.Count == 0)
         {
-            return (address, counted);
+            return (address, WithSorted(counted));
         }
 
         var unknown = localizer["message.sender.unknown"];
         string Sender(NewMailSample sample) => string.IsNullOrWhiteSpace(sample.Sender) ? unknown : sample.Sender.Trim();
         string Subject(NewMailSample sample) => string.IsNullOrWhiteSpace(sample.Subject) ? localizer["message.subject.empty"] : sample.Subject.Trim();
+        string? MovedTo(NewMailSample sample) => sample.Folder is { Length: > 0 } folder
+            ? string.IsNullOrWhiteSpace(sample.Rule)
+                ? localizer.Format("notify.movedTo", ("folder", folder))
+                : localizer.Format("notify.movedToByRule", ("folder", folder), ("rule", sample.Rule.Trim()))
+            : null;
 
         if (detail == NotificationDetail.Sender)
         {
             var senders = newest.Select(Sender).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (total == 1)
             {
-                return (address, localizer.Format("notify.from", ("sender", senders[0])));
+                var from = localizer.Format("notify.from", ("sender", senders[0]));
+                return (address, MovedTo(newest[0]) is { } line ? from + "\n" + line : from);
             }
 
             var named = DisplayText.List(localizer, senders.Take(Named));
             var others = Math.Max(0, total - Math.Min(Named, newest.Count));
-            return (address, others > 0
+            return (address, WithSorted(others > 0
                 ? localizer.Plural("notify.countFromMore", others, ("messages", counted), ("senders", named))
-                : localizer.Format("notify.countFrom", ("messages", counted), ("senders", named)));
+                : localizer.Format("notify.countFrom", ("messages", counted), ("senders", named))));
         }
 
         if (total == 1)
         {
             var only = newest[0];
             var lines = new List<string> { localizer.Format("notify.message", ("sender", Sender(only)), ("subject", Subject(only))) };
+            if (MovedTo(only) is { } movedTo)
+            {
+                lines.Add(movedTo);
+            }
+
             var preview = Flatten(only.Preview);
             if (detail == NotificationDetail.Everything && preview.Length > 0)
             {
@@ -95,7 +163,9 @@ public static class NewMailNotification
         }
 
         var body = new List<string> { counted };
-        body.AddRange(newest.Take(Named).Select(m => localizer.Format("notify.message", ("sender", Sender(m)), ("subject", Subject(m)))));
+        body.AddRange(newest.Take(Named).Select(m => m.Folder is { Length: > 0 } folder
+            ? localizer.Format("notify.messageIn", ("sender", Sender(m)), ("subject", Subject(m)), ("folder", folder))
+            : localizer.Format("notify.message", ("sender", Sender(m)), ("subject", Subject(m)))));
         if (total > Named && newest.Count >= Named)
         {
             body.Add(localizer.Plural("notify.andMore", total - Named));
