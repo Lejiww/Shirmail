@@ -91,7 +91,27 @@ public sealed partial class AccountSettingsView : UserControl, IStepBack
         Grid.SetColumn(PasswordColumn, paged ? 0 : 2);
         Grid.SetRow(PasswordColumn, paged ? 1 : 0);
         PasswordColumn.Margin = paged ? new Thickness(0, 12, 0, 0) : default;
+        PlaceGroupAction(ManageSubscriptionsButton, paged);
+        PlaceGroupAction(RemoveAccountButton, paged);
         ShowStep();
+    }
+
+    /// <summary>
+    /// The button of a group (its icon, its text, its button): beside the text when the card is wide, under it on a
+    /// phone, where the text would otherwise be left a column of a few letters.
+    /// </summary>
+    private static void PlaceGroupAction(Button action, bool under)
+    {
+        if (action.Parent is not Grid group)
+        {
+            return;
+        }
+
+        group.RowDefinitions = under ? new RowDefinitions("Auto,Auto") : new RowDefinitions("Auto");
+        Grid.SetRow(action, under ? 1 : 0);
+        Grid.SetColumn(action, under ? 1 : 2);
+        action.HorizontalAlignment = under ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+        action.Margin = under ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0);
     }
 
     private void ShowStep()

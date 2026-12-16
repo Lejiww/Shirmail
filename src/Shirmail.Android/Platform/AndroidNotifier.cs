@@ -28,6 +28,9 @@ internal sealed class AndroidNotifier : IDesktopNotifier
     private const string FormerChannelId = "mail";
     public const string ActionExtra = "io.github.lejiww.shirmail.notification";
 
+    /// <summary>What the notification opens, as text: read when Shirmail had to be started again to open it.</summary>
+    public const string RouteExtra = "io.github.lejiww.shirmail.route";
+
     private static readonly ConcurrentDictionary<int, Action> Pending = new();
     // Each process numbers its notifications from a different point: one started in the background must neither
     // replace those of an earlier process nor give their taps the action of another notification.
@@ -42,7 +45,9 @@ internal sealed class AndroidNotifier : IDesktopNotifier
         _channelName = channelName;
     }
 
-    public void Show(string title, string body, Action? clicked = null)
+    public void Show(string title, string body, Action? clicked = null) => Show(title, body, null, clicked);
+
+    public void Show(string title, string body, string? route, Action? clicked)
     {
         try
         {
@@ -66,6 +71,11 @@ internal sealed class AndroidNotifier : IDesktopNotifier
             var intent = new Intent(_context, typeof(MainActivity));
             intent.AddFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
             intent.PutExtra(ActionExtra, id);
+            if (route is not null)
+            {
+                intent.PutExtra(RouteExtra, route);
+            }
+
             var pending = PendingIntent.GetActivity(_context, id, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
 #pragma warning disable CA1422 // The builder without a channel serves Android 7 and older only.
             var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O ? new Notification.Builder(_context, ChannelId) : new Notification.Builder(_context);
@@ -86,7 +96,11 @@ internal sealed class AndroidNotifier : IDesktopNotifier
         }
     }
 
-    /// <summary>Shirmail was opened by a notification: its action runs on the UI thread.</summary>
+    /// <summary>
+    /// Shirmail was opened by a notification. What it names is opened by the application as it is now (started
+    /// again since, perhaps: Android stops an application it no longer shows); a notification that names nothing
+    /// runs the action given with it, which only the process that showed it still has.
+    /// </summary>
     public static void HandleIntent(Intent? intent)
     {
         if (intent is null || !intent.HasExtra(ActionExtra))
@@ -95,8 +109,15 @@ internal sealed class AndroidNotifier : IDesktopNotifier
         }
 
         var id = intent.GetIntExtra(ActionExtra, 0);
+        var route = intent.GetStringExtra(RouteExtra);
         intent.RemoveExtra(ActionExtra);
-        if (Pending.TryRemove(id, out var action))
+        intent.RemoveExtra(RouteExtra);
+        Pending.TryRemove(id, out var action);
+        if (route is not null)
+        {
+            AndroidComposition.OpenRouteWhenReady(route);
+        }
+        else if (action is not null)
         {
             Dispatcher.UIThread.Post(action);
         }

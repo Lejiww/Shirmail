@@ -25,7 +25,65 @@ public sealed record NewMailSample(string Sender, string Subject, string Preview
 /// What pressing a notification opens: a folder of the account and, in it, a message. A message a rule moved has no
 /// key in its new folder until that folder is read: it is then found by its Message-ID.
 /// </summary>
-public sealed record NotifiedMail(FolderId? Folder, MessageKey? Key = null, string? MessageId = null);
+public sealed record NotifiedMail(FolderId? Folder, MessageKey? Key = null, string? MessageId = null)
+{
+    private const string RouteKind = "mail";
+
+    /// <summary>
+    /// The Message-ID of the message of <see cref="Key"/>: moved to another folder since, the message has another
+    /// key there and is found again by this.
+    /// </summary>
+    public string? KnownAs { get; init; }
+
+    /// <summary>
+    /// This target of <paramref name="account"/> as a text, kept with the notification where the application may
+    /// have stopped before it is pressed.
+    /// </summary>
+    public string ToRoute(AccountId account) => string.Join(
+        '|',
+        RouteKind,
+        account.Value.ToString("N"),
+        Folder?.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+        Key?.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+        MessageId ?? KnownAs ?? string.Empty);
+
+    /// <summary>Reads back a text written by <see cref="ToRoute"/>; false for anything else.</summary>
+    public static bool TryParseRoute(string? route, out AccountId account, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out NotifiedMail? target)
+    {
+        account = default;
+        target = null;
+        var parts = (route ?? string.Empty).Split('|', 5);
+        if (parts.Length != 5 || parts[0] != RouteKind || !Guid.TryParseExact(parts[1], "N", out var id)
+            || !TryNumber(parts[2], out var folder) || !TryNumber(parts[3], out var key))
+        {
+            return false;
+        }
+
+        account = new AccountId(id);
+        var header = parts[4].Length > 0 ? parts[4] : null;
+        target = key is { } k
+            ? new NotifiedMail(folder is { } inFolder ? new FolderId(inFolder) : null, new MessageKey(k)) { KnownAs = header }
+            : new NotifiedMail(folder is { } f ? new FolderId(f) : null, null, header);
+        return true;
+    }
+
+    private static bool TryNumber(string text, out long? value)
+    {
+        value = null;
+        if (text.Length == 0)
+        {
+            return true;
+        }
+
+        if (!long.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number))
+        {
+            return false;
+        }
+
+        value = number;
+        return true;
+    }
+}
 
 /// <summary>A new-mail notification ready to show, and what pressing it opens (the message, or the account's inbox).</summary>
 public sealed record NewMailAlert(string Title, string Body, NotifiedMail Target)
@@ -89,7 +147,7 @@ public static class NewMailNotification
         NotifiedMail target = count == 1 && newest.Count == 1
             ? newest[0].Placement is { } only
                 ? new NotifiedMail(only.Folder, null, only.Message.MessageIdHeader)
-                : new NotifiedMail(inbox?.Id, newest[0].Message.Key)
+                : new NotifiedMail(inbox?.Id, newest[0].Message.Key) { KnownAs = newest[0].Message.MessageIdHeader }
             : new NotifiedMail(inbox?.Id);
         return new NewMailAlert(title, body, target);
     }

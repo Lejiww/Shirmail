@@ -182,6 +182,7 @@ public sealed partial class PhoneShellView : UserControl
 
     private void OnKeyboardChanged(object? sender, InputPaneStateEventArgs e)
     {
+        Classes.Set("typing", e.NewState == InputPaneState.Open);
         ApplySafeArea();
         if (e.NewState == InputPaneState.Open)
         {
@@ -449,6 +450,7 @@ public sealed partial class PhoneShellView : UserControl
             previous.MessageWindows.CollectionChanged -= OnMessageWindowsChanged;
             previous.ComposeWindows.CollectionChanged -= OnPagesChanged;
             previous.OpenWebRequested -= OnOpenWebRequested;
+            previous.ActivateRequested -= OnActivateRequested;
         }
 
         _shell = shell;
@@ -463,6 +465,7 @@ public sealed partial class PhoneShellView : UserControl
         shell.MessageWindows.CollectionChanged += OnMessageWindowsChanged;
         shell.ComposeWindows.CollectionChanged += OnPagesChanged;
         shell.OpenWebRequested += OnOpenWebRequested;
+        shell.ActivateRequested += OnActivateRequested;
         if (shell.Mailbox is { } mailbox)
         {
             mailbox.PropertyChanged -= OnMailboxChanged;
@@ -475,6 +478,26 @@ public sealed partial class PhoneShellView : UserControl
         {
             _topLevel.DataContext = shell;
         }
+    }
+
+    /// <summary>
+    /// Shirmail is asked to show something (a notification was pressed): the menu, the sheet of the list and the
+    /// menu pages left open give way, so that what is asked for is in sight.
+    /// </summary>
+    private void OnActivateRequested(object? sender, EventArgs e)
+    {
+        foreach (var page in _menuPages.ToList())
+        {
+            CloseMenuPage(page);
+        }
+
+        foreach (var list in this.GetVisualDescendants().OfType<ComboBox>().Where(list => list.IsDropDownOpen).ToList())
+        {
+            list.IsDropDownOpen = false;
+        }
+
+        CloseListSheet();
+        CloseDrawer();
     }
 
     /// <summary>The drawer gets out of the way once the user has gone somewhere.</summary>

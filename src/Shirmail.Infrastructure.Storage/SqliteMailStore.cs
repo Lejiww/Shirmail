@@ -682,6 +682,22 @@ public sealed partial class SqliteMailStore : IMailStore
         return await reader.ReadAsync(cancellationToken) ? ReadMessage(reader) : null;
     }, cancellationToken);
 
+    public Task<MessageSummary?> FindByMessageIdAsync(AccountId accountId, string messageId, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {MessageColumns} FROM messages
+            WHERE message_id = $messageId AND folder_id IN (SELECT id FROM folders WHERE account_id = $account)
+            ORDER BY date_utc DESC, id DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$messageId", messageId);
+        command.Parameters.AddWithValue("$account", accountId.ToString());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadMessage(reader) : null;
+    }, cancellationToken);
+
     public Task<MessageKey?> FindByCalendarUidAsync(string uid, CancellationToken cancellationToken) => Task.Run<MessageKey?>(async () =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uid);

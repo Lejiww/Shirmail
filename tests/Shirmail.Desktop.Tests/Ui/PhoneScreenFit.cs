@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lejiww and Shirmail contributors
+// Based on Shirmail, created by Lejiww
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+
+namespace Shirmail.Desktop.Tests.Ui;
+
+/// <summary>
+/// What does not fit a narrow screen: a text, a button or a field that runs out of the window or of the frame that
+/// clips it, and a text drawn larger than the room it was given.
+/// </summary>
+internal static class PhoneScreenFit
+{
+    /// <summary>
+    /// Every control of <paramref name="page"/> that is cut or runs out of the screen of <paramref name="window"/>, described.
+    /// <paramref name="userTexts"/> are texts the user wrote (names): they may end with an ellipsis.
+    /// </summary>
+    public static List<string> Problems(Window window, Visual page, params string[] userTexts)
+    {
+        var problems = new List<string>();
+        var width = window.Bounds.Width;
+        foreach (var control in page.GetVisualDescendants().OfType<Control>())
+        {
+            if (!control.IsEffectivelyVisible || control.Bounds.Width <= 0 || control.Bounds.Height <= 0
+                || control is not (TextBlock or Button or ComboBox or TextBox or ToggleSwitch or CheckBox or RadioButton or Slider or ListBoxItem or NumericUpDown)
+                || ScrollsSideways(control)
+                || control.TranslatePoint(default, window) is not { } at)
+            {
+                continue;
+            }
+
+            var name = Describe(control);
+            if (at.X < -0.5 || at.X + control.Bounds.Width > width + 0.5)
+            {
+                problems.Add($"{name}: out of the screen ({at.X:0}..{at.X + control.Bounds.Width:0} of {width:0})");
+                continue;
+            }
+
+            if (ClippedBy(control) is { } frame)
+            {
+                problems.Add($"{name}: cut by {Describe(frame.By)} ({frame.Detail})");
+                continue;
+            }
+
+            if (control is TextBlock text && !text.Classes.Contains("icon") && !string.IsNullOrEmpty(text.Text))
+            {
+                var layout = text.TextLayout;
+                var room = text.Bounds.Width - text.Padding.Left - text.Padding.Right;
+                if (layout.Width > room + 1)
+                {
+                    problems.Add($"{name}: text wider than its room ({layout.Width:0} in {room:0})");
+                }
+                else if (layout.Height > text.Bounds.Height + 1.5)
+                {
+                    problems.Add($"{name}: text taller than its room ({layout.Height:0} in {text.Bounds.Height:0})");
+                }
+                else if (text.TextTrimming != TextTrimming.None && layout.TextLines.Any(line => line.HasCollapsed) && !MayBeShortened(text) && !userTexts.Contains(text.Text))
+                {
+                    problems.Add($"{name}: shortened with an ellipsis");
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>The window grows until its pages show all they hold: one capture then shows a whole page.</summary>
+    public static void ShowWhole(Window window, double maximum = 7000)
+    {
+        for (var pass = 0; pass < 4; pass++)
+        {
+            UiHarness.Pump();
+            var hidden = window.GetVisualDescendants().OfType<ScrollViewer>()
+                .Where(s => s.IsEffectivelyVisible && s.Bounds.Height > 0 && s.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled)
+                .Select(s => s.Extent.Height - s.Viewport.Height)
+                .DefaultIfEmpty(0)
+                .Max();
+            if (hidden <= 0.5 || window.Height >= maximum)
+            {
+                return;
+            }
+
+            window.Height = Math.Min(maximum, window.Height + Math.Ceiling(hidden));
+        }
+    }
+
+    /// <summary>
+    /// What the user wrote or chose may end with an ellipsis (an address, a name, the value shown by a list), and
+    /// so may the example of a notification, cut as the system cuts it; a text of the application may not.
+    /// </summary>
+    private static bool MayBeShortened(TextBlock text) =>
+        text.Text!.Contains('@', StringComparison.Ordinal)
+        || text.Classes.Contains("toastBody")
+        || text.DataContext is Shirmail.Desktop.ViewModels.AccountSettingsItemViewModel or Shirmail.Desktop.ViewModels.AccountItemViewModel
+        || text.GetVisualAncestors().Any(a => a is ComboBox);
+
+    private static bool ScrollsSideways(Control control) =>
+        control.GetVisualAncestors().OfType<ScrollViewer>().Any(s =>
+            s.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled && s.Extent.Width > s.Viewport.Width + 0.5);
+
+    private static (Control By, string Detail)? ClippedBy(Control control)
+    {
+        foreach (var ancestor in control.GetVisualAncestors().OfType<Control>())
+        {
+            if (ancestor is Window)
+            {
+                break;
+            }
+
+            if (!(ancestor.ClipToBounds || ancestor is ScrollContentPresenter) || control.TranslatePoint(default, ancestor) is not { } at)
+            {
+                continue;
+            }
+
+            if (at.X < -0.5 || at.X + control.Bounds.Width > ancestor.Bounds.Width + 0.5)
+            {
+                return (ancestor, $"{at.X:0}..{at.X + control.Bounds.Width:0} in {ancestor.Bounds.Width:0}");
+            }
+        }
+
+        return null;
+    }
+
+    private static string Describe(Control control)
+    {
+        var label = control switch
+        {
+            TextBlock text => text.Text,
+            ContentControl { Content: string content } => content,
+            _ => Avalonia.Automation.AutomationProperties.GetName(control),
+        };
+        label = string.IsNullOrWhiteSpace(label)
+            ? control.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => !t.Classes.Contains("icon") && !string.IsNullOrWhiteSpace(t.Text))?.Text
+            : label;
+        label = (label ?? string.Empty).ReplaceLineEndings(" ");
+        var owner = control.Name ?? control.GetVisualAncestors().OfType<Control>().FirstOrDefault(a => a.Name is not null)?.Name;
+        return $"{control.GetType().Name} « {(label.Length > 60 ? label[..60] + "…" : label)} » [{owner}]";
+    }
+}

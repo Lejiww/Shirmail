@@ -40,6 +40,36 @@ public sealed partial class AccountsView : UserControl
         AccountsPageList.Focus();
     }
 
+    private bool _narrow;
+
+    /// <summary>
+    /// Narrow (a phone): "Add an account" takes a line of its own, as wide as the page, above the two arrows;
+    /// beside them it would run out of the screen with a long text or large letters.
+    /// </summary>
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        var narrow = e.NewSize.Width < WelcomeView.PagedWidth;
+        if (narrow == _narrow)
+        {
+            return;
+        }
+
+        _narrow = narrow;
+        AccountsPageFooter.RowDefinitions = narrow ? new RowDefinitions("Auto,10,Auto") : new RowDefinitions("Auto");
+        Grid.SetColumn(AccountsPageAdd, narrow ? 0 : 2);
+        Grid.SetColumnSpan(AccountsPageAdd, narrow ? 3 : 1);
+        Grid.SetRow((Control)AccountsPageFooter.Children[0], narrow ? 2 : 0);
+        if (narrow)
+        {
+            AccountsPageAdd.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+        }
+        else
+        {
+            AccountsPageAdd.ClearValue(HorizontalContentAlignmentProperty);
+        }
+    }
+
     private void OnHandlePressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.Source is not Visual source || source.FindAncestorOfType<Border>(includeSelf: true) is not { Name: "DragHandle" }

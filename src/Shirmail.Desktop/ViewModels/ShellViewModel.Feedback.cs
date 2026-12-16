@@ -239,7 +239,7 @@ public sealed partial class ShellViewModel
     /// Shows a notification of <paramref name="kind"/>: Shirmail's own, for as long as the settings say for this
     /// kind, or the system's when the user chose them (or when no window layer can show Shirmail's).
     /// </summary>
-    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked, IReadOnlyList<NotificationAction>? actions = null)
+    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked, IReadOnlyList<NotificationAction>? actions = null, string? route = null)
     {
         var preferences = _services.Preferences.Current;
         if (preferences.NotificationStyle == NotificationStyle.Shirmail && Popups.HasHost)
@@ -252,7 +252,14 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        _services.Notifier.Show(title, body, clicked);
+        if (route is null)
+        {
+            _services.Notifier.Show(title, body, clicked);
+        }
+        else
+        {
+            _services.Notifier.Show(title, body, route, clicked);
+        }
     }
 
     /// <summary>An example of a notification of <paramref name="kind"/>, as the settings would show it (the settings' "Try" button).</summary>
@@ -365,7 +372,7 @@ public sealed partial class ShellViewModel
         foreach (var notice in notices)
         {
             var target = NewMailNotification.TargetOf(notice, inbox?.Id);
-            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)));
+            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id));
         }
     }
 
@@ -377,7 +384,7 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken));
+        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken), alert.Target.ToRoute(account.Id));
     }
 
     /// <summary>
@@ -425,14 +432,30 @@ public sealed partial class ShellViewModel
         OpenNotifiedMailAsync(accountId, new NotifiedMail(folderId, message));
 
     /// <summary>
+    /// Opens what <paramref name="route"/> names (the text kept with a notification, see <see cref="NotifiedMail.ToRoute"/>);
+    /// false when the text names nothing Shirmail opens.
+    /// </summary>
+    public async Task<bool> OpenRouteAsync(string? route)
+    {
+        if (!NotifiedMail.TryParseRoute(route, out var account, out var target))
+        {
+            return false;
+        }
+
+        await OpenNotifiedMailAsync(account, target);
+        return true;
+    }
+
+    /// <summary>
     /// What pressing a new-mail notification does: the window comes back on the mail view, on the folder the message
-    /// is in (the inbox, or the folder a rule moved it to), with the message selected and shown as if it had been
-    /// clicked in the list. A message a rule moved appears there once the server has moved it and the folder is read.
+    /// is in now (the inbox, the folder a rule moved it to, or where it was put since), with the message selected and
+    /// shown as if it had been clicked in the list. A message a rule moved appears there once the server has moved it
+    /// and the folder is read. A message the list does not hold (older than what is listed, hidden by a filter) opens
+    /// on its own. Whatever covered the mail (another page, a search, rows ticked) gives way.
     /// </summary>
     public async Task OpenNotifiedMailAsync(AccountId accountId, NotifiedMail target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var inboxId = target.Folder;
         ActivateRequested?.Invoke(this, EventArgs.Empty);
         if (Accounts.FirstOrDefault(a => a.Account.Id == accountId) is not { } item)
         {
@@ -446,36 +469,82 @@ public sealed partial class ShellViewModel
             Overlay = null;
         }
 
+        if (DeviceTraits.IsPhone)
+        {
+            // On a phone a message opened on its own is a page over the list: it would hide the one asked for.
+            foreach (var page in MessageWindows.ToList())
+            {
+                page.CloseCommand.Execute(null);
+            }
+        }
+
+        if (Mailbox is { IsPicking: true } picking)
+        {
+            picking.StopPickingCommand.Execute(null);
+        }
+
+        // The message as it is now: it may have been moved since the notification was shown, or be gone.
+        var summary = target.Key is { } wanted ? await _services.Mail.GetMessageAsync(wanted, CancellationToken.None) : null;
+        if (summary is null && target is { Key: not null, KnownAs: { Length: > 0 } header })
+        {
+            summary = await _services.Mail.FindByMessageIdAsync(accountId, header, CancellationToken.None);
+        }
+
+        if (summary is not null && Mailbox is { } shown && shown.Messages.FirstOrDefault(m => m.Keys.Contains(summary.Key)) is { } listed)
+        {
+            // Already in the list on screen (its inbox, every inbox together): shown there, the list stays.
+            shown.SelectedMessage = listed;
+            return;
+        }
+
+        var folderId = summary?.FolderId ?? target.Folder;
         item.IsExpanded = true;
         if (Mailbox is { } current && current.Account.Id == accountId)
         {
-            if (inboxId is { } id && current.SystemFolders.Concat(current.UserFolders).FirstOrDefault(f => f.Folder.Id == id) is { } inbox && !ReferenceEquals(current.SelectedFolder, inbox))
+            if (current.IsSearchActive)
             {
-                current.SelectedFolder = inbox;
-                await current.WhenListLoadedAsync();
+                await current.ClearSearchCommand.ExecuteAsync(null);
             }
+
+            current.ShowUnsent = false;
+            // Every inbox together has no folder of its own: choosing the folder also leaves that view.
+            if (folderId is { } id && current.SystemFolders.Concat(current.UserFolders).FirstOrDefault(f => f.Folder.Id == id) is { } folder
+                && !ReferenceEquals(current.SelectedFolder, folder))
+            {
+                current.SelectedFolder = folder;
+            }
+
+            await current.WhenListLoadedAsync();
         }
         else
         {
-            await ShowAccountAsync(item.Account, CancellationToken.None, inboxId);
+            await ShowAccountAsync(item.Account, CancellationToken.None, folderId);
+            if (Mailbox is { } opened)
+            {
+                await opened.WhenListLoadedAsync();
+            }
         }
 
-        if (target.Key is { } key && Mailbox is { } mailbox)
+        if (summary is not null && Mailbox is { } mailbox)
         {
-            if (mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(key)) is not { } row)
+            if (mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(summary.Key)) is not { } row)
             {
                 await mailbox.RefreshFromCacheAsync(CancellationToken.None);
-                row = mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(key));
+                row = mailbox.Messages.FirstOrDefault(m => m.Keys.Contains(summary.Key));
             }
 
             if (row is not null)
             {
                 mailbox.SelectedMessage = row;
             }
+            else
+            {
+                OpenMessageWindow(new MessageItemViewModel(summary, _services.Localizer, _services.Time.GetUtcNow()));
+            }
         }
-        else if (target is { MessageId: { } messageId, Folder: { } folder } && Mailbox is { } moved && moved.Account.Id == accountId)
+        else if (target is { Key: null, MessageId: { } messageId, Folder: { } moved } && Mailbox is { } sorted && sorted.Account.Id == accountId)
         {
-            await moved.RevealMovedMessageAsync(folder, messageId, CancellationToken.None);
+            await sorted.RevealMovedMessageAsync(moved, messageId, CancellationToken.None);
         }
     }
 }

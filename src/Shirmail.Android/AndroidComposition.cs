@@ -45,19 +45,16 @@ internal static class AndroidComposition
                 startup.Localizer,
                 services.GetRequiredService<IDesktopNotifier>(),
                 services.GetRequiredService<ILogger<BackgroundMailCheck>>())
-            {
-                Open = OpenWhenReady,
-            }
             : null;
 
     /// <summary>How long a notification pressed waits for Shirmail to be ready before giving up opening its message.</summary>
     private static readonly TimeSpan OpenWait = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// A notification of the background check was pressed: once the window is up and its accounts are read, the
-    /// account's new message opens, where it is (or its inbox, for several messages).
+    /// A notification was pressed: once the window is up and its accounts are read, what the notification names
+    /// (<paramref name="route"/>) opens: the message, where it is now, or the inbox for several messages.
     /// </summary>
-    private static void OpenWhenReady(Shirmail.Domain.Accounts.AccountId account, Shirmail.Desktop.ViewModels.NotifiedMail target) =>
+    internal static void OpenRouteWhenReady(string route) =>
         Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
         {
             var until = DateTime.UtcNow + OpenWait;
@@ -68,7 +65,7 @@ internal static class AndroidComposition
 
             if (Shell is { IsStarting: false } shell)
             {
-                await shell.OpenNotifiedMailAsync(account, target);
+                await shell.OpenRouteAsync(route);
             }
         });
 

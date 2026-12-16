@@ -571,6 +571,19 @@
       <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
     </Style>
     <StyleInclude Source="avares://Shirmail.Mobile/Themes/Phone.axaml" />
+    <!-- The keyboard is up: the little room left above it goes to what is being typed and to its results. The
+         bar of the sections, the New message button and the offer to search the server come back with it gone. -->
+    <Style Selector=":is(UserControl).typing Border#BottomBar">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).typing Border#ServerSearchBar">
+      <Setter Property="MaxHeight" Value="0" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector=":is(UserControl).typing Button#ComposeFab">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
   </UserControl.Styles>
 
   <Panel Name="Root">

@@ -35,7 +35,7 @@
 
       <!-- The accounts, in their order; the gear opens the settings of one -->
       <ListBox Grid.Row="1" Name="AccountsPageList" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" Background="Transparent"
-               Margin="18,4,18,0" MaxHeight="520" AutomationProperties.Name="{l:Tr accounts.title}">
+               Margin="18,4,18,0" MaxHeight="520" VerticalAlignment="Top" AutomationProperties.Name="{l:Tr accounts.title}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto">
@@ -62,7 +62,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="20,14,20,22">
+      <Grid Grid.Row="2" Name="AccountsPageFooter" ColumnDefinitions="Auto,*,Auto" Margin="20,14,20,22">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Button Name="MoveUpButton" Classes="outline" Command="{Binding MoveUpCommand}" Content="{ui:Icon ArrowUp}"
                   AutomationProperties.Name="{l:Tr accounts.moveUp}" ToolTip.Tip="{l:Tr accounts.moveUp}" />

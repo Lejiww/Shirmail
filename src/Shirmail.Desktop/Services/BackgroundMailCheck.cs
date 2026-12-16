@@ -49,9 +49,6 @@ public sealed partial class BackgroundMailCheck
         _logger = logger;
     }
 
-    /// <summary>What pressing a notification does: open the account's new message (or its inbox).</summary>
-    public Action<Domain.Accounts.AccountId, NotifiedMail>? Open { get; init; }
-
     /// <summary>Checks every account once; returns the number of accounts that could not be checked.</summary>
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
@@ -64,9 +61,9 @@ public sealed partial class BackgroundMailCheck
                 var sorted = await _sync.ExecuteAsync(account.Id, cancellationToken).ConfigureAwait(false);
                 if (await NewMailNotification.PrepareAsync(_mail, account, sorted.NewMessagesToNotify, sorted.Rules.Placements, _preferences.Current, _localizer, cancellationToken).ConfigureAwait(false) is { } alert)
                 {
-                    var open = Open;
-                    var accountId = account.Id;
-                    _notifier.Show(alert.Title, alert.Body, open is null ? null : () => open(accountId, alert.Target));
+                    // No window exists to act on a press: the notification names what it opens, and the
+                    // application started by the press reads it.
+                    _notifier.Show(alert.Title, alert.Body, alert.Target.ToRoute(account.Id), null);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

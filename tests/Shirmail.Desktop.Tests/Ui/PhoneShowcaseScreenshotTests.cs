@@ -80,6 +80,68 @@ public sealed class PhoneShowcaseScreenshotTests
     }
 
     [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screenshots: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    public void Phone_pressing_a_notification_shows_its_message_over_whatever_was_open()
+    {
+        var (harness, shell, window) = Open(AppTheme.Light);
+        using var _ = harness;
+        var view = window.GetVisualDescendants().OfType<PhoneShellView>().Single();
+        shell.IsWindowActive = false;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        var route = Assert.IsType<string>(harness.Notifier.LastRoute);
+        shell.IsWindowActive = true;
+
+        // Left open before the press: another message on its own page, rows ticked.
+        var mailbox = shell.Mailbox!;
+        shell.OpenMessageWindowCommand.Execute(mailbox.Messages.First(m => m.Subject != "Rendez-vous demain"));
+        mailbox.TogglePickCommand.Execute(mailbox.Messages.Last());
+        UiHarness.Pump();
+        Assert.Single(shell.MessageWindows);
+        Assert.True(mailbox.IsPicking);
+
+        Assert.True(UiHarness.Run(() => shell.OpenRouteAsync(route)));
+        UiHarness.WaitUntil(() => shell.Mailbox?.SelectedMessage?.Subject == "Rendez-vous demain", "the message of the notification shown");
+        UiHarness.WaitUntil(() => shell.MessageWindows.Count == 0, "the other message page closed");
+        Assert.False(view.IsDrawerOpen);
+        Assert.False(shell.Mailbox!.IsPicking);
+        UiHarness.WaitUntil(() => shell.Mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Capture(window, "phone-notification-opened");
+        // Back returns to the list, as from any message.
+        Assert.True(view.GoBack());
+        Assert.Null(shell.Mailbox.SelectedMessage);
+        window.Close();
+    }
+
+    [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screenshots: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    public void Phone_each_message_opened_in_turn_shows_its_own_text()
+    {
+        var (harness, shell, window) = Open(AppTheme.Light);
+        using var _ = harness;
+        var view = window.GetVisualDescendants().OfType<PhoneShellView>().Single();
+        var mailbox = shell.Mailbox!;
+        foreach (var subject in mailbox.Messages.Take(4).Select(m => m.Subject).ToList())
+        {
+            mailbox.SelectedMessage = mailbox.Messages.First(m => m.Subject == subject);
+            UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+            UiHarness.Settle(300);
+            var shown = window.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .Where(b => b.Name is "ReadingBody" or "FillReadingBody" && b.IsEffectivelyVisible)
+                .Select(b => b.Inlines is { Count: > 0 } inlines ? inlines.Text : b.Text)
+                .ToList();
+            if (mailbox.Reading.ShowText)
+            {
+                Assert.NotEmpty(shown);
+            }
+
+            Assert.All(shown, text => Assert.Equal(mailbox.Reading.Body, text));
+            Assert.True(view.GoBack());
+            UiHarness.Settle(200);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screenshots: set SHIRMAIL_PHONE_SHOWCASE=1")]
     public void Phone_rules_page_and_editor()
     {
         var (harness, shell, window) = Open(AppTheme.Light);

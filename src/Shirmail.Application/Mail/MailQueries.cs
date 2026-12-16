@@ -45,6 +45,10 @@ public sealed partial class MailQueries
     /// <summary>The cached summary of one message (null: not in the cache).</summary>
     public Task<MessageSummary?> GetMessageAsync(MessageKey key, CancellationToken cancellationToken) => _store.GetMessageAsync(key, cancellationToken);
 
+    /// <summary>The cached summary of the message of an account that carries this Message-ID header, wherever it is now (null: none).</summary>
+    public Task<MessageSummary?> FindByMessageIdAsync(AccountId accountId, string messageId, CancellationToken cancellationToken) =>
+        _store.FindByMessageIdAsync(accountId, messageId, cancellationToken);
+
     /// <summary>The cached summaries of several messages; unknown keys are left out.</summary>
     public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken) => _store.GetMessagesAsync(keys, cancellationToken);
 

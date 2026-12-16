@@ -123,6 +123,104 @@ public sealed class NotificationsUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void Pressing_the_notification_during_a_search_leaves_the_search_and_shows_the_message()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        shell.IsWindowActive = false;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+
+        // A search that does not find the new message, in the folder it arrived in.
+        var mailbox = shell.Mailbox!;
+        mailbox.SearchText = "zzz-nothing";
+        UiHarness.Run(() => mailbox.RunSearchAsync(CancellationToken.None));
+        Assert.True(mailbox.IsSearchActive);
+        Assert.DoesNotContain(mailbox.Messages, m => m.Subject == "Rendez-vous demain");
+
+        harness.Notifier.LastClicked!.Invoke();
+        UiHarness.WaitUntil(() => shell.Mailbox?.SelectedMessage?.Subject == "Rendez-vous demain", "the new message shown");
+        Assert.False(shell.Mailbox!.IsSearchActive);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_notification_names_its_message_so_that_an_application_started_again_opens_it()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        shell.IsWindowActive = false;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        var route = Assert.IsType<string>(harness.Notifier.LastRoute);
+        window.Close();
+
+        // Another shell, as after the system stopped the application: it knows nothing of the notification but its text.
+        var restarted = harness.CreateShell();
+        var again = harness.ShowMainWindow(restarted);
+        UiHarness.Run(() => restarted.InitializeAsync(CancellationToken.None));
+        var sent = restarted.Mailbox!.SystemFolders.First(f => f.Folder.Role == Domain.Mail.SpecialFolder.Sent);
+        restarted.Mailbox.SelectedFolder = sent;
+        UiHarness.Run(restarted.Mailbox.WhenListLoadedAsync);
+
+        Assert.True(UiHarness.Run(() => restarted.OpenRouteAsync(route)));
+        UiHarness.WaitUntil(() => restarted.Mailbox?.SelectedMessage?.Subject == "Rendez-vous demain", "the message of the notification shown");
+        Assert.Equal(Domain.Mail.SpecialFolder.Inbox, restarted.Mailbox!.SelectedFolder?.Folder.Role);
+        again.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_message_moved_since_its_notification_opens_where_it_is_now()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        shell.IsWindowActive = false;
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5), messageId: "<demain@example.org>");
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+        var route = Assert.IsType<string>(harness.Notifier.LastRoute);
+
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Subject == "Rendez-vous demain");
+        UiHarness.Run(() => mailbox.MoveToCommand.ExecuteAsync(mailbox.MoveTargets.First(f => ReferenceEquals(f, mailbox.UserFolders[0]))));
+        UiHarness.WaitUntil(() => mailbox.Messages.All(m => m.Subject != "Rendez-vous demain"), "the message moved");
+        harness.WaitForServer();
+        // Its new folder is read (the message has another key there), then the user goes back to the inbox.
+        var inbox = mailbox.SelectedFolder!;
+        mailbox.SelectedFolder = mailbox.UserFolders[0];
+        UiHarness.WaitUntil(() => mailbox.Messages.Any(m => m.Subject == "Rendez-vous demain"), "the message in its new folder");
+        mailbox.SelectedFolder = inbox;
+        UiHarness.Run(mailbox.WhenListLoadedAsync);
+
+        Assert.True(UiHarness.Run(() => shell.OpenRouteAsync(route)));
+        UiHarness.WaitUntil(() => shell.Mailbox?.SelectedMessage?.Subject == "Rendez-vous demain", "the message shown where it is");
+        Assert.False(shell.Mailbox!.SelectedFolder!.IsSystem);
+        window.Close();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("mail|not-an-account|1|2|")]
+    [InlineData("mail|0f8fad5bd9cb469fa16570867728950e|x|2|")]
+    [InlineData("other|0f8fad5bd9cb469fa16570867728950e|1|2|")]
+    public void A_text_that_is_not_a_route_opens_nothing(string? route) =>
+        Assert.False(NotifiedMail.TryParseRoute(route, out _, out _));
+
+    [Fact]
+    public void A_route_gives_back_the_account_the_folder_and_the_message()
+    {
+        var account = new Domain.Accounts.AccountId(Guid.NewGuid());
+        var target = new NotifiedMail(new Domain.Mail.FolderId(7), null, "<a|b@example.org>");
+        Assert.True(NotifiedMail.TryParseRoute(target.ToRoute(account), out var readAccount, out var read));
+        Assert.Equal(account, readAccount);
+        Assert.Equal(target, read);
+
+        var keyed = new NotifiedMail(null, new Domain.Mail.MessageKey(42));
+        Assert.True(NotifiedMail.TryParseRoute(keyed.ToRoute(account), out _, out read));
+        Assert.Equal(keyed, read);
+    }
+
     [AvaloniaTheory]
     [InlineData(AppTheme.Light, "en")]
     [InlineData(AppTheme.Dark, "fr")]

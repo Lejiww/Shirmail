@@ -592,10 +592,20 @@ internal sealed class TestNotifier : IDesktopNotifier
     /// <summary>What pressing the last notification does (null: nothing).</summary>
     public Action? LastClicked { get; private set; }
 
+    /// <summary>What the last notification names, where it names something (null: nothing).</summary>
+    public string? LastRoute { get; private set; }
+
     public void Show(string title, string body, Action? clicked = null)
     {
         Shown.Add((title, body));
         LastClicked = clicked;
+        LastRoute = null;
+    }
+
+    public void Show(string title, string body, string route, Action? clicked)
+    {
+        Show(title, body, clicked);
+        LastRoute = route;
     }
 }
 

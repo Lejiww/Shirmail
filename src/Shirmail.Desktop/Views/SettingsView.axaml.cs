@@ -21,6 +21,10 @@ public sealed partial class SettingsView : UserControl, IStepBack
     private bool _paged;
     private bool _sectionShown;
 
+    // The theme tiles: as many as fit on a line in a window, all three sharing the width of a phone.
+    private static readonly Avalonia.Controls.Templates.FuncTemplate<Panel?> ThemesWrapped = new(() => new WrapPanel());
+    private static readonly Avalonia.Controls.Templates.FuncTemplate<Panel?> ThemesInOneRow = new(() => new Avalonia.Controls.Primitives.UniformGrid { Rows = 1 });
+
     public SettingsView()
     {
         InitializeComponent();
@@ -106,6 +110,8 @@ public sealed partial class SettingsView : UserControl, IStepBack
         Classes.Set("paged", paged);
         SettingsSections.Classes.Set("paged", paged);
         ThemeBox.Classes.Set("paged", paged);
+        ThemeBox.ItemsPanel = paged ? ThemesInOneRow : ThemesWrapped;
+        ThemeBox.Margin = paged ? new Thickness(-3, 0) : default;
         NotificationDetailChoices.Classes.Set("paged", paged);
         ReminderDetailChoices.Classes.Set("paged", paged);
         SettingsColumns.ColumnDefinitions = paged ? new ColumnDefinitions("*") : new ColumnDefinitions("272,*");

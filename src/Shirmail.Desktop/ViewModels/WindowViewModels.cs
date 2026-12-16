@@ -191,8 +191,17 @@ public sealed partial class MessageWindowViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
+    private bool _disposed;
+
+    /// <summary>Releases the page once: the shell and the view that shows it may both ask for it when it closes.</summary>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _loading.Cancel();
         _loading.Dispose();
         Reading.Dispose();

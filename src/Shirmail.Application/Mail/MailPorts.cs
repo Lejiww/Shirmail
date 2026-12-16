@@ -331,6 +331,12 @@ public interface IMailStore
 
     Task<MessageSummary?> GetMessageAsync(MessageKey key, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The latest message of <paramref name="accountId"/> on this device whose Message-ID header is
+    /// <paramref name="messageId"/> (a message moved to another folder keeps it, not its key), or null.
+    /// </summary>
+    Task<MessageSummary?> FindByMessageIdAsync(AccountId accountId, string messageId, CancellationToken cancellationToken);
+
     Task<MessageContent?> GetContentAsync(MessageKey key, CancellationToken cancellationToken);
 
     /// <summary>

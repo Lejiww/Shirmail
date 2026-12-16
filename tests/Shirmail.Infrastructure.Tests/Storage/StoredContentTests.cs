@@ -36,6 +36,17 @@ public sealed class StoredContentTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _db.DisposeAsync();
 
     [Fact]
+    public async Task A_message_is_found_by_its_message_id_in_its_own_account_only()
+    {
+        var first = (await _db.Mail.GetMessageAsync(_messages["First"], Ct))!;
+        var header = Assert.IsType<string>(first.MessageIdHeader);
+
+        Assert.Equal(first.Key, (await _db.Mail.FindByMessageIdAsync(_account.Id, header, Ct))!.Key);
+        Assert.Null(await _db.Mail.FindByMessageIdAsync(AccountId.New(), header, Ct));
+        Assert.Null(await _db.Mail.FindByMessageIdAsync(_account.Id, "<nobody@example.org>", Ct));
+    }
+
+    [Fact]
     public async Task Nothing_kept_gives_no_line()
     {
         Assert.Empty(await _db.Mail.GetStoredContentAsync(Ct));

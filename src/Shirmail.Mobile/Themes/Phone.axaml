@@ -145,6 +145,16 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
 
+  <!-- The hint of an empty field ends with an ellipsis when the field is too narrow for it. -->
+  <Style Selector="TextBox /template/ TextBlock#PART_Placeholder">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <!-- The text of a button goes on a second line rather than out of the button (long words, large letters). -->
+  <Style Selector="Button AccessText">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
   <Style Selector="TextBlock.barLabel">
     <Setter Property="FontSize" Value="11" />
     <Setter Property="HorizontalAlignment" Value="Center" />

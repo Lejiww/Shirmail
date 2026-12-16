@@ -420,7 +420,11 @@ public sealed partial class MessageContentView : UserControl
 
     private void OnThreadChanged(object? sender, EventArgs e) => SchedulePost();
 
-    /// <summary>Changes come in bursts (a message loads, its images, its neighbours): one post for all.</summary>
+    /// <summary>
+    /// Changes come in bursts (a message loads, its images, its neighbours): one post for all. At normal priority:
+    /// a phone can keep lower priorities waiting for as long as it has something to draw, and the page then kept
+    /// the message shown before.
+    /// </summary>
     private void SchedulePost()
     {
         if (_postScheduled)
@@ -433,7 +437,7 @@ public sealed partial class MessageContentView : UserControl
         {
             _postScheduled = false;
             ShowInWeb();
-        }, DispatcherPriority.Background);
+        }, DispatcherPriority.Normal);
     }
 
     /// <summary>
