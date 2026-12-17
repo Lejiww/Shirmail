@@ -2542,6 +2542,7 @@
   "stacks.rule.for": "Créer une règle pour…",
   "stacks.rule": "Créer une règle…",
   "stacks.cleanup": "Ouvrir dans Ménage",
+  "stacks.cleanup.for": "Ouvrir dans Ménage pour…",
   "stacks.cleanup.tip": "Ouvrir le Ménage sur cet expéditeur : se désabonner, vider ses anciens messages, créer une règle",
   "smime.read.encrypted": "Chiffré : seuls les destinataires pouvaient lire ce message pendant son trajet.",
   "smime.read.noKey": "Chiffré pour un certificat que ce compte n'a pas sur cet appareil. Importez-le dans les réglages S/MIME du compte, puis réessayez.",

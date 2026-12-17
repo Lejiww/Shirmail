@@ -40,21 +40,30 @@
   <sub><strong>Clean-up, by sender.</strong> Then act on what you saw: for each sender, unsubscribe, archive everything or move everything to the Trash. Starred messages stay where they are.</sub>
 </p>
 
-## New in this version
+## New in 0.1.17
 
-- **S/MIME**: sign, encrypt, verify and decrypt messages with the certificates of each account. A message is never sent unprotected after a failure, and decrypted text is never written to disk.
-- **Keyboard shortcuts you can change** in Settings → Keyboard shortcuts: record one by pressing it, add a second, reset one or all. They work on AZERTY and QWERTY keyboards.
+- **S/MIME**: sign, encrypt, verify and decrypt messages with the certificates of each account. A message is never sent unprotected after a failure, and decrypted text is never written to disk. [More below](#sign-and-encrypt-with-smime).
+- **Keyboard shortcuts you can change** in Settings → Keyboard shortcuts: record one by pressing it, add a second, reset one or all. They work on AZERTY and QWERTY keyboards. [More below](#work-from-the-keyboard).
 - **Eight languages**: English, French, German, Spanish, Italian, Brazilian Portuguese, Dutch and Polish, chosen in Settings → General.
-- **Colour palettes**: Ocean, Forest, Plum or your own seven colours, in light and dark. Tried live on every window, applied or cancelled, with contrast checked and fixed in one click.
+- **Colour palettes**: Ocean, Forest, Plum or your own seven colours, in light and dark. Tried live on every window, applied or cancelled, with contrast checked and fixed in one click. [More below](#make-it-yours).
 - **Login codes**: in a sign-in or verification message you open, the code gets a Copy button. It is found on this device only, never in spam, trash, drafts or sent mail, and never kept.
+
+<details>
+<summary><strong>Earlier versions</strong></summary>
+
+**0.1.14**
 - **Move your accounts to another device**: Settings → General → Backup writes them, passwords and sign-ins included, to a file encrypted with a passphrase you choose; restoring adds the accounts that are not there yet.
-- **Stacks**: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
+
+**0.1.10 to 0.1.15**
+- **Stacks**: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments, with actions on a whole stack. [More below](#stacks-your-mail-by-sender).
 - **Four mail layouts**: Classic, Reading pane below, List only and Table, picked from drawings in Settings → Appearance.
 - **A richer message list**: the beginning of each message on zero, one or two lines, three densities, sender pictures on or off, and quick actions on hover (archive, delete, read or unread, star).
 - **AI assistants through MCP**: let an assistant read, sort and answer your mail, with the access you choose, account by account, and your approval before anything is sent or deleted for good.
 - **Built-in updates on every system**, checked against the release's SHA-256, and new **Linux packages**: `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.AppImage`.
 - **Translations without rebuilding**: drop a language file next to the application, and check it with one command.
 - **A safer Clean-up**: starred messages are always kept, and it explains what frees space and what does not.
+
+</details>
 
 ## Clean up a full mailbox
 
@@ -90,9 +99,9 @@ Each row shows the sender, the subject and the beginning of the message, on zero
 
 ### Stacks: your mail by sender
 
-Open **Stacks** and the list of messages becomes a list of senders: one row per sender with how many messages and how many unread, and its latest subject. The stack that received the newest message is on top, and a stack you pin stays there. Group by **organization** (everyone from the same domain), by **kind of mail** (people, newsletters, notifications, mailing lists), by **your address** (which address or alias the mail was sent to), by **mailing list**, by **account**, or keep only the senders of **attachments** to find a document again.
+Open **Stacks** and the list of messages becomes a list of senders: one row per sender with how many messages and how many unread, and its latest subject. The stacks with the most messages come first; order them instead by the newest message, by unread messages or by space taken. A stack you pin stays on top. Group by **organization** (everyone from the same domain), by **kind of mail** (people, newsletters, notifications, mailing lists), by **your address** (which address or alias the mail was sent to), by **mailing list**, by **account**, or keep only the senders of **attachments** to find a document again.
 
-Order the stacks by size to see at once who fills the mailbox. Pick a stack to see its rhythm over the last 12 weeks, how often you replied, how much room it takes, and its messages, the newest first and all of them in one click: write to the sender, mark everything read, archive or delete everything at once (to the Trash, after asking, starred messages kept unless you say otherwise). A newsletter's stack opens **Clean-up** on that very sender, to unsubscribe, clear its old mail and create a rule. After a group action, Shirmail says what was done, then whether the server has it. Grouped by address, Shirmail points out an address that new senders started writing to after one of them: it may have been passed on.
+Order the stacks by size to see at once who fills the mailbox. Pick a stack to see its rhythm over the last 12 weeks, how often you replied, how much room it takes, and its messages, the newest first and all of them in one click: write to the sender, mark everything read, archive or delete everything at once (to the Trash, after asking, starred messages kept unless you say otherwise). A newsletter's stack opens **Clean-up** on that very sender, to unsubscribe, clear its old mail and create a rule; when several of your accounts receive it, you pick the account to clean up. After a group action, Shirmail says what was done, then whether the server has it. Grouped by address, Shirmail points out an address that new senders started writing to after one of them: it may have been passed on.
 
 Stacks group the messages **already downloaded to your device**, and say so: the page shows how many that is out of what the server holds, downloads older messages in one click, and leads to the setting of how many messages each folder lists at first.
 
@@ -125,6 +134,14 @@ Remote images are not loaded until you ask, so opening a newsletter does not rep
   <img src=".github/assets/trackers-light.png" alt="A newsletter with two remote images and one tracking pixel blocked, and the buttons to load them" width="900">
 </p>
 
+### Sign and encrypt with S/MIME
+
+Import the certificate of an account in its settings, and Shirmail signs and encrypts the messages you choose, with a separate copy for each Bcc recipient. A message that cannot be protected is never sent unprotected. An encrypted message you receive is decrypted on your device, each time you open it: only its encrypted form is kept. Above the message, Shirmail says whether it was encrypted, who signed it, whether the certificate is trusted, whether its revocation was checked, and whether the signer is the sender shown.
+
+<p align="center">
+  <img src=".github/assets/smime-light.png" alt="An encrypted and signed message: above the text, the lines Encrypted, Digitally signed, trusted certificate, revocation not checked and signer is the sender shown" width="900">
+</p>
+
 ### Let an AI assistant manage your mail
 
 Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat app or a code editor, can use Shirmail once you allow it in Settings → Assistants: read and search every mailbox, sort, snooze, block senders, unsubscribe, answer, and write, test and save mail rules and their JavaScript scripts. You choose what it may do (read only, read and organize, or everything), you can give it less with one account or close an account to it entirely (an account you add later starts closed), Shirmail asks you before each message it sends and before anything is deleted for good, and the settings list what it did. To connect one, add this server to its MCP configuration (Settings → Assistants shows it with the exact path and a button to copy it):
@@ -135,12 +152,23 @@ Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat a
 
 ### Work from the keyboard
 
-Every action has a shortcut, without Ctrl for the most common ones: J and K move in the list, R replies, A replies to all, F forwards, E archives, S stars, C writes a message, / searches. **Ctrl+K** (or F1, or ?) opens the command bar: type a few letters to find any action, folder or setting, with its shortcut next to it.
+The everyday actions have a shortcut, without Ctrl for the most common ones: J and K move in the list, R replies, A replies to all, F forwards, E archives, S stars, C writes a message, / searches. **Ctrl+K** (or F1, or ?) opens the command bar: type a few letters to find any action, folder or setting, with its shortcut next to it when it has one.
 
-All shortcuts can be changed in Settings → Keyboard shortcuts: record a new one by pressing it, add a second one, remove one, or go back to the defaults for one action or for all. A key already used elsewhere is never taken silently: you choose to cancel or to reassign it. Single-key shortcuts can be turned off, for speech input or keys pressed by accident; menus, tooltips and the command bar always show the shortcuts in force.
+These shortcuts can be changed in Settings → Keyboard shortcuts: record a new one by pressing it, add a second one, remove one, or go back to the defaults for one action or for all. A key already used elsewhere is never taken silently: you choose to cancel or to reassign it. Single-key shortcuts can be turned off, for speech input or keys pressed by accident; menus, tooltips and the command bar always show the shortcuts in force.
 
 <p align="center">
   <img src=".github/assets/commands-light.png" alt="The command bar over the inbox, listing Reply, Reply all and other actions with their shortcuts" width="900">
+</p>
+<p align="center">
+  <img src=".github/assets/shortcuts-light.png" alt="Settings, Keyboard shortcuts: single-key shortcuts switched on, a search field, and each action with its keys, a button to remove each key and an Add button" width="700">
+</p>
+
+### Make it yours
+
+Pick a colour palette in Settings → Appearance: Shirmail's own, Ocean, Forest, Plum, or your own seven colours, each in light and dark. A palette is tried on every open window before you apply or cancel it; for your own colours, Shirmail points out a text that reads badly and fixes it in one click. Text size, density and the accent colour are set on the same page.
+
+<p align="center">
+  <img src=".github/assets/palette-ocean-dark.png" alt="The inbox in the Ocean palette, dark theme: deep blue surfaces and light blue accents" width="900">
 </p>
 
 ### Keep working offline
@@ -248,7 +276,7 @@ AI assistants reach Shirmail only if you turn them on (Settings → Assistants),
 
 **On Android:** a list and a message one at a time, the folders in a side menu, a week shown as a list of days, notifications for new mail and reminders, and the mail checked in the background.
 
-**Everywhere:** light and dark themes, accent colour of your choice, adjustable text size, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance.
+**Everywhere:** light and dark themes, colour palettes and an accent colour of your choice, adjustable text size, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance.
 
 </details>
 
@@ -324,8 +352,8 @@ Shirmail.Mcp            MCP server for AI assistants, over the use cases
 
 The interface is in English and every visible text comes from a JSON language file: translating Shirmail takes a text editor, no build tools.
 In Settings → General → Language, **Open the languages folder**, drop a `<code>.json` file there and **Reload languages**: the language appears at once, with how much of it is translated, and any text not translated yet stays in English.
-`python tools/check-translation.py --new de "German" "Deutsch"` starts a file with every text to translate, and `python tools/check-translation.py de` checks it (missing texts, placeholders, plural forms).
-French is included. New translations are very welcome: see [TRANSLATING.md](TRANSLATING.md).
+`python tools/check-translation.py --new sv "Swedish" "Svenska"` starts a file with every text to translate, and `python tools/check-translation.py sv` checks it (missing texts, placeholders, plural forms).
+English, French, German, Spanish, Italian, Brazilian Portuguese, Dutch and Polish are included. New translations are very welcome: see [TRANSLATING.md](TRANSLATING.md).
 
 ## Support the project
 

@@ -2541,6 +2541,7 @@
   "stacks.rule.for": "Regel erstellen für…",
   "stacks.rule": "Regel erstellen…",
   "stacks.cleanup": "In Aufräumen öffnen",
+  "stacks.cleanup.for": "In Aufräumen öffnen für…",
   "stacks.cleanup.tip": "Aufräumen für diesen Absender öffnen: abmelden, alte E-Mails leeren, Regel erstellen",
   "smime.read.encrypted": "Verschlüsselt: Nur die Empfänger konnten diese Nachricht unterwegs lesen.",
   "smime.read.noKey": "Verschlüsselt für ein Zertifikat, das dieses Konto auf diesem Gerät nicht hat. Importieren Sie es in den S/MIME-Einstellungen des Kontos und versuchen Sie es erneut.",

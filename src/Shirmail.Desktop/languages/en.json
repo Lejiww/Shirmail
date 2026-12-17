@@ -2541,6 +2541,7 @@
   "stacks.rule.for": "Create a rule for…",
   "stacks.rule": "Create a rule…",
   "stacks.cleanup": "Open in Clean-up",
+  "stacks.cleanup.for": "Open in Clean-up for…",
   "stacks.cleanup.tip": "Open Clean-up on this sender: unsubscribe, clear its old mail, create a rule",
   "smime.read.encrypted": "Encrypted: only the recipients could read this message on its way.",
   "smime.read.noKey": "Encrypted for a certificate this account does not have on this device. Import it in the account's S/MIME settings, then try again.",

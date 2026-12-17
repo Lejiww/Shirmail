@@ -208,7 +208,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     {
         var details = await _mail.GetStackDetailsAsync(query, item.Stack.Key, StackItemViewModel.MessagesShown, StackItemViewModel.SendersShown, CancellationToken.None);
         item.Accounts = [.. details.Accounts.Select(id => new StackAccountItem(id, query.AccountAddresses.GetValueOrDefault(id, string.Empty),
-            new AsyncRelayCommand(() => CreateRuleAsync(item, id))))];
+            new AsyncRelayCommand(() => CreateRuleAsync(item, id)), new AsyncRelayCommand(() => OpenCleanupAsync(item, id))))];
         item.MoveAccounts = await MoveAccountsAsync(item, details.Accounts, query);
         item.Show(details);
     }
@@ -803,11 +803,15 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
 
     public bool CanCreateRule => _host.CanCreateStackRule;
 
-    /// <summary>Newsletters and lists: Clean-up, where a sender can be left with the standard request.</summary>
+    /// <summary>
+    /// Newsletters and lists: Clean-up, where a sender can be left with the standard request. Clean-up works on one
+    /// account: the one that received the stack, or, when several did, the one picked in the menu.
+    /// </summary>
     [RelayCommand]
-    private Task OpenCleanupAsync() => SelectedStack is { } stack && _host.CanOpenStackCleanup
-        ? _host.OpenStackCleanupAsync(stack.Stack.Latest.AccountId, stack.CleanupSender)
-        : Task.CompletedTask;
+    private Task OpenCleanupAsync() => SelectedStack is { } stack ? OpenCleanupAsync(stack, stack.Stack.Latest.AccountId) : Task.CompletedTask;
+
+    private Task OpenCleanupAsync(StackItemViewModel stack, AccountId accountId) =>
+        _host.CanOpenStackCleanup ? _host.OpenStackCleanupAsync(accountId, stack.CleanupSender) : Task.CompletedTask;
 
     /// <summary>Every message of the stack shown, on its card (it opens on the newest ones).</summary>
     [RelayCommand]
@@ -1087,7 +1091,7 @@ public sealed class StackItemViewModel : ObservableObject
 
     public IReadOnlyList<StackMessageItem> Messages { get; private set; } = [];
 
-    /// <summary>The accounts that received the stack, each with the command that creates a rule for it.</summary>
+    /// <summary>The accounts that received the stack, each with the commands that create a rule and open Clean-up for it.</summary>
     public IReadOnlyList<StackAccountItem> Accounts { get; set; } = [];
 
     /// <summary>"Move all to": the folders of each account that received the stack.</summary>
@@ -1105,6 +1109,11 @@ public sealed class StackItemViewModel : ObservableObject
     public bool AsksRuleAccount => CanWrite && Accounts.Count > 1;
 
     public bool CreatesRuleDirectly => CanWrite && Accounts.Count <= 1;
+
+    /// <summary>A newsletter received by several accounts: Clean-up opens on the account picked, never on a guess.</summary>
+    public bool AsksCleanupAccount => IsBulk && Accounts.Count > 1;
+
+    public bool OpensCleanupDirectly => IsBulk && Accounts.Count <= 1;
 
     /// <summary>The card lists every message of the stack, not only the newest ones.</summary>
     public bool ShowsAllMessages { get; private set; }
@@ -1174,7 +1183,7 @@ public sealed record StackMoveAccount(string Header, IReadOnlyList<StackMoveTarg
 }
 
 /// <summary>An account that received a stack, in the choice of where a rule goes.</summary>
-public sealed record StackAccountItem(AccountId Id, string Address, System.Windows.Input.ICommand CreateRule);
+public sealed record StackAccountItem(AccountId Id, string Address, System.Windows.Input.ICommand CreateRule, System.Windows.Input.ICommand OpenCleanup);
 
 /// <summary>A message on a stack's card.</summary>
 public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTimeOffset now)

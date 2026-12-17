@@ -2541,6 +2541,7 @@
   "stacks.rule.for": "Criar uma regra para…",
   "stacks.rule": "Criar uma regra…",
   "stacks.cleanup": "Abrir na Limpeza",
+  "stacks.cleanup.for": "Abrir na Limpeza para…",
   "stacks.cleanup.tip": "Abrir a Limpeza neste remetente: cancelar inscrição, limpar os e-mails antigos, criar uma regra",
   "smime.read.encrypted": "Criptografada: só os destinatários poderiam ler esta mensagem no caminho.",
   "smime.read.noKey": "Criptografada para um certificado que esta conta não tem neste dispositivo. Importe-o nas configurações S/MIME da conta e tente novamente.",

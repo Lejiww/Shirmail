@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Calendar;
+using Shirmail.Application.Compose;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
@@ -13,6 +14,8 @@ using Shirmail.Desktop.ViewModels;
 using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Calendar;
 using Shirmail.Domain.Mail;
+using Shirmail.Infrastructure.Mail;
+using Shirmail.Infrastructure.Tests.Mail;
 
 namespace Shirmail.Desktop.Tests.Ui;
 
@@ -486,6 +489,78 @@ public sealed class ShowcaseScreenshotTests
         Assert.Equal(opened, mailbox.SelectedMessage?.Key);
         Assert.Equal(opened, mailbox.Reading.Message?.Key);
         UiHarness.Capture(window, $"showcase-search-{theme.ToString().ToLowerInvariant()}");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Ocean_palette_on_the_mailbox()
+    {
+        var (harness, shell, window) = Open(AppTheme.Dark);
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Sender == "Emma Laurent");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Appearance));
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
+        var palette = settings.Palette!;
+        palette.Selected = palette.Options.Single(o => o.Palette == ColorPalette.Ocean);
+        palette.ApplyCommand.Execute(null);
+        UiHarness.Run(() => settings.PendingSave);
+        settings.CloseCommand.Execute(null);
+        UiHarness.Pump();
+        Assert.Equal(ColorPalette.Ocean, harness.Session.Current.Palette);
+        UiHarness.Capture(window, "showcase-palette-ocean-dark");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Keyboard_shortcuts_settings()
+    {
+        var (harness, shell, window) = Open(AppTheme.Light);
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenSettingsAsync(SettingsSection.Shortcuts));
+        var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
+        Assert.True(settings.IsShortcuts);
+        UiHarness.Pump();
+        UiHarness.Capture(UiHarness.SettingsWindowOr(window), "showcase-shortcuts-light");
+        settings.CloseCommand.Execute(null);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Smime_signed_and_encrypted_message()
+    {
+        const string sender = "lucas.bernard@example.com";
+        var server = Mailbox(UiHarness.Now);
+        using var harness = new UiHarness("en", AppTheme.Light, server: server);
+        using var pki = new SmimeTestPki();
+        var alex = UiHarness.Run(() => harness.AddAccountAsync(Persona, PersonaAddress));
+        UiHarness.Run(async () =>
+        {
+            await harness.SmimeKeys.AddAuthorityAsync(pki.AuthorityDer, CancellationToken.None);
+            var alexCertificate = pki.Issue(PersonaAddress);
+            await harness.SmimeKeys.AddIdentityAsync(alex.Id, alexCertificate.Pfx, SmimeTestPki.Password, CancellationToken.None);
+            var lucas = AccountId.New();
+            await harness.SmimeKeys.AddIdentityAsync(lucas, pki.Issue(sender).Pfx, SmimeTestPki.Password, CancellationToken.None);
+            await harness.SmimeKeys.AddRecipientAsync(PersonaAddress, alexCertificate.PublicDer, replace: false, CancellationToken.None);
+            var mime = new MimeKitComposer().Compose(new OutgoingMessage(
+                new MailboxAddress("Lucas Bernard", sender), [new MailboxAddress(Persona, PersonaAddress)], [], [], "Signed contract and bank details",
+                "Hi Alex,\n\nThe contract is signed on our side. Our bank details for the first invoice are below, sent encrypted as agreed.\n\nBest regards,\nLucas Bernard",
+                [], "<contract-details@example.com>", null, [], UiHarness.Now)).Transport;
+            var protectedMime = await harness.Smime.ProtectAsync(lucas, sender, mime, sign: true, [PersonaAddress], CancellationToken.None);
+            server["INBOX"].Add("Lucas Bernard", sender, "Signed contract and bank details", string.Empty, UiHarness.Now.AddMinutes(5),
+                messageId: "<contract-details@example.com>", size: protectedMime.Length, protectedMime: protectedMime, protection: MessageProtection.Encrypted);
+        });
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.First(m => m.Subject == "Signed contract and bank details");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded && mailbox.Reading.HasSmimeStatus, "encrypted message read");
+        UiHarness.Pump();
+        Assert.True(mailbox.Reading.IsDecrypted);
+        Assert.True(UiHarness.Find<Border>(window, "SmimeStatusPanel").IsVisible);
+        UiHarness.Capture(window, "showcase-smime-light");
         window.Close();
     }
 }

@@ -2817,6 +2817,7 @@
   "stacks.rule.for": "Utwórz regułę dla…",
   "stacks.rule": "Utwórz regułę…",
   "stacks.cleanup": "Otwórz w Porządkach",
+  "stacks.cleanup.for": "Otwórz w Porządkach dla…",
   "stacks.cleanup.tip": "Otwórz Porządki dla tego nadawcy: wypisz się, wyczyść jego starą pocztę, utwórz regułę",
   "smime.read.encrypted": "Zaszyfrowana: podczas przesyłania tylko odbiorcy mogli przeczytać tę wiadomość.",
   "smime.read.noKey": "Zaszyfrowana dla certyfikatu, którego to konto nie ma na tym urządzeniu. Zaimportuj go w ustawieniach S/MIME konta, a następnie spróbuj ponownie.",

@@ -1,6 +1,6 @@
 # Translating Shirmail
 
-Every text of Shirmail comes from one JSON file per language. English (`en.json`) is the reference; any other language is a file next to it. You need no build tools and no programming: a text editor is enough, and Shirmail shows your file as soon as it is in the right folder.
+Every text of Shirmail comes from one JSON file per language. English (`en.json`) is the reference; any other language is a file next to it. Shirmail ships with English, French, German, Spanish, Italian, Brazilian Portuguese, Dutch and Polish. You need no build tools and no programming: a text editor is enough, and Shirmail shows your file as soon as it is in the right folder.
 
 ## Try a translation in Shirmail
 
@@ -15,16 +15,16 @@ A file in this folder takes precedence over the one shipped with Shirmail, text 
 With the source code (`git clone`), one command writes a file with every text to translate, still in English:
 
 ```
-python tools/check-translation.py --new de "German" "Deutsch"
+python tools/check-translation.py --new sv "Swedish" "Svenska"
 ```
 
 Without it, copy [`src/Shirmail.Desktop/languages/en.json`](src/Shirmail.Desktop/languages/en.json), rename it, and change its `$meta` block:
 
 ```json
 "$meta": {
-  "code": "de",
-  "name": "German",
-  "nativeName": "Deutsch",
+  "code": "sv",
+  "name": "Swedish",
+  "nativeName": "Svenska",
   "formatVersion": 1,
   "status": "draft"
 }

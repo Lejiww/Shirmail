@@ -391,7 +391,16 @@
                       <MenuItem Name="StackStar" Header="{l:Tr stacks.star}" Command="{Binding StarAllCommand}" Icon="{ui:Icon Star, SizeKey=Size.Icon.Body}" />
                       <MenuItem Name="StackSpam" Header="{l:Tr stacks.spam}" Command="{Binding SpamAllCommand}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Body}" />
                       <Separator />
-                      <MenuItem Name="StackCleanup" Header="{l:Tr stacks.cleanup}" Command="{Binding OpenCleanupCommand}" IsEnabled="{Binding CanOpenCleanup}" IsVisible="{Binding SelectedStack.IsBulk, FallbackValue=False}" ToolTip.Tip="{l:Tr stacks.cleanup.tip}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackCleanup" Header="{l:Tr stacks.cleanup}" Command="{Binding OpenCleanupCommand}" IsEnabled="{Binding CanOpenCleanup}" IsVisible="{Binding SelectedStack.OpensCleanupDirectly, FallbackValue=False}" ToolTip.Tip="{l:Tr stacks.cleanup.tip}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
+                      <MenuItem Name="StackCleanupFor" Header="{l:Tr stacks.cleanup.for}" IsEnabled="{Binding CanOpenCleanup}" IsVisible="{Binding SelectedStack.AsksCleanupAccount, FallbackValue=False}" ToolTip.Tip="{l:Tr stacks.cleanup.tip}"
+                                ItemsSource="{Binding SelectedStack.Accounts, FallbackValue={x:Null}}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}">
+                        <MenuItem.Styles>
+                          <Style Selector="MenuItem#StackCleanupFor > MenuItem" x:DataType="vm:StackAccountItem">
+                            <Setter Property="Header" Value="{Binding Address}" />
+                            <Setter Property="Command" Value="{Binding OpenCleanup}" />
+                          </Style>
+                        </MenuItem.Styles>
+                      </MenuItem>
                       <Separator />
                       <MenuItem Name="StackDelete" Header="{l:Tr stacks.delete}" Command="{Binding DeleteAllCommand}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Body}" />
                     </MenuFlyout>

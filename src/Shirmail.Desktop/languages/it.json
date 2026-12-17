@@ -2541,6 +2541,7 @@
   "stacks.rule.for": "Crea una regola per…",
   "stacks.rule": "Crea una regola…",
   "stacks.cleanup": "Apri in Pulizia",
+  "stacks.cleanup.for": "Apri in Pulizia per…",
   "stacks.cleanup.tip": "Apri Pulizia su questo mittente: annulla l'iscrizione, elimina la sua posta vecchia, crea una regola",
   "smime.read.encrypted": "Crittografato: solo i destinatari potevano leggere questo messaggio durante il percorso.",
   "smime.read.noKey": "Crittografato per un certificato che questo account non ha su questo dispositivo. Importalo nelle impostazioni S/MIME dell'account, poi riprova.",

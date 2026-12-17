@@ -81,12 +81,13 @@ public sealed class StacksUiTests
         var more = UiHarness.Find<Button>(window, "StackMore");
         Assert.True(more.IsEffectivelyVisible);
         var menu = Assert.IsType<MenuFlyout>(more.Flyout).Items.OfType<MenuItem>().ToDictionary(i => i.Name!);
-        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCreateRuleFor", "StackMarkUnread", "StackStar", "StackSpam", "StackCleanup", "StackDelete"], menu.Keys);
+        Assert.Equal(["StackPin", "StackUnpin", "StackCreateRule", "StackCreateRuleFor", "StackMarkUnread", "StackStar", "StackSpam", "StackCleanup", "StackCleanupFor", "StackDelete"], menu.Keys);
         Assert.True(UiHarness.Find<Button>(window, "StackMoveTo").IsEffectivelyVisible);
         more.Flyout!.ShowAt(more);
         UiHarness.Pump();
         Assert.True(menu["StackPin"].IsVisible && !menu["StackUnpin"].IsVisible);
         Assert.True(menu["StackCleanup"].IsVisible, "a newsletter leads to Clean-up");
+        Assert.False(menu["StackCleanupFor"].IsVisible, "one account received it: Clean-up opens on it");
         Assert.True(menu["StackCreateRule"].IsVisible);
         Assert.False(menu["StackCreateRuleFor"].IsVisible, "one account received it: no account to pick");
         Assert.Same(page.DeleteAllCommand, menu["StackDelete"].Command);
@@ -482,6 +483,55 @@ public sealed class StacksUiTests
             Assert.Equal(account.EmailAddress, rules.AccountText);
             Assert.True(rules.IsEditing);
             rules.CloseCommand.Execute(null);
+            UiHarness.Pump();
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_newsletter_received_by_several_accounts_opens_Clean_up_on_the_account_picked()
+    {
+        using var harness = new UiHarness();
+        var inbox = harness.Server["INBOX"];
+        inbox.Add("The Weekly Digest", "digest@weekly.example", "Five stories worth your time", "A calmer inbox.", UiHarness.Now.AddHours(-30), kind: MailKind.Newsletter, listId: "<digest.weekly.example>");
+        var first = UiHarness.Run(harness.AddAccountAsync);
+        var second = UiHarness.Run(() => harness.AddAccountAsync("Bob", "bob@example.org"));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(first.Id, null, CancellationToken.None));
+        UiHarness.Run(() => harness.Sync.ExecuteAsync(second.Id, null, CancellationToken.None));
+        var page = ShowStacks(shell);
+        page.SelectedStack = page.Stacks.First(s => s.Stack.Key == "digest@weekly.example");
+        UiHarness.WaitUntil(() => page.SelectedStack is { HasDetails: true }, "the card of the stack is filled");
+        var stack = page.SelectedStack!;
+        UiHarness.Pump();
+
+        // Both accounts received it: the menu asks which account to clean up instead of taking the latest message's.
+        Assert.Equal(2, stack.Accounts.Count);
+        Assert.True(stack.AsksCleanupAccount);
+        Assert.False(stack.OpensCleanupDirectly);
+        var more = UiHarness.Find<Button>(window, "StackMore");
+        var menu = Assert.IsType<MenuFlyout>(more.Flyout).Items.OfType<MenuItem>().ToDictionary(i => i.Name!);
+        more.Flyout!.ShowAt(more);
+        UiHarness.Pump();
+        Assert.False(menu["StackCleanup"].IsVisible);
+        Assert.True(menu["StackCleanupFor"].IsVisible);
+        Assert.Equal(2, menu["StackCleanupFor"].ItemCount);
+        more.Flyout.Hide();
+        UiHarness.Pump();
+
+        foreach (var account in new[] { second, first })
+        {
+            stack.Accounts.Single(a => a.Id == account.Id).OpenCleanup.Execute(null);
+            UiHarness.WaitUntil(() => shell.Overlay is CleanupViewModel, "Clean-up of the account picked");
+            var cleanup = (CleanupViewModel)shell.Overlay!;
+            UiHarness.WaitUntil(() => cleanup.Analysis is not null && !cleanup.IsWorking, "senders analysed");
+            Assert.Equal(account.Id, cleanup.SelectedAccount.Id);
+            Assert.Equal("digest@weekly.example", cleanup.SenderSearch);
+            Assert.All(cleanup.Senders, s => Assert.Equal("digest@weekly.example", s.Address));
+            cleanup.CloseCommand.Execute(null);
             UiHarness.Pump();
         }
 

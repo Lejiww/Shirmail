@@ -2541,6 +2541,7 @@
   "stacks.rule.for": "Een regel maken voor…",
   "stacks.rule": "Een regel maken…",
   "stacks.cleanup": "Openen in Opruimen",
+  "stacks.cleanup.for": "Openen in Opruimen voor…",
   "stacks.cleanup.tip": "Opruimen openen voor deze afzender: afmelden, oude mail opruimen, een regel maken",
   "smime.read.encrypted": "Versleuteld: alleen de ontvangers konden dit bericht onderweg lezen.",
   "smime.read.noKey": "Versleuteld voor een certificaat dat dit account niet op dit apparaat heeft. Importeer het in de S/MIME-instellingen van het account en probeer het opnieuw.",
