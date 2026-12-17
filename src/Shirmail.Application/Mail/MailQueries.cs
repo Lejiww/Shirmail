@@ -26,8 +26,11 @@ public sealed partial class MailQueries
     private readonly MailAccess _access;
     private readonly ILogger<MailQueries> _logger;
 
-    public MailQueries(IMailStore store, MailAccess access, ILogger<MailQueries>? logger = null)
+    private readonly Smime.ISmimeReader? _smime;
+
+    public MailQueries(IMailStore store, MailAccess access, ILogger<MailQueries>? logger = null, Smime.ISmimeReader? smime = null)
     {
+        _smime = smime;
         _store = store;
         _access = access;
         _logger = logger ?? NullLogger<MailQueries>.Instance;
@@ -230,7 +233,15 @@ public sealed partial class MailQueries
             var remote = await session.FetchContentAsync(summary.Uid, summary.Size, ct).ConfigureAwait(false);
             if (remote is not null)
             {
-                content = new MessageContent(key, remote.PlainText, remote.HadHtml, remote.Cc, remote.Attachments, remote.Html, remote.BlockedRemoteImages) { Calendar = remote.Calendar, ListUnsubscribe = remote.ListUnsubscribe, OneClickUnsubscribe = remote.OneClickUnsubscribe };
+                remote = await ReadableAsync(accountId, summary.From?.Address, remote, ct).ConfigureAwait(false);
+                content = new MessageContent(key, remote.PlainText, remote.HadHtml, remote.Cc, remote.Attachments, remote.Html, remote.BlockedRemoteImages)
+                {
+                    Calendar = remote.Calendar,
+                    ListUnsubscribe = remote.ListUnsubscribe,
+                    OneClickUnsubscribe = remote.OneClickUnsubscribe,
+                    Protection = remote.Protection,
+                    ProtectedMime = remote.ProtectedMime,
+                };
                 await _store.SaveContentAsync(content, ct).ConfigureAwait(false);
             }
 
@@ -243,5 +254,23 @@ public sealed partial class MailQueries
         }
 
         return content is null ? new ContentResult(ContentStatus.NotFound, null) : new ContentResult(ContentStatus.Loaded, content);
+    }
+
+    /// <summary>
+    /// What is cached of a protected message: a signed one keeps its text (its signature is checked again each time it
+    /// is shown); an encrypted one keeps only its original, still encrypted bytes, so no decrypted text ever reaches the
+    /// cache, the search index, the previews or the notifications.
+    /// </summary>
+    private async Task<RemoteContent> ReadableAsync(Domain.Accounts.AccountId accountId, string? from, RemoteContent remote, CancellationToken cancellationToken)
+    {
+        if (remote.Protection != MessageProtection.SignedOnly || remote.ProtectedMime is null || _smime is null)
+        {
+            return remote;
+        }
+
+        var read = await _smime.ReadAsync(accountId, remote.ProtectedMime, from, cancellationToken).ConfigureAwait(false);
+        return read.Content is { } inner
+            ? inner with { Protection = remote.Protection, ProtectedMime = remote.ProtectedMime }
+            : remote;
     }
 }

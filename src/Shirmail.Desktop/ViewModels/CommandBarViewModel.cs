@@ -26,12 +26,16 @@ public sealed partial class CommandBarViewModel : ObservableObject
     private readonly IReadOnlyList<CommandBarItem> _all;
     private readonly CultureInfo _culture;
 
-    public CommandBarViewModel(IReadOnlyList<CommandBarItem> items, CultureInfo culture)
+    public CommandBarViewModel(IReadOnlyList<CommandBarItem> items, CultureInfo culture, string hint = "")
     {
         _all = items;
         _culture = culture;
+        Hint = hint;
         Filter();
     }
+
+    /// <summary>How to use the bar, and the keys that open it as they are now.</summary>
+    public string Hint { get; }
 
     public ObservableCollection<CommandBarItem> Items { get; } = [];
 

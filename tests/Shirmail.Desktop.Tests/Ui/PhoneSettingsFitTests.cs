@@ -66,6 +66,14 @@ public sealed class PhoneSettingsFitTests
     [InlineData("en", 1.0)]
     [InlineData("fr", 1.0)]
     [InlineData("fr", 1.3)]
+    [InlineData("de", 1.0)]
+    [InlineData("de", 1.3)]
+    [InlineData("es", 1.0)]
+    [InlineData("it", 1.0)]
+    [InlineData("pt-BR", 1.0)]
+    [InlineData("nl", 1.0)]
+    [InlineData("pl", 1.0)]
+    [InlineData("pl", 1.3)]
     public void Phone_settings_sections_fit_the_screen(string language, double textScale)
     {
         var (harness, shell, window) = Open(language, textScale);
@@ -82,6 +90,13 @@ public sealed class PhoneSettingsFitTests
         {
             UiHarness.Run(() => shell.OpenSettingsAsync(section));
             var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
+            if (!settings.Sections.Any(s => s.Section == section))
+            {
+                // Not offered on this device (keyboard shortcuts on a phone without a keyboard map).
+                shell.CloseOverlayCommand.Execute(null);
+                continue;
+            }
+
             if (section == SettingsSection.Downloads)
             {
                 UiHarness.WaitUntil(() => settings.StorageItems.Count > 0, "storage measured");
@@ -100,6 +115,14 @@ public sealed class PhoneSettingsFitTests
     [InlineData("en", 1.0)]
     [InlineData("fr", 1.0)]
     [InlineData("fr", 1.3)]
+    [InlineData("de", 1.0)]
+    [InlineData("de", 1.3)]
+    [InlineData("es", 1.0)]
+    [InlineData("it", 1.0)]
+    [InlineData("pt-BR", 1.0)]
+    [InlineData("nl", 1.0)]
+    [InlineData("pl", 1.0)]
+    [InlineData("pl", 1.3)]
     public void Phone_account_settings_fit_the_screen(string language, double textScale)
     {
         var (harness, shell, window) = Open(language, textScale);

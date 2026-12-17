@@ -58,6 +58,9 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     // Unified inbox: the folders of the selected message's account (move targets).
     private IReadOnlyList<FolderItemViewModel> _ownerFolders = [];
 
+    private readonly Application.Smime.ISmimeReader? _smime;
+    private readonly Application.Smime.ISmimeKeyStore? _smimeKeys;
+
     public MailboxViewModel(Account account, ShellServices services, IShellFeedback feedback)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -80,6 +83,8 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         _images = services.Images;
         _headers = services.Headers;
         _rules = services.Rules;
+        _smime = services.SmimeReader;
+        _smimeKeys = services.SmimeKeys;
         _preferencesStore = services.PreferencesStore;
         _preferences = services.Preferences;
         _undoWindow = services.UndoWindow;
@@ -248,13 +253,15 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     internal async Task StartReplyAsync(MessageItemViewModel item, ReadingViewModel reading, bool replyAll)
     {
         var draft = await _composer.CreateReplyAsync(AccountOf(item), item.Summary, reading.Content, replyAll, QuoteTexts(item), _lifetime.Token);
-        _feedback.OpenCompose(draft, ComposeKind.Reply);
+
+        // An answer to an encrypted message starts encrypted; leaving without encryption is then asked explicitly.
+        _feedback.OpenCompose(draft with { QuotesEncrypted = reading.IsDecrypted }, ComposeKind.Reply);
     }
 
     internal async Task ForwardAsync(MessageItemViewModel item, ReadingViewModel reading)
     {
         var forward = await _composer.PrepareForwardAsync(AccountOf(item), item.Summary, reading.Content, QuoteTexts(item), _lifetime.Token);
-        _feedback.OpenCompose(forward.Draft, ComposeKind.Forward);
+        _feedback.OpenCompose(forward.Draft with { QuotesEncrypted = reading.IsDecrypted }, ComposeKind.Forward);
         if (forward.AttachmentsTooLarge)
         {
             _feedback.Notify(_localizer["compose.forward.tooLarge"]);
@@ -266,7 +273,12 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>A reading pane of its own, for a message opened in a separate window.</summary>
-    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone, Rules = _rules };
+    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone, Rules = _rules, Smime = _smime, SmimeKeys = _smimeKeys, FolderRoleOf = RoleOf };
+
+    /// <summary>The kind of folder a message is in, when this mailbox knows it.</summary>
+    private SpecialFolder? RoleOf(MessageSummary summary) =>
+        (IsUnified ? _ownerFolders : SystemFolders.Concat(UserFolders)).FirstOrDefault(f => f.Folder.Id == summary.FolderId)?.Folder.Role
+        ?? (IsUnified ? UnifiedRole : SelectedFolder?.Folder.Role);
 
     private QuoteTexts QuoteTexts(MessageItemViewModel item) => MeetingTexts.Quote(item.Summary, item.Subject, _localizer);
 

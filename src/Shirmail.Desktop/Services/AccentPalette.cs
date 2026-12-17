@@ -182,7 +182,7 @@ internal static class AccentPalette
     }
 
     /// <summary>The colour moved away from the backgrounds, in steps of lightness, until it can be read on each of them.</summary>
-    private static Color Readable(Color color, double minimum, params Color[] backgrounds)
+    internal static Color Readable(Color color, double minimum, params Color[] backgrounds)
     {
         var step = backgrounds.Average(Luminance) < 0.18 ? 0.02 : -0.02;
         var hsl = color.ToHsl();

@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using NativeWebView.Core;
@@ -185,6 +186,7 @@ public sealed partial class MessageContentView : UserControl
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged += OnThemeChanged;
+            AppearanceService.ColorsChanged += OnThemeChanged;
         }
 
         StartWebIfNeeded();
@@ -219,6 +221,7 @@ public sealed partial class MessageContentView : UserControl
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged -= OnThemeChanged;
+            AppearanceService.ColorsChanged -= OnThemeChanged;
         }
 
         base.OnDetachedFromVisualTree(e);
@@ -280,59 +283,12 @@ public sealed partial class MessageContentView : UserControl
         _bodyLinks = TextLinks.Find(text);
         foreach (var block in new[] { ReadingBody, FillReadingBody })
         {
-            block.Inlines?.Clear();
-            if (_bodyLinks.Count == 0)
-            {
-                block.Text = text;
-                continue;
-            }
-
-            block.Text = null;
-            var inlines = block.Inlines ??= [];
-            var from = 0;
-            foreach (var link in _bodyLinks)
-            {
-                if (link.Start > from)
-                {
-                    inlines.Add(new Run(text[from..link.Start]));
-                }
-
-                var run = new Run(text.Substring(link.Start, link.Length)) { TextDecorations = TextDecorations.Underline };
-                run.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("Brush.Text.Link"));
-                inlines.Add(run);
-                from = link.Start + link.Length;
-            }
-
-            if (from < text.Length)
-            {
-                inlines.Add(new Run(text[from..]));
-            }
+            Shirmail.Desktop.Controls.LinkTextBlock.Fill(block, text, _bodyLinks);
         }
     }
 
     /// <summary>The link under a point of a text block, or null.</summary>
-    private TextLink? BodyLinkAt(SelectableTextBlock block, Point point)
-    {
-        if (_bodyLinks.Count == 0)
-        {
-            return null;
-        }
-
-        // The rectangles of the address itself: a point after the end of a line is not on the address before it.
-        var place = new Point(point.X - block.Padding.Left, point.Y - block.Padding.Top);
-        foreach (var link in _bodyLinks)
-        {
-            foreach (var part in block.TextLayout.HitTestTextRange(link.Start, link.Length))
-            {
-                if (part.Contains(place))
-                {
-                    return link;
-                }
-            }
-        }
-
-        return null;
-    }
+    private TextLink? BodyLinkAt(SelectableTextBlock block, Point point) => Shirmail.Desktop.Controls.LinkTextBlock.LinkAt(block, _bodyLinks, point);
 
     /// <summary>A click on an address, not the end of a selection.</summary>
     private void OnBodyTextReleased(object? sender, PointerReleasedEventArgs e)
@@ -794,13 +750,22 @@ public sealed partial class MessageContentView : UserControl
         }
     }
 
+    /// <summary>The Copy button of the code card: the only way the code reaches the clipboard.</summary>
+    private async void OnCopyLoginCode(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ReadingViewModel { LoginCode: { } card })
+        {
+            await card.CopyAsync(TextClipboards.For(this));
+        }
+    }
+
     /// <summary>
-    /// A key pressed in the message runs the shortcut it would run elsewhere: the window's, or the message
-    /// list's (Delete, E, S, Ctrl+U act on the message shown, which is the one selected in the list).
+    /// A key pressed in the message runs the shortcut it would run elsewhere, as set in the settings: the main window's
+    /// (the list's included: they act on the message shown, which is the one selected), or the message window's.
     /// </summary>
     internal void RunShortcut(ReaderMessage message)
     {
-        if (ReaderMessage.ToKey(message.Text) is not { } key || TopLevel.GetTopLevel(this) is not { } top)
+        if (TopLevel.GetTopLevel(this) is not { } top || message.Text is not { Length: > 0 } text)
         {
             return;
         }
@@ -808,17 +773,42 @@ public sealed partial class MessageContentView : UserControl
         var modifiers = (message.Ctrl ? KeyModifiers.Control : KeyModifiers.None)
             | (message.Shift ? KeyModifiers.Shift : KeyModifiers.None)
             | (message.Alt ? KeyModifiers.Alt : KeyModifiers.None);
-        var list = top.FindControl<Control>("MessageList");
-        foreach (var bindings in new[] { top.KeyBindings, list?.KeyBindings })
+        var character = !message.Ctrl && !message.Alt && text.Length <= 2 && !char.IsControl(text[0]);
+        Shortcuts.ShortcutGesture gesture;
+        if (character)
         {
-            foreach (var binding in bindings ?? [])
+            gesture = Shortcuts.ShortcutGesture.ForCharacter(text);
+        }
+        else if (ReaderMessage.ToKey(text) is { } key)
+        {
+            gesture = Shortcuts.ShortcutGesture.ForKey(key, modifiers);
+        }
+        else
+        {
+            return;
+        }
+
+        var ran = top.DataContext switch
+        {
+            ShellViewModel shell when !character || shell.Overlay is null =>
+                shell.Shortcuts.TryRun(gesture, shell, scope => shell.IsShortcutScopeActive(scope, listFocused: true), repeated: false),
+            MessageWindowViewModel { Shortcuts: { } shortcuts } window =>
+                shortcuts.TryRun(gesture, window, scope => scope == Shortcuts.ShortcutScope.MessageWindow, repeated: false),
+            _ => false,
+        };
+        if (ran || ReaderMessage.ToKey(text) is not { } pressed)
+        {
+            return;
+        }
+
+        // The keys every window keeps (Escape closes what is open).
+        foreach (var binding in top.KeyBindings)
+        {
+            if (binding.Gesture is { } fixedGesture && fixedGesture.Key == pressed && fixedGesture.KeyModifiers == modifiers
+                && binding.Command is { } command && command.CanExecute(binding.CommandParameter))
             {
-                if (binding.Gesture is { } gesture && gesture.Key == key && gesture.KeyModifiers == modifiers
-                    && binding.Command is { } command && command.CanExecute(binding.CommandParameter))
-                {
-                    command.Execute(binding.CommandParameter);
-                    return;
-                }
+                command.Execute(binding.CommandParameter);
+                return;
             }
         }
     }

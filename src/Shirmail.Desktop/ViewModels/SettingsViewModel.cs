@@ -84,6 +84,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code.Equals(localizer.CurrentLanguage, StringComparison.OrdinalIgnoreCase));
         TextScalePercent = Math.Round(Preferences.TextScale * 100);
         ShowAccent();
+        Palette = new PaletteSettingsViewModel(_appearance, () => Preferences, Update, localizer,
+            Avalonia.Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark);
         NotificationsEnabled = Preferences.NotificationsEnabled;
         NotificationsShowContent = Preferences.NotificationsShowContent;
         SelectedNotificationDetail = NotificationDetailOptions.First(o => o.Value == Preferences.NewMailDetail);
@@ -102,6 +104,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         ShowImageSenders();
         BlockTrackingPixels = Preferences.BlockTrackingPixels;
         WarnTrackingPixels = Preferences.WarnTrackingPixels;
+        OfferLoginCodes = Preferences.OfferLoginCodes;
         GroupConversations = Preferences.GroupConversations;
         DownloadAhead = Preferences.DownloadAhead;
         SelectedDownloadScope = DownloadScopeOptions.First(o => o.Value == Preferences.DownloadAheadScope);
@@ -146,11 +149,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     // ---- Sections and search ----------------------------------------------------------------
 
-    public IReadOnlyList<SettingsSectionViewModel> Sections { get; }
+    public IReadOnlyList<SettingsSectionViewModel> Sections { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsAppearance), nameof(IsNotifications), nameof(IsReading), nameof(IsWriting),
-        nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAssistants), nameof(IsAbout))]
+        nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAssistants), nameof(IsAbout), nameof(IsShortcuts))]
     public partial SettingsSectionViewModel? SelectedSection { get; set; }
 
     // The list never stays without a section: a click on the selected one keeps it.
@@ -166,7 +169,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public void Show(SettingsSection section)
     {
         SearchText = string.Empty;
-        SelectedSection = Sections.First(s => s.Section == section);
+        // A section this device does not offer (keyboard shortcuts without a shortcut map) opens the first one.
+        SelectedSection = Sections.FirstOrDefault(s => s.Section == section) ?? Sections[0];
         OpensOnSection = true;
         SectionRequested?.Invoke(this, EventArgs.Empty);
     }
@@ -198,6 +202,29 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public bool IsAbout => Is(SettingsSection.About);
 
     public bool IsAssistants => Is(SettingsSection.Assistants);
+
+    public bool IsShortcuts => Is(SettingsSection.Shortcuts);
+
+    /// <summary>Settings → Keyboard shortcuts, on a computer (a phone has its own keys only on an external keyboard, with those by default).</summary>
+    public ShortcutSettingsViewModel? Shortcuts { get; private set; }
+
+    /// <summary>Gives the settings their "Keyboard shortcuts" section, on the shortcuts in force.</summary>
+    public void UseShortcuts(Shortcuts.ShortcutService shortcuts)
+    {
+        ArgumentNullException.ThrowIfNull(shortcuts);
+        if (Shortcuts is not null)
+        {
+            return;
+        }
+
+        Shortcuts = new ShortcutSettingsViewModel(shortcuts, _localizer, Update);
+        var at = Sections.Select((s, i) => (s, i)).First(x => x.s.Section == SettingsSection.Organize).i;
+        Sections = [.. Sections.Take(at),
+            new(SettingsSection.Shortcuts, IconKind.Keyboard, _localizer, "shortcuts.characterShortcuts", "shortcuts.resetAll", "shortcuts.search"),
+            .. Sections.Skip(at)];
+        OnPropertyChanged(nameof(Sections));
+        OnPropertyChanged(nameof(Shortcuts));
+    }
 
     /// <summary>Words searched in the names of the sections and of their settings.</summary>
     [ObservableProperty]
@@ -416,6 +443,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         _saveVersion++;
         _session.Current = restored;
         _appearance.Apply(restored);
+        Palette?.Cancel();
         var previous = _saving;
         _saving = SaveAfterAsync(previous, restored);
         PendingSave = _saving;
@@ -808,6 +836,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [ObservableProperty]
     public partial bool WarnTrackingPixels { get; set; }
 
+    [ObservableProperty]
+    public partial bool OfferLoginCodes { get; set; }
+
+    /// <summary>Settings → Appearance → Colours.</summary>
+    public PaletteSettingsViewModel? Palette { get; private set; }
+
+    partial void OnOfferLoginCodesChanged(bool value) => Update(p => p with { OfferLoginCodes = value });
+
     partial void OnLoadRemoteImagesChanged(bool value) => Update(p => p with { LoadRemoteImages = value });
 
     /// <summary>The senders whose images load without asking, each one added from a message.</summary>
@@ -935,6 +971,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         }
 
         _localizer.PropertyChanged -= OnLocalizerChanged;
+        Shortcuts?.Detach();
+
+        // Closed without applying: the palette in force comes back; every other setting stays as set.
+        if (Palette is { IsPending: true } palette)
+        {
+            palette.Cancel();
+        }
         StopAssistants();
         foreach (var option in ThemeOptions)
         {
@@ -1001,7 +1044,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         }
 
         _session.Current = change(Preferences).Normalize();
-        _appearance.Apply(Preferences);
+
+        // A palette being tried stays on screen while another setting changes.
+        _appearance.Apply(Palette?.Shown(Preferences) ?? Preferences);
         PendingSave = SaveLatestAsync(++_saveVersion);
     }
 

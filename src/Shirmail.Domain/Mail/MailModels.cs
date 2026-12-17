@@ -129,4 +129,25 @@ public sealed record MessageContent(
 
     /// <summary>The list declares the one-click unsubscribe of RFC 8058.</summary>
     public bool OneClickUnsubscribe { get; init; }
+
+    /// <summary>Signed or encrypted with S/MIME: the message is read again from <see cref="ProtectedMime"/> when shown.</summary>
+    public MessageProtection Protection { get; init; }
+
+    /// <summary>
+    /// The original bytes of a protected message, kept as received (an encrypted message stays encrypted), or null.
+    /// Its text and attachments are not cached when it is encrypted: they exist only while it is shown.
+    /// </summary>
+    public byte[]? ProtectedMime { get; init; }
+}
+
+/// <summary>S/MIME protection of a received message, read from its outer structure.</summary>
+public enum MessageProtection
+{
+    None,
+
+    /// <summary>multipart/signed or opaque signed data: readable, its signature checked when shown.</summary>
+    SignedOnly,
+
+    /// <summary>application/pkcs7-mime enveloped data: unreadable without the recipient's private key.</summary>
+    Encrypted,
 }

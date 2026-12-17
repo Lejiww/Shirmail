@@ -8,6 +8,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
+        xmlns:sc="clr-namespace:Shirmail.Desktop.Shortcuts;assembly=Shirmail.Desktop"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
              xmlns:c="clr-namespace:Shirmail.Desktop.Controls;assembly=Shirmail.Desktop"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
@@ -907,12 +908,6 @@
                 <ListBox Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
                          SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
                          AutomationProperties.Name="{l:Tr list.name}">
-                  <ListBox.KeyBindings>
-                    <KeyBinding Gesture="Delete" Command="{Binding Mailbox.DeleteCommand}" />
-                    <KeyBinding Gesture="Ctrl+U" Command="{Binding Mailbox.ToggleReadCommand}" />
-                    <KeyBinding Gesture="S" Command="{Binding Mailbox.ToggleStarCommand}" />
-                    <KeyBinding Gesture="E" Command="{Binding Mailbox.ArchiveCommand}" />
-                  </ListBox.KeyBindings>
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:MessageItemViewModel">
                       <DockPanel>
@@ -1018,7 +1013,7 @@
                     <TextBlock Name="UndoText" Text="{Binding Undo.Text, FallbackValue={x:Null}}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Toast.Foreground}" />
                     <Button Grid.Column="1" Name="UndoButton" Classes="icon" Width="NaN" Padding="12,0" Margin="16,0,0,0"
                             Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}"
-                            AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{l:Tr undo.action.tip}">
+                            AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{sc:Tip undo.action.tip, app.undo}">
                       <TextBlock Text="{l:Tr undo.action}" Foreground="{DynamicResource Brush.Toast.Action}" FontWeight="SemiBold" />
                     </Button>
                     <Button Grid.Column="2" Name="UndoDismissButton" Classes="icon small" Content="{ui:Icon Close}" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Toast.Foreground}"
@@ -1052,7 +1047,7 @@
 
         <!-- New message (mail) or new event (calendar): the floating button -->
         <Button Name="ComposeFab" Classes="fab" Command="{Binding NewMessageCommand}"
-                AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
+                AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{sc:Tip nav.compose.tip, app.newMessage}">
           <!-- Hidden while rows are ticked: the bar below then holds what to do with them -->
           <Button.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -1240,7 +1235,7 @@
             <StackPanel Grid.Column="2" Name="DrawerActions" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasAccounts}">
             <!-- New message, in the colours of the logo: the first thing offered -->
             <Button Name="DrawerCompose" Classes="icon barAction" Command="{Binding NewMessageCommand}" IsVisible="{Binding IsMailShown}"
-                    AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
+                    AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{sc:Tip nav.compose.tip, app.newMessage}">
               <StackPanel Spacing="2" HorizontalAlignment="Center">
                 <Border Width="44" Height="26" CornerRadius="13" Margin="0,-4,0,-3" HorizontalAlignment="Center" Background="{DynamicResource Brush.Accent.Gradient.Horizontal}">
                   <ui:IconView Kind="Compose" Foreground="{DynamicResource Brush.Primary.Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1283,7 +1278,7 @@
               <UniformGrid Name="ModeSwitch" Columns="2" Margin="0,0,0,10" IsVisible="False">
                 <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMailCommand}"
-                        AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{l:Tr nav.mail.tip}">
+                        AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{sc:Tip nav.mail.tip, nav.mail}">
                   <StackPanel Orientation="Horizontal">
                     <ui:IconView Classes="navIcon" Kind="Mail" />
                     <TextBlock Classes="navLabel" Text="{l:Tr nav.mail}" />
@@ -1291,7 +1286,7 @@
                 </Button>
                 <Button Name="CalendarModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsCalendarShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowCalendarCommand}"
-                        AutomationProperties.Name="{l:Tr nav.calendar}" ToolTip.Tip="{l:Tr nav.calendar.tip}">
+                        AutomationProperties.Name="{l:Tr nav.calendar}" ToolTip.Tip="{sc:Tip nav.calendar.tip, nav.calendar}">
                   <StackPanel Orientation="Horizontal">
                     <ui:IconView Classes="navIcon" Kind="Calendar" />
                     <TextBlock Classes="navLabel" Text="{l:Tr nav.calendar}" />

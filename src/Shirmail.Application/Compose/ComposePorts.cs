@@ -42,10 +42,22 @@ public sealed record Draft(
     /// <summary>"Send later": the draft leaves on its own at this time (null: not scheduled).</summary>
     public DateTimeOffset? ScheduledAt { get; init; }
 
+    /// <summary>S/MIME signing and encryption chosen for this message; null: the account's defaults apply.</summary>
+    public SmimeChoice? Smime { get; init; }
+
+    /// <summary>Answers or forwards a message that was encrypted: sending it unencrypted needs an explicit choice.</summary>
+    public bool QuotesEncrypted { get; init; }
+
+    /// <summary>The user confirmed, for this sending only, that the quoted encrypted text may leave unencrypted (never saved).</summary>
+    public bool UnprotectedQuoteConfirmed { get; init; }
+
     public bool IsEmpty =>
         string.IsNullOrWhiteSpace(To) && string.IsNullOrWhiteSpace(Cc) && string.IsNullOrWhiteSpace(Bcc)
         && string.IsNullOrWhiteSpace(Subject) && string.IsNullOrWhiteSpace(Body) && Attachments.Count == 0;
 }
+
+/// <summary>Sign and encrypt one message with S/MIME (both independent).</summary>
+public sealed record SmimeChoice(bool Sign, bool Encrypt);
 
 public interface IDraftStore
 {

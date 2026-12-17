@@ -57,6 +57,73 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// <summary>Rules, to say why a message is in the folder a rule put it in (none when not provided).</summary>
     public MailRules? Rules { get; init; }
 
+    /// <summary>Reads signed and encrypted messages (null: shown as received).</summary>
+    public Application.Smime.ISmimeReader? Smime { get; init; }
+
+    /// <summary>Keeps a signer's certificate to encrypt answers (null: not offered).</summary>
+    public Application.Smime.ISmimeKeyStore? SmimeKeys { get; init; }
+
+    /// <summary>What S/MIME checked on the message shown, or null when it is neither signed nor encrypted.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSmimeStatus))]
+    [NotifyPropertyChangedFor(nameof(CanKeepSignerCertificate))]
+    public partial SmimeStatusViewModel? SmimeStatus { get; private set; }
+
+    public bool HasSmimeStatus => SmimeStatus is { Lines.Count: > 0 };
+
+    /// <summary>The message shown was decrypted: its text exists in memory only, and quoting it asks for encryption.</summary>
+    public bool IsDecrypted => SmimeStatus?.Result.Encryption == Application.Smime.SmimeEncryptionState.Decrypted;
+
+    public bool CanKeepSignerCertificate => SmimeStatus?.Suggested is not null && SmimeKeys is not null && !_signerKept;
+
+    private bool _signerKept;
+
+    /// <summary>Opens the protected message again (a key was imported, the credential store unlocked).</summary>
+    [RelayCommand]
+    private Task RetrySmimeAsync()
+    {
+        if (Message is not { } message)
+        {
+            return Task.CompletedTask;
+        }
+
+        _settled = false;
+        return ShowAsync(message, CancellationToken.None);
+    }
+
+    /// <summary>Keeps the certificate of a trusted signer to encrypt the answers; a different one already kept needs a confirmation.</summary>
+    [RelayCommand]
+    private async Task KeepSignerCertificateAsync()
+    {
+        if (SmimeStatus?.Suggested is not { } certificate || SmimeKeys is not { } keys || Message?.Summary.From?.Address is not { } sender)
+        {
+            return;
+        }
+
+        var import = await keys.AddRecipientAsync(sender, certificate.Der, replace: false, CancellationToken.None);
+        if (import.Status == Application.Smime.SmimeRecipientImportStatus.NeedsConfirmation && import.Existing is { } existing)
+        {
+            var replace = await _feedback.ConfirmAsync(
+                _localizer["smime.replace.title"],
+                _localizer.Format("smime.replace.message", ("address", sender), ("old", SmimeStatusViewModel.Fingerprint(existing.Certificate.Sha256)), ("new", SmimeStatusViewModel.Fingerprint(certificate.Sha256))),
+                _localizer["smime.replace.confirm"],
+                destructive: true);
+            if (!replace)
+            {
+                return;
+            }
+
+            import = await keys.AddRecipientAsync(sender, certificate.Der, replace: true, CancellationToken.None);
+        }
+
+        if (import.Status == Application.Smime.SmimeRecipientImportStatus.Added)
+        {
+            _signerKept = true;
+            OnPropertyChanged(nameof(CanKeepSignerCertificate));
+            _feedback.Notify(_localizer.Format("smime.keep.done", ("address", sender)));
+        }
+    }
+
     /// <summary>"Sorted into this folder by the rule …", when a rule put the message where it is; empty otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSortedByRule))]
@@ -242,7 +309,10 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         _files = files;
         _feedback = feedback;
         _localizer = localizer;
+        _preferences.Changed += OnPreferencesChanged;
     }
+
+    private void OnPreferencesChanged(object? sender, EventArgs e) => OnLoginCodeSettingChanged();
 
     [RelayCommand]
     private async Task SaveAttachmentAsync(AttachmentItemViewModel? item)
@@ -720,6 +790,9 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     {
         _settled = false;
         SortedByRuleText = string.Empty;
+        SmimeStatus = null;
+        ClearLoginCode();
+        _signerKept = false;
         _pending = message;
         _account = message?.Owner ?? _mailboxAccount;
         Message = message;
@@ -777,6 +850,32 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         }
 
         var content = result.Content;
+        if (content.ProtectedMime is { } protectedMime && Smime is { } smime)
+        {
+            // Checked and decrypted from the original bytes each time; decrypted text stays in this view only.
+            var read = await smime.ReadAsync(_account.Id, protectedMime, message.Summary.From?.Address, cancellationToken);
+            if (!ReferenceEquals(_pending, message))
+            {
+                return false;
+            }
+
+            SmimeStatus = new SmimeStatusViewModel(read, message.Summary.From?.Address, _localizer);
+            NoteSignatures(read);
+            if (read.Content is { } inner)
+            {
+                content = content with
+                {
+                    PlainText = inner.PlainText,
+                    HadHtml = inner.HadHtml,
+                    Html = inner.Html,
+                    BlockedRemoteImages = inner.BlockedRemoteImages,
+                    Cc = inner.Cc,
+                    Attachments = inner.Attachments,
+                    Calendar = inner.Calendar,
+                };
+            }
+        }
+
         Body = content.PlainText;
         WasHtml = content.HadHtml;
         if (content.Html is { } stored)
@@ -794,6 +893,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         }
 
         Content = content;
+        FindLoginCode(message, content);
         OnPropertyChanged(nameof(UnsubscribeOptions));
         OnPropertyChanged(nameof(CanUnsubscribe));
         if (Meetings is { } meetings && content.Calendar is not null)
@@ -881,6 +981,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             PreferencesStore = PreferencesStore,
             Meetings = Meetings,
             CalendarZone = CalendarZone,
+            Smime = Smime,
+            SmimeKeys = SmimeKeys,
             _previewTarget = this,
         };
         reading.PropertyChanged += OnEntryReadingChanged;
@@ -1109,6 +1211,8 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// <summary>Stops a download of remote images still running.</summary>
     public void Dispose()
     {
+        _preferences.Changed -= OnPreferencesChanged;
+        ClearLoginCode();
         ClosePreview();
         ClearConversation();
         _imagesCts?.Cancel();
@@ -1147,21 +1251,5 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     /// Returns the address the user agreed to open, or null; the view that asked opens it, once
     /// (the same message is shown by several views, which must not all open it).
     /// </summary>
-    public async Task<Uri?> ApproveLinkAsync(string? address)
-    {
-        if (!Uri.TryCreate(address?.Trim(), UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https" or "mailto"))
-        {
-            _feedback.Notify(_localizer["reading.link.unsupported"]);
-            return null;
-        }
-
-        return await _feedback.ConfirmAsync(
-                _localizer["reading.link.title"],
-                _localizer.Format("reading.link.message", ("address", uri.AbsoluteUri)),
-                _localizer["reading.link.open"],
-                destructive: false)
-            ? uri
-            : null;
-    }
+    public Task<Uri?> ApproveLinkAsync(string? address) => LinkApproval.ApproveAsync(_feedback, _localizer, address);
 }

@@ -115,6 +115,7 @@ public sealed partial class HtmlEditorView : UserControl
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged += OnThemeChanged;
+            AppearanceService.ColorsChanged += OnThemeChanged;
         }
 
         PopupWatch.Changed += OnPopupsChanged;
@@ -129,6 +130,7 @@ public sealed partial class HtmlEditorView : UserControl
         if (Avalonia.Application.Current is { } app)
         {
             app.ActualThemeVariantChanged -= OnThemeChanged;
+            AppearanceService.ColorsChanged -= OnThemeChanged;
         }
 
         PopupWatch.Changed -= OnPopupsChanged;

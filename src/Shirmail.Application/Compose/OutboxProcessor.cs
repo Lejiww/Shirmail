@@ -178,7 +178,8 @@ public sealed partial class OutboxProcessor
 
     private async Task AfterSentAsync(Account account, OutboxItem item, CancellationToken cancellationToken)
     {
-        if (account.SaveSentCopy && await _mail.GetFolderByRoleAsync(account.Id, SpecialFolder.Sent, cancellationToken).ConfigureAwait(false) is { } sent)
+        // Separate copies of one message (Bcc recipients of an encrypted message): only the first one is archived.
+        if (item.ArchiveMime.Length > 0 && account.SaveSentCopy && await _mail.GetFolderByRoleAsync(account.Id, SpecialFolder.Sent, cancellationToken).ConfigureAwait(false) is { } sent)
         {
             await _operations.EnqueueAsync(
                 new PendingOperation(0, account.Id, OperationKind.Append, sent.Path, 0, [], MessageMarks.Seen, MessageMarks.None, null, item.ArchiveMime, 0),

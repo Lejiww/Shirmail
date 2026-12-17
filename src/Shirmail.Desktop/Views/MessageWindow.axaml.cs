@@ -14,6 +14,8 @@ public sealed partial class MessageWindow : Window
     public MessageWindow()
     {
         InitializeComponent();
+        Shortcuts.ShortcutInput.Attach(this, () => (DataContext as MessageWindowViewModel)?.Shortcuts, () => DataContext,
+            scope => scope == Shortcuts.ShortcutScope.MessageWindow);
     }
 
     internal void CloseFromModel()

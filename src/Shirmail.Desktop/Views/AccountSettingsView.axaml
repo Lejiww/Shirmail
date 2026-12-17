@@ -59,6 +59,8 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.Error}" />
     </Style>
     <Style Selector="TextBlock.groupTitle">
+      <!-- On a narrow screen a long title next to its button goes on two lines rather than being cut -->
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,0,0,2" />
     </Style>
@@ -482,6 +484,149 @@
                 </Grid>
               </Border>
             </StackPanel>
+
+            <!-- S/MIME: personal certificates, defaults for new messages, correspondents, authorities -->
+            <Panel IsVisible="{Binding IsSmime}">
+            <StackPanel Name="SmimePage" Classes="page" Spacing="16" DataContext="{Binding Smime}" x:DataType="vm:SmimeSettingsViewModel">
+              <TextBlock Classes="caption" Text="{l:Tr smime.settings.intro}" TextWrapping="Wrap" />
+              <TextBlock Name="SmimeError" Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+
+              <!-- Personal certificates of this account -->
+              <Border Classes="group">
+                <StackPanel Spacing="12">
+                  <Grid Name="SmimeIdentitiesHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                    <TextBlock Classes="groupTitle" Text="{l:Tr smime.settings.identities}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Name="SmimeImportButton" Classes="outline" Command="{Binding ChooseIdentityFileCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ContentControl Content="{ui:Icon Upload, SizeKey=Size.Icon.Body}" />
+                        <TextBlock Text="{l:Tr smime.settings.import}" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                  <TextBlock Classes="caption" Text="{l:Tr smime.settings.identities.empty}" TextWrapping="Wrap" IsVisible="{Binding !HasIdentities}" />
+
+                  <!-- Import: file chosen, password, what it holds, then a validation -->
+                  <Border Name="SmimeImportPanel" IsVisible="{Binding IsImporting}" Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}" Padding="12">
+                    <StackPanel Spacing="10">
+                      <TextBlock Name="SmimePendingFile" Text="{Binding PendingFileName}" FontWeight="Medium" TextWrapping="Wrap" />
+                      <TextBlock Classes="fieldLabel" Text="{l:Tr smime.settings.import.password}" />
+                      <TextBox Name="SmimePasswordBox" Classes="field" Text="{Binding ImportPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
+                               AutomationProperties.Name="{l:Tr smime.settings.import.password}" />
+                      <TextBlock Classes="caption" Text="{l:Tr smime.settings.import.passwordNote}" TextWrapping="Wrap" />
+                      <SelectableTextBlock Name="SmimePreview" Classes="caption" Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" />
+                      <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasPreviewWarning}">
+                        <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <TextBlock Grid.Column="1" Name="SmimePreviewWarning" Classes="caption" Text="{Binding PreviewWarning}" TextWrapping="Wrap" />
+                      </Grid>
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Name="SmimeCheckButton" Classes="outline" Margin="0,0,8,8" Command="{Binding CheckIdentityFileCommand}" Content="{l:Tr smime.settings.import.check}" />
+                        <Button Name="SmimeConfirmButton" Classes="primary" Margin="0,0,8,8" Command="{Binding ConfirmImportCommand}" Content="{l:Tr smime.settings.import.confirm}" />
+                        <Button Name="SmimeCancelButton" Classes="outline" Margin="0,0,8,8" Command="{Binding CancelImportCommand}" Content="{l:Tr action.cancel}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <ItemsControl Name="SmimeIdentities" ItemsSource="{Binding Identities}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SmimeIdentityRow">
+                        <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="0,10">
+                          <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding Summary}" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Classes="caption" Text="{Binding Roles}" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*">
+                              <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" IsVisible="{Binding HasTrustWarning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Trust}" TextWrapping="Wrap" />
+                            </Grid>
+                            <SelectableTextBlock Classes="caption" Text="{Binding Details}" TextWrapping="Wrap" />
+                            <WrapPanel Orientation="Horizontal">
+                              <Button Classes="outline" Margin="0,0,8,6" Content="{l:Tr smime.settings.useForSigning}" IsVisible="{Binding CanSign}"
+                                      Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).UseForSigningCommand}" CommandParameter="{Binding}" />
+                              <Button Classes="outline" Margin="0,0,8,6" Content="{l:Tr smime.settings.useForEncryption}" IsVisible="{Binding CanReceive}"
+                                      Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).UseForEncryptionCommand}" CommandParameter="{Binding}" />
+                              <Button Classes="outline" Margin="0,0,8,6" Content="{l:Tr smime.settings.retire}" IsVisible="{Binding CanRetire}"
+                                      Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).RetireCommand}" CommandParameter="{Binding}" />
+                              <Button Classes="outline danger" Margin="0,0,8,6" Content="{l:Tr smime.settings.delete}"
+                                      Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).DeleteIdentityCommand}" CommandParameter="{Binding}" />
+                            </WrapPanel>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <!-- New messages of this account -->
+              <Border Classes="group">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="groupTitle" Text="{l:Tr smime.settings.defaults}" />
+                  <CheckBox Name="SmimeSignByDefault" IsChecked="{Binding SignByDefault}">
+                    <TextBlock Text="{l:Tr smime.settings.signByDefault}" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox Name="SmimeEncryptByDefault" IsChecked="{Binding EncryptByDefault}">
+                    <TextBlock Text="{l:Tr smime.settings.encryptByDefault}" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <TextBlock Classes="caption" Text="{l:Tr smime.settings.defaults.note}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <!-- Correspondents (every account) -->
+              <Border Classes="group">
+                <StackPanel Spacing="10">
+                  <Grid Name="SmimeRecipientsHeader" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="groupTitle" Text="{l:Tr smime.settings.recipients}" />
+                      <TextBlock Classes="caption" Text="{l:Tr smime.settings.allAccounts}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Name="SmimeAddRecipient" Classes="outline" Command="{Binding AddRecipientCommand}" Content="{l:Tr smime.settings.recipients.add}" />
+                  </Grid>
+                  <TextBlock Classes="caption" Text="{l:Tr smime.settings.recipients.empty}" TextWrapping="Wrap" IsVisible="{Binding !HasRecipients}" />
+                  <ItemsControl Name="SmimeRecipients" ItemsSource="{Binding Recipients}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SmimeCertificateRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,6">
+                          <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontWeight="Medium" TextWrapping="Wrap" />
+                            <TextBlock Classes="caption" Text="{Binding Trust}" TextWrapping="Wrap" />
+                            <SelectableTextBlock Classes="caption" Text="{Binding Details}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="icon" Content="{ui:Icon Trash}" VerticalAlignment="Top"
+                                  AutomationProperties.Name="{l:Tr smime.settings.remove}" ToolTip.Tip="{l:Tr smime.settings.remove}"
+                                  Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).RemoveRecipientCommand}" CommandParameter="{Binding}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <!-- Authorities trusted in Shirmail, revocation lists (every account) -->
+              <Border Classes="group">
+                <StackPanel Spacing="10">
+                  <TextBlock Classes="groupTitle" Text="{l:Tr smime.settings.authorities}" />
+                  <TextBlock Classes="caption" Text="{l:Tr smime.settings.authorities.note}" TextWrapping="Wrap" />
+                  <ItemsControl Name="SmimeAuthorities" ItemsSource="{Binding Authorities}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SmimeCertificateRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,6">
+                          <SelectableTextBlock Classes="caption" Text="{Binding Details}" TextWrapping="Wrap" />
+                          <Button Grid.Column="1" Classes="icon" Content="{ui:Icon Trash}" VerticalAlignment="Top"
+                                  AutomationProperties.Name="{l:Tr smime.settings.remove}" ToolTip.Tip="{l:Tr smime.settings.remove}"
+                                  Command="{Binding $parent[ItemsControl].((vm:SmimeSettingsViewModel)DataContext).RemoveAuthorityCommand}" CommandParameter="{Binding}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Name="SmimeAddAuthority" Classes="outline" Margin="0,0,8,6" Command="{Binding AddAuthorityCommand}" Content="{l:Tr smime.settings.authorities.add}" />
+                    <Button Name="SmimeAddRevocation" Classes="outline" Margin="0,0,8,6" Command="{Binding AddRevocationListCommand}" Content="{l:Tr smime.settings.revocation.add}" />
+                  </WrapPanel>
+                  <TextBlock Classes="caption" Text="{l:Tr smime.settings.revocation.note}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="caption" Text="{l:Tr smime.settings.backupNote}" TextWrapping="Wrap" />
+            </StackPanel>
+            </Panel>
           </Panel>
         </ScrollViewer>
       </Grid>

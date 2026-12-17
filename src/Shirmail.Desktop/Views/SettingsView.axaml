@@ -114,6 +114,13 @@
     </Style>
 
     <!-- Groups of rows -->
+    <Style Selector="Border.keycap">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+      <Setter Property="Padding" Value="8,2,4,2" />
+    </Style>
     <Style Selector="Border.group">
       <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
@@ -162,6 +169,8 @@
       <Setter Property="MinWidth" Value="0" />
     </Style>
     <Style Selector="TextBlock.groupTitle">
+      <!-- On a narrow screen a long title next to its button goes on two lines rather than being cut -->
+      <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
@@ -250,6 +259,10 @@
     <Style Selector="Slider#TextScaleSlider">
       <Setter Property="Width" Value="170" />
     </Style>
+    <Style Selector="Button#ResetTextSizeButton">
+      <Setter Property="DockPanel.Dock" Value="Right" />
+      <Setter Property="Margin" Value="6,0,0,0" />
+    </Style>
 
     <!-- Narrow (a phone): the sections are a list of their own, each opening its page -->
     <Style Selector="ItemsControl.paged Button.detailChoice Border.toastPreview">
@@ -261,6 +274,12 @@
     </Style>
     <Style Selector=":is(UserControl).paged Slider#TextScaleSlider">
       <Setter Property="Width" Value="NaN" />
+    </Style>
+    <!-- On a phone the reset button goes under the slider, which keeps the whole width for itself -->
+    <Style Selector=":is(UserControl).paged Button#ResetTextSizeButton">
+      <Setter Property="DockPanel.Dock" Value="Bottom" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
     <!-- The themes share the width of the screen, side by side -->
     <Style Selector="ListBox.tiles.paged ListBoxItem">
@@ -600,10 +619,10 @@
                     </StackPanel>
                     <!-- The slider takes the room left between its buttons -->
                     <DockPanel Grid.Column="1" Name="TextSizeControls" VerticalAlignment="Center">
+                      <Button Name="ResetTextSizeButton" Classes="outline" Command="{Binding ResetTextSizeCommand}" Content="{l:Tr settings.textSize.reset}"
+                              IsEnabled="{Binding !IsDefaultTextSize}" />
                       <Button DockPanel.Dock="Left" Name="SmallerTextButton" Classes="icon" Command="{Binding SmallerTextCommand}" Content="{ui:Icon Previous, SizeKey=Size.Icon.Small}"
                               AutomationProperties.Name="{l:Tr settings.textSize.smaller}" ToolTip.Tip="{l:Tr settings.textSize.smaller}" />
-                      <Button DockPanel.Dock="Right" Name="ResetTextSizeButton" Classes="outline" Command="{Binding ResetTextSizeCommand}" Content="{l:Tr settings.textSize.reset}"
-                              IsEnabled="{Binding !IsDefaultTextSize}" Margin="6,0,0,0" />
                       <TextBlock DockPanel.Dock="Right" Name="TextScaleValue" Classes="secondary" MinWidth="46" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding TextScaleText}" />
                       <Button DockPanel.Dock="Right" Name="LargerTextButton" Classes="icon" Command="{Binding LargerTextCommand}" Content="{ui:Icon Next, SizeKey=Size.Icon.Small}"
                               AutomationProperties.Name="{l:Tr settings.textSize.larger}" ToolTip.Tip="{l:Tr settings.textSize.larger}" />
@@ -672,6 +691,84 @@
                   </Grid>
                 </StackPanel>
               </Border>
+
+              <!-- Colours: a palette tried on every window at once, applied or cancelled -->
+              <StackPanel Name="PaletteGroup" Spacing="8" DataContext="{Binding Palette}" x:DataType="vm:PaletteSettingsViewModel">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.palette.title}" />
+                <Border Classes="group">
+                  <StackPanel Spacing="12" Margin="16,12">
+                    <TextBlock Classes="rowText" Text="{l:Tr settings.palette.text}" TextWrapping="Wrap" />
+                    <ListBox Name="PaletteOptions" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" Background="Transparent"
+                             AutomationProperties.Name="{l:Tr settings.palette.choice}">
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PaletteOption">
+                          <StackPanel Spacing="6" Margin="2" MinWidth="96" AutomationProperties.Name="{Binding Name}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                              <ItemsControl ItemsSource="{Binding Light}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate><Border Width="14" Height="22" CornerRadius="3" Background="{Binding}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <ItemsControl ItemsSource="{Binding Dark}" Margin="4,0,0,0">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate><Border Width="14" Height="22" CornerRadius="3" Background="{Binding}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Name}" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- The user's palette: seven colours per mode -->
+                    <StackPanel Name="CustomPaletteEditor" Spacing="8" IsVisible="{Binding IsCustom}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.palette.mode}" VerticalAlignment="Center" />
+                        <ComboBox Name="PaletteMode" ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex}" MinWidth="120"
+                                  AutomationProperties.Name="{l:Tr settings.palette.mode}" />
+                      </StackPanel>
+                      <ItemsControl Name="PaletteColors" ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:PaletteColorRow">
+                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,3">
+                              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                              <ColorPicker Grid.Column="1" Color="{Binding Color, Mode=TwoWay}" IsAlphaEnabled="False" IsAlphaVisible="False"
+                                           VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
+                              <TextBox Grid.Column="2" Text="{Binding Hex}" Width="100" Margin="8,0,0,0" MaxLength="7" VerticalAlignment="Center"
+                                       Classes.invalid="{Binding !IsValid}" AutomationProperties.Name="{Binding Name}"
+                                       ToolTip.Tip="{l:Tr settings.palette.hex.invalid}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <StackPanel Name="PaletteProblems" Spacing="4" IsVisible="{Binding HasProblems}">
+                        <TextBlock Classes="rowTitle" Foreground="{DynamicResource Brush.Warning}" Text="{l:Tr settings.palette.problems}" />
+                        <ItemsControl ItemsSource="{Binding Problems}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Classes="rowText" Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Name="FixContrastButton" Classes="outline" HorizontalAlignment="Left" Command="{Binding FixContrastCommand}" Content="{l:Tr settings.palette.fix}" />
+                      </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Name="PalettePending" Classes="rowText" Text="{l:Tr settings.palette.pending}" TextWrapping="Wrap" IsVisible="{Binding IsPending}" />
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Name="ApplyPaletteButton" Classes="primary" Command="{Binding ApplyCommand}" Content="{l:Tr settings.palette.apply}" Margin="0,0,8,4" />
+                      <Button Name="CancelPaletteButton" Classes="outline" Command="{Binding CancelCommand}" Content="{l:Tr settings.palette.cancel}"
+                              IsEnabled="{Binding IsPending}" Margin="0,0,8,4" />
+                      <Button Name="RestorePaletteButton" Classes="outline" Command="{Binding RestoreOriginalCommand}" Content="{l:Tr settings.palette.restore}"
+                              IsEnabled="{Binding !IsOriginal}" Margin="0,0,8,4" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
             </StackPanel>
 
             <!-- Notifications -->
@@ -983,6 +1080,15 @@
                       </StackPanel>
                       <ToggleSwitch Grid.Column="1" Name="WarnTrackersBox" IsChecked="{Binding WarnTrackingPixels}" OnContent="{x:Null}" OffContent="{x:Null}"
                                     AutomationProperties.Name="{l:Tr settings.privacy.warnTrackers.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" />
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.privacy.loginCodes.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.privacy.loginCodes.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="OfferLoginCodesBox" IsChecked="{Binding OfferLoginCodes}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.privacy.loginCodes.title}" />
                     </Grid>
                     <!-- Senders trusted for their images, one by one, from a message -->
                     <Border Classes="rowDivider" />
@@ -1356,6 +1462,117 @@
             </StackPanel>
 
             <!-- About -->
+            <!-- Keyboard shortcuts: every action, its keys, recorded by pressing them -->
+            <Panel Name="ShortcutsSection" IsVisible="{Binding IsShortcuts}">
+            <StackPanel Name="ShortcutsPage" Classes="page" Spacing="18" DataContext="{Binding Shortcuts}" x:DataType="vm:ShortcutSettingsViewModel">
+              <Border Classes="group">
+                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                  <StackPanel Classes="rowLabel">
+                    <TextBlock Classes="rowTitle" Text="{l:Tr shortcuts.characterShortcuts}" />
+                    <TextBlock Classes="rowText" Text="{l:Tr shortcuts.characterShortcuts.text}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" Name="CharacterShortcutsBox" IsChecked="{Binding CharacterShortcuts}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                AutomationProperties.Name="{l:Tr shortcuts.characterShortcuts}" />
+                </Grid>
+              </Border>
+
+              <Border Name="ShortcutIssues" Classes="group" IsVisible="{Binding HasIssues}">
+                <StackPanel Spacing="6" Margin="16,12">
+                  <TextBlock Classes="rowTitle" Text="{l:Tr shortcuts.issues}" TextWrapping="Wrap" />
+                  <TextBlock Classes="rowText" Text="{Binding IssuesText}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <!-- Recording: what to press, why a key is refused, a conflict to settle -->
+              <Border Name="ShortcutCapture" Classes="group capture" IsVisible="{Binding IsCapturing}" Focusable="True" Background="{DynamicResource Brush.Surface.App}"
+                      AutomationProperties.Name="{Binding CaptureTitle}">
+                <StackPanel Spacing="8" Margin="16,12">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <ContentControl Content="{ui:Icon Keyboard, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="1" Name="ShortcutCaptureTitle" Classes="rowTitle live" Text="{Binding CaptureTitle}" TextWrapping="Wrap" />
+                  </Grid>
+                  <TextBlock Classes="rowText" Text="{l:Tr shortcuts.capture.hint}" TextWrapping="Wrap" />
+                  <TextBlock Name="ShortcutCaptureError" Classes="error live" Text="{Binding CaptureError}" TextWrapping="Wrap" IsVisible="{Binding HasCaptureError}" />
+                  <TextBlock Name="ShortcutConflict" Classes="live" Text="{Binding ConflictText}" TextWrapping="Wrap" IsVisible="{Binding HasConflict}" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Name="ShortcutReassignButton" Classes="primary" Margin="0,0,8,0" Content="{l:Tr shortcuts.reassign}" Command="{Binding ReassignCommand}" IsVisible="{Binding HasConflict}" />
+                    <Button Name="ShortcutCancelCaptureButton" Classes="outline" Content="{l:Tr action.cancel}" Command="{Binding CancelCaptureCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="*,12,Auto">
+                <TextBox Name="ShortcutSearchBox" Classes="field" Text="{Binding Search}" PlaceholderText="{l:Tr shortcuts.search}" AutomationProperties.Name="{l:Tr shortcuts.search}" />
+                <ComboBox Grid.Column="2" Name="ShortcutCategoryBox" Classes="field" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" MinWidth="160"
+                          AutomationProperties.Name="{l:Tr shortcuts.category}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutCategoryOption">
+                      <TextBlock Text="{Binding Text}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+
+              <Border Classes="group">
+                <ItemsControl Name="ShortcutList" ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutRow">
+                      <StackPanel IsVisible="{Binding IsVisible}">
+                        <Grid Classes="row" ColumnDefinitions="Auto,*,Auto">
+                          <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                          <StackPanel Grid.Column="1" Classes="rowLabel" Spacing="6">
+                            <TextBlock Classes="rowTitle" Text="{Binding Name}" TextWrapping="Wrap" />
+                            <WrapPanel Orientation="Horizontal">
+                              <ItemsControl ItemsSource="{Binding Gestures}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:ShortcutGestureChip">
+                                    <Border Classes="keycap" Margin="0,0,6,4">
+                                      <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
+                                        <Button Classes="icon small" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}" Padding="2"
+                                                AutomationProperties.Name="{Binding RemoveName}" ToolTip.Tip="{Binding RemoveName}"
+                                                Command="{Binding $parent[ItemsControl;1].((vm:ShortcutSettingsViewModel)DataContext).RemoveGestureCommand}" CommandParameter="{Binding}" />
+                                      </StackPanel>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock Classes="rowText" Text="{Binding StateText}" VerticalAlignment="Center" Margin="0,0,0,4" />
+                            </WrapPanel>
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Classes="outline" Content="{l:Tr shortcuts.add}" IsVisible="{Binding CanAdd}" AutomationProperties.Name="{Binding AddName}"
+                                    Command="{Binding $parent[ItemsControl].((vm:ShortcutSettingsViewModel)DataContext).StartCaptureCommand}" CommandParameter="{Binding}" />
+                            <Button Classes="outline" Content="{l:Tr shortcuts.reset}" IsVisible="{Binding IsChanged}" AutomationProperties.Name="{Binding ResetName}"
+                                    Command="{Binding $parent[ItemsControl].((vm:ShortcutSettingsViewModel)DataContext).ResetActionCommand}" CommandParameter="{Binding}" />
+                          </StackPanel>
+                        </Grid>
+                        <Border Classes="rowDivider" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+
+              <TextBlock Classes="rowText" Text="{Binding PlatformNote}" TextWrapping="Wrap" />
+              <Button Name="ResetAllShortcutsButton" Classes="outline" HorizontalAlignment="Left" Content="{l:Tr shortcuts.resetAll}" Command="{Binding AskResetAllCommand}"
+                      IsVisible="{Binding !IsConfirmingReset}" />
+              <Border Name="ResetAllShortcutsQuestion" Classes="group" IsVisible="{Binding IsConfirmingReset}">
+                <StackPanel Spacing="8" Margin="16,12">
+                  <TextBlock Classes="rowTitle live" Text="{l:Tr shortcuts.resetAll.title}" TextWrapping="Wrap" />
+                  <TextBlock Classes="rowText" Text="{l:Tr shortcuts.resetAll.message}" TextWrapping="Wrap" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Name="ConfirmResetAllShortcutsButton" Classes="primary" Margin="0,0,8,0" Content="{l:Tr shortcuts.resetAll.confirm}" Command="{Binding ResetAllCommand}" />
+                    <Button Classes="outline" Content="{l:Tr action.cancel}" Command="{Binding CancelResetAllCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            </Panel>
+
             <StackPanel Name="AboutPage" Classes="page" Spacing="18" IsVisible="{Binding IsAbout}">
               <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
               <Border Classes="group">

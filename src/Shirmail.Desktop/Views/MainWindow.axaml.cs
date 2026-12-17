@@ -59,8 +59,10 @@ public sealed partial class MainWindow : Window
 
         // Under the loading screen nothing answers the keyboard either: no shortcut, no focused button.
         AddHandler(KeyDownEvent, (_, e) => e.Handled |= Shell is { IsStarting: true }, RoutingStrategies.Tunnel);
-        // A letter typed outside any field (a field takes its text and stops it there) is a shortcut of the mail.
-        AddHandler(TextInputEvent, OnShortcutTyped, RoutingStrategies.Bubble);
+        // The shortcuts in force (Settings → Keyboard shortcuts): a field keeps its own keys and every character typed in it.
+        Shortcuts.ShortcutInput.Attach(this, () => Shell?.Shortcuts, () => Shell is { IsStarting: false } live ? live : null,
+            scope => Shell?.IsShortcutScopeActive(scope, MessageList.IsKeyboardFocusWithin) == true,
+            () => Shell is { Overlay: null });
 
         // Folders of the other accounts are buttons: Right and Left unfold and fold them, as in the lists.
         NavigationContent.AddHandler(KeyDownEvent, OnOtherFolderKeyDown);
@@ -608,14 +610,6 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Subscriptions currently held on the shell and the mailbox (tests).</summary>
     internal (ShellViewModel? Shell, MailboxViewModel? Mailbox) Followed => (_shell, _mailbox);
-
-    private void OnShortcutTyped(object? sender, TextInputEventArgs e)
-    {
-        if (e.Source is not TextBox && e.Text is { Length: 1 } typed && Shell is { IsStarting: false } shell)
-        {
-            e.Handled = shell.TryRunShortcut(typed);
-        }
-    }
 
     private void OnOpenWebRequested(object? sender, Uri page) => UiTasks.Observe(Launcher.LaunchUriAsync(page));
 

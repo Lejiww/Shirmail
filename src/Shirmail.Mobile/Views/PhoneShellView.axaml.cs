@@ -33,6 +33,11 @@ public sealed partial class PhoneShellView : UserControl
         DialogFit.FillsScreen = true;
         PhonePages.Install();
         InitializeComponent();
+        // A keyboard plugged into the phone: the shortcuts of the list, as set on a computer (the on-screen keyboard
+        // only types in fields, which keep every character).
+        Shirmail.Desktop.Shortcuts.ShortcutInput.Attach(MessageList, () => (DataContext as ShellViewModel)?.Shortcuts, () => DataContext,
+            scope => (DataContext as ShellViewModel)?.IsShortcutScopeActive(scope, listFocused: true) == true,
+            () => DataContext is ShellViewModel { Overlay: null });
         // The page shrinks above the keyboard before the keyboard reports itself open: a field being typed in
         // is brought back into sight on every change of size.
         Root.SizeChanged += (_, _) =>

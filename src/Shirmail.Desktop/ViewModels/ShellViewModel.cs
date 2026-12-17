@@ -81,6 +81,15 @@ public sealed record ShellServices(
     /// <summary>Full headers and origin of a message (none when not provided: no "Message details").</summary>
     public MessageHeaders? Headers { get; init; }
 
+    /// <summary>S/MIME: reading protected messages (null: shown as received).</summary>
+    public Application.Smime.ISmimeReader? SmimeReader { get; init; }
+
+    /// <summary>S/MIME: certificates and keys of the accounts and correspondents (null: no S/MIME settings).</summary>
+    public Application.Smime.ISmimeKeyStore? SmimeKeys { get; init; }
+
+    /// <summary>S/MIME: what prevents signing or encrypting a message being written (null: not offered).</summary>
+    public Application.Smime.ISmimeProtector? SmimeProtector { get; init; }
+
     /// <summary>Creating, renaming, moving and deleting folders (none when not provided: no folder menu).</summary>
     public ManageFolders? Folders { get; init; }
 

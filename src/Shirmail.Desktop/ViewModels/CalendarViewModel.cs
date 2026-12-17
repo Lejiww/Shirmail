@@ -59,6 +59,9 @@ public interface ICalendarHost
     /// <summary>Shows a short, non-blocking message.</summary>
     void Notify(string message);
 
+    /// <summary>Opens a link written in an event (its place or notes) once the user has seen its address and agreed.</summary>
+    Task OpenLinkAsync(string address);
+
     /// <summary>Asks for files to open (their content); empty when cancelled.</summary>
     Task<IReadOnlyList<Services.PickedFile>> PickFilesAsync(string title);
 

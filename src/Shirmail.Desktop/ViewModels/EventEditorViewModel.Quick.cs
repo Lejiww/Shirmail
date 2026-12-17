@@ -290,6 +290,8 @@ public sealed partial class EventEditorViewModel
         {
             ShowLocation = true;
         }
+
+        UpdateLinks();
     }
 
     partial void OnDescriptionChanged(string value)
@@ -298,6 +300,8 @@ public sealed partial class EventEditorViewModel
         {
             ShowNotes = true;
         }
+
+        UpdateLinks();
     }
 
     /// <summary>The times changed: the length, the end date, the overlaps and the marked length follow.</summary>

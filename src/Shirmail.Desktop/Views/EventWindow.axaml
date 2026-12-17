@@ -63,7 +63,7 @@
           </Grid>
           <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasLocation}">
             <Border Classes="detailIcon"><ContentControl Content="{ui:Icon Location, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-            <SelectableTextBlock Grid.Column="1" Name="EventWindowLocation" Text="{Binding Location}" TextWrapping="Wrap" Margin="12,5,0,0" />
+            <c:LinkTextBlock Grid.Column="1" Name="EventWindowLocation" LinkedText="{Binding Location}" LinkCommand="{Binding OpenLinkCommand}" TextWrapping="Wrap" Margin="12,5,0,0" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasCalendar}">
             <Border Classes="detailIcon"><Border Width="10" Height="10" CornerRadius="5" c:ThemeBrush.Background="{Binding ColorKey}" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
@@ -93,7 +93,7 @@
 
           <StackPanel Spacing="8" IsVisible="{Binding HasDescription}">
             <TextBlock Classes="sectionTitle" Text="{l:Tr event.window.notes}" />
-            <SelectableTextBlock Name="EventWindowNotes" Text="{Binding Description}" TextWrapping="Wrap" />
+            <c:LinkTextBlock Name="EventWindowNotes" LinkedText="{Binding Description}" LinkCommand="{Binding OpenLinkCommand}" TextWrapping="Wrap" />
           </StackPanel>
 
           <WrapPanel Margin="0,6,0,0">

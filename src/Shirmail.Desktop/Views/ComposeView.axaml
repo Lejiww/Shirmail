@@ -5,6 +5,7 @@
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sc="using:Shirmail.Desktop.Shortcuts"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
@@ -12,10 +13,6 @@
              xmlns:v="clr-namespace:Shirmail.Desktop.Views"
              x:Class="Shirmail.Desktop.Views.ComposeView"
              x:DataType="vm:ComposeViewModel">
-  <UserControl.KeyBindings>
-    <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
-    <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveDraftCommand}" />
-  </UserControl.KeyBindings>
   <UserControl.Styles>
     <Style Selector="TextBlock.fieldLabel">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
@@ -159,6 +156,35 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <!-- S/MIME: sign and encrypt this message (independent), and what prevents them now -->
+        <StackPanel Name="ComposeSmime" Spacing="4" IsVisible="{Binding IsSmimeAvailable}">
+          <WrapPanel Orientation="Horizontal">
+            <CheckBox Name="ComposeSign" IsChecked="{Binding SignMessage}" Margin="0,0,20,0" AutomationProperties.Name="{l:Tr compose.smime.sign}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ContentControl Content="{ui:Icon Signature, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr compose.smime.sign}" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+            <CheckBox Name="ComposeEncrypt" IsChecked="{Binding EncryptMessage}" AutomationProperties.Name="{l:Tr compose.smime.encrypt}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ContentControl Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" />
+                <TextBlock Text="{l:Tr compose.smime.encrypt}" VerticalAlignment="Center" />
+              </StackPanel>
+            </CheckBox>
+          </WrapPanel>
+          <TextBlock Name="ComposeEncryptNote" Classes="caption" Text="{l:Tr compose.smime.subjectVisible}" TextWrapping="Wrap" IsVisible="{Binding EncryptMessage}" />
+          <TextBlock Name="ComposeQuoteNote" Classes="caption" Text="{l:Tr compose.smime.quotesEncrypted}" TextWrapping="Wrap" IsVisible="{Binding QuotesEncrypted}" />
+          <ItemsControl Name="ComposeSmimeProblems" ItemsSource="{Binding SmimeProblems}" IsVisible="{Binding HasSmimeProblems}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Grid ColumnDefinitions="Auto,*" Margin="0,2" AutomationProperties.Name="{Binding}">
+                  <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                  <TextBlock Grid.Column="1" Classes="caption" Text="{Binding}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
         <ItemsControl Name="ComposeErrors" ItemsSource="{Binding Errors}" IsVisible="{Binding HasErrors}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">
@@ -170,7 +196,7 @@
 
       <Grid Grid.Row="4" Name="ComposeFooter" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="22,10,22,20">
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Name="SendButton" Classes="primary" Command="{Binding SendCommand}" ToolTip.Tip="{l:Tr compose.send.tip}">
+          <Button Name="SendButton" Classes="primary" Command="{Binding SendCommand}" ToolTip.Tip="{sc:Tip compose.send.tip, compose.send}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <ContentControl Content="{ui:Icon Sent}" />
               <TextBlock Text="{l:Tr compose.send}" />

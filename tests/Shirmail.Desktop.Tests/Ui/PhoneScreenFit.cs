@@ -30,6 +30,8 @@ internal static class PhoneScreenFit
             if (!control.IsEffectivelyVisible || control.Bounds.Width <= 0 || control.Bounds.Height <= 0
                 || control is not (TextBlock or Button or ComboBox or TextBox or ToggleSwitch or CheckBox or RadioButton or Slider or ListBoxItem or NumericUpDown)
                 || ScrollsSideways(control)
+                // The track of a slider: transparent areas taking a press, rounded by a pixel inside the slider.
+                || control is RepeatButton && control.FindAncestorOfType<Track>() is not null
                 || control.TranslatePoint(default, window) is not { } at)
             {
                 continue;

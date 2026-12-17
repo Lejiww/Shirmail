@@ -281,7 +281,8 @@
       </Border>
 
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Name="EventFields" Margin="28,20,28,12" Spacing="18" IsEnabled="{Binding IsEditable}">
+        <StackPanel Margin="28,20,28,12" Spacing="10">
+        <StackPanel Name="EventFields" Spacing="18" IsEnabled="{Binding IsEditable}">
           <!-- When: the day and the two times in one line, the length in one click -->
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="Auto,*,Auto">
@@ -518,6 +519,22 @@
           </StackPanel>
 
           <TextBlock Name="EventError" Classes="error reveal" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+        </StackPanel>
+
+        <!-- The addresses written in the place and the notes, to open (they stay usable when the event cannot be changed) -->
+        <Grid Name="EventLinksRow" Classes="reveal" ColumnDefinitions="Auto,*" IsVisible="{Binding HasLinks}">
+          <ContentControl Content="{ui:Icon Link, SizeKey=Size.Icon.Caption}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="2,6,10,0" />
+          <ItemsControl Grid.Column="1" Name="EventLinks" ItemsSource="{Binding Links}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EventLinkViewModel">
+                <Button Classes="link" HorizontalAlignment="Left" Margin="-6,0,0,0" ToolTip.Tip="{Binding Address}"
+                        Command="{Binding $parent[ItemsControl].((vm:EventEditorViewModel)DataContext).OpenLinkCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                  <TextBlock Text="{Binding Text}" TextDecorations="Underline" TextTrimming="CharacterEllipsis" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
         </StackPanel>
       </ScrollViewer>
 

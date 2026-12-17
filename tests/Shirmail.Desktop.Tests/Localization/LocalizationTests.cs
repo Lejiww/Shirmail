@@ -66,12 +66,12 @@ public sealed partial class LocalizationTests : IDisposable
     public void Languages_are_discovered_from_files_not_from_code()
     {
         Directory.CreateDirectory(_temp);
-        File.WriteAllText(Path.Combine(_temp, "de.json"), """{ "$meta": { "code": "de", "name": "German", "nativeName": "Deutsch" }, "nav.compose": "Neue Nachricht" }""");
+        File.WriteAllText(Path.Combine(_temp, "sv.json"), """{ "$meta": { "code": "sv", "name": "Swedish", "nativeName": "Svenska" }, "nav.compose": "Nytt meddelande" }""");
         var languages = new LanguageCatalog([TestLanguages.ShippedDirectory, _temp], NullLogger<LanguageCatalog>.Instance).Discover();
-        var localizer = new Localizer(languages, "de");
+        var localizer = new Localizer(languages, "sv");
 
-        Assert.Contains(localizer.AvailableLanguages, l => l.Code == "de" && l.NativeName == "Deutsch");
-        Assert.Equal("Neue Nachricht", localizer["nav.compose"]);
+        Assert.Contains(localizer.AvailableLanguages, l => l.Code == "sv" && l.NativeName == "Svenska");
+        Assert.Equal("Nytt meddelande", localizer["nav.compose"]);
         Assert.Equal("Add account", localizer["nav.addAccount"]); // falls back to English
     }
 
@@ -79,16 +79,16 @@ public sealed partial class LocalizationTests : IDisposable
     public void Empty_translations_fall_back_to_english_and_hidden_characters_are_removed()
     {
         Directory.CreateDirectory(_temp);
-        File.WriteAllText(Path.Combine(_temp, "de.json"), """
-            { "$meta": { "code": "de", "name": "German", "nativeName": "Deutsch" },
+        File.WriteAllText(Path.Combine(_temp, "sv.json"), """
+            { "$meta": { "code": "sv", "name": "Swedish", "nativeName": "Svenska" },
               "nav.compose": "",
-              "nav.addAccount": "‮Konto​ hinzufügen\u0007",
+              "nav.addAccount": "‮Lägg till​ konto\u0007",
               "nav.mail": "⁧⁩" }
             """);
-        var localizer = new Localizer(new LanguageCatalog([TestLanguages.ShippedDirectory, _temp], NullLogger<LanguageCatalog>.Instance).Discover(), "de");
+        var localizer = new Localizer(new LanguageCatalog([TestLanguages.ShippedDirectory, _temp], NullLogger<LanguageCatalog>.Instance).Discover(), "sv");
 
         Assert.Equal("New message", localizer["nav.compose"]);
-        Assert.Equal("Konto hinzufügen", localizer["nav.addAccount"]);
+        Assert.Equal("Lägg till konto", localizer["nav.addAccount"]);
         Assert.Equal("Mail", localizer["nav.mail"]);
         Assert.Equal(string.Empty, localizer["compose.error.Valid"]); // empty on purpose in English
         Assert.Equal("‏a‍b", LanguageFile.Clean("‏a‍b")); // marks real scripts need are kept
@@ -102,11 +102,11 @@ public sealed partial class LocalizationTests : IDisposable
         File.WriteAllText(large, """{ "$meta": { "code": "big", "name": "Big", "nativeName": "Big" }, "x": " """ + new string('a', LanguageFile.MaxBytes) + "\" }");
         var real = Path.Combine(_temp, "real");
         Directory.CreateDirectory(real);
-        File.WriteAllText(Path.Combine(real, "it.json"), """{ "$meta": { "code": "it", "name": "Italian", "nativeName": "Italiano" }, "nav.compose": "Nuovo" }""");
+        File.WriteAllText(Path.Combine(real, "fi.json"), """{ "$meta": { "code": "fi", "name": "Finnish", "nativeName": "Suomi" }, "nav.compose": "Uusi" }""");
         var linked = true;
         try
         {
-            File.CreateSymbolicLink(Path.Combine(_temp, "it.json"), Path.Combine(real, "it.json"));
+            File.CreateSymbolicLink(Path.Combine(_temp, "fi.json"), Path.Combine(real, "fi.json"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -118,7 +118,7 @@ public sealed partial class LocalizationTests : IDisposable
         Assert.False(languages.ContainsKey("big"));
         if (linked)
         {
-            Assert.False(languages.ContainsKey("it"));
+            Assert.False(languages.ContainsKey("fi"));
         }
     }
 

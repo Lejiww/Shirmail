@@ -60,6 +60,12 @@ public sealed record RemoteContent(
 
     /// <summary>The list declares the one-click unsubscribe of RFC 8058.</summary>
     public bool OneClickUnsubscribe { get; init; }
+
+    /// <summary>S/MIME protection found on the message (see <see cref="MessageContent.Protection"/>).</summary>
+    public MessageProtection Protection { get; init; }
+
+    /// <summary>The original bytes of a protected message, as received, or null.</summary>
+    public byte[]? ProtectedMime { get; init; }
 }
 
 /// <summary>The message contents kept on this device for an account: how many, and their size.</summary>

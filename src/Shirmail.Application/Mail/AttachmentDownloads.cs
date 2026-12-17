@@ -17,11 +17,13 @@ public sealed class AttachmentDownloads
 {
     private readonly IMailStore _store;
     private readonly MailAccess _access;
+    private readonly Smime.ISmimeReader? _smime;
 
-    public AttachmentDownloads(IMailStore store, MailAccess access)
+    public AttachmentDownloads(IMailStore store, MailAccess access, Smime.ISmimeReader? smime = null)
     {
         _store = store;
         _access = access;
+        _smime = smime;
     }
 
     public async Task<SyncReport> SaveAsync(AccountId accountId, MessageKey key, AttachmentInfo attachment, Stream destination, CancellationToken cancellationToken)
@@ -35,8 +37,15 @@ public sealed class AttachmentDownloads
             return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
         }
 
+        // A signed or encrypted message: its attachments are read from its original bytes, kept on this device.
+        var cached = await _store.GetContentAsync(key, cancellationToken).ConfigureAwait(false);
+        if (cached is { ProtectedMime: { } protectedMime } && _smime is not null)
+        {
+            return await SaveProtectedAsync(accountId, cached, protectedMime, attachment, destination, cancellationToken).ConfigureAwait(false);
+        }
+
         // A message downloaded in one request knows its attachments, not yet their part numbers.
-        var known = (await _store.GetContentAsync(key, cancellationToken).ConfigureAwait(false))?.Attachments ?? [attachment];
+        var known = cached?.Attachments ?? [attachment];
         var index = IndexOf(known, attachment);
         if (attachment.PartSpecifier is null && index < 0)
         {
@@ -61,6 +70,18 @@ public sealed class AttachmentDownloads
             await destination.FlushAsync(ct).ConfigureAwait(false);
             return new SyncReport(SyncStatus.Success);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<SyncReport> SaveProtectedAsync(AccountId accountId, MessageContent cached, byte[] protectedMime, AttachmentInfo attachment, Stream destination, CancellationToken cancellationToken)
+    {
+        // An encrypted message caches no attachment list: it is the one shown, read again from the same bytes.
+        var listed = cached.Attachments.Count > 0
+            ? cached.Attachments
+            : (await _smime!.ReadAsync(accountId, protectedMime, null, cancellationToken).ConfigureAwait(false)).Content?.Attachments ?? [];
+        var index = IndexOf(listed, attachment);
+        return index >= 0 && await _smime!.CopyAttachmentAsync(accountId, protectedMime, index, destination, cancellationToken).ConfigureAwait(false)
+            ? new SyncReport(SyncStatus.Success)
+            : new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
     }
 
     private static int IndexOf(IReadOnlyList<AttachmentInfo> attachments, AttachmentInfo attachment)

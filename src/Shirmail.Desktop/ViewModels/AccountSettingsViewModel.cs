@@ -19,6 +19,7 @@ public enum AccountSettingsSection
     General,
     Writing,
     Connection,
+    Smime,
 }
 
 /// <summary>A tab of the account settings dialog: its icon and its translated name.</summary>
@@ -66,9 +67,11 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         bool canManageSubscriptions = false,
         AccountPictures? pictures = null,
         IFileDialogs? files = null,
-        HtmlEditorSupport? editor = null)
+        HtmlEditorSupport? editor = null,
+        Application.Smime.ISmimeKeyStore? smime = null)
     {
         ArgumentNullException.ThrowIfNull(account);
+        Smime = smime is null ? null : new SmimeSettingsViewModel(account, smime, feedback, files, localizer);
         _manage = manage;
         _connection = connection;
         _oauth = oauth;
@@ -85,6 +88,7 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
             new AccountSettingsTab(AccountSettingsSection.General, IconKind.User, localizer),
             new AccountSettingsTab(AccountSettingsSection.Writing, IconKind.Compose, localizer),
             new AccountSettingsTab(AccountSettingsSection.Connection, IconKind.Server, localizer),
+            .. smime is null ? Array.Empty<AccountSettingsTab>() : [new AccountSettingsTab(AccountSettingsSection.Smime, IconKind.Key, localizer)],
         ];
         SecurityOptions = ServerSettingsForm.SecurityOptions(localizer);
         ColorChoices = [.. new int?[] { null }.Concat(Enumerable.Range(0, Account.ColorCount).Select(i => (int?)i))
@@ -108,8 +112,21 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
     public IReadOnlyList<AccountSettingsTab> Tabs { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsWriting), nameof(IsConnection))]
+    [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsWriting), nameof(IsConnection), nameof(IsSmime))]
     public partial AccountSettingsTab? SelectedTab { get; set; }
+
+    /// <summary>The S/MIME section (null when S/MIME is not available).</summary>
+    public SmimeSettingsViewModel? Smime { get; }
+
+    public bool IsSmime => SelectedTab?.Section == AccountSettingsSection.Smime;
+
+    partial void OnSelectedTabChanged(AccountSettingsTab? value)
+    {
+        if (value?.Section == AccountSettingsSection.Smime && Smime is { } smime)
+        {
+            UiTasks.Observe(smime.LoadAsync(CancellationToken.None));
+        }
+    }
 
     public bool IsGeneral => SelectedTab?.Section == AccountSettingsSection.General;
 
@@ -117,7 +134,7 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
 
     public bool IsConnection => SelectedTab?.Section == AccountSettingsSection.Connection;
 
-    public void Show(AccountSettingsSection section) => SelectedTab = Tabs.First(t => t.Section == section);
+    public void Show(AccountSettingsSection section) => SelectedTab = Tabs.FirstOrDefault(t => t.Section == section) ?? Tabs[0];
 
     // ---- General ----------------------------------------------------------------------------
 
@@ -705,9 +722,11 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
     [RelayCommand]
     private async Task RemoveAsync()
     {
+        // With S/MIME keys, the warning says that the encrypted mail of the account becomes unreadable on this device.
+        var hasKeys = Smime is { } smime && (await smime.CountIdentitiesAsync()) > 0;
         if (!await _feedback.ConfirmAsync(
                 _localizer.Format("settings.accounts.remove.title", ("address", Account.EmailAddress)),
-                _localizer["settings.accounts.remove.message"],
+                _localizer["settings.accounts.remove.message"] + (hasKeys ? "\n\n" + _localizer["smime.settings.removeAccount"] : string.Empty),
                 _localizer["settings.accounts.remove.confirm"],
                 destructive: true))
         {

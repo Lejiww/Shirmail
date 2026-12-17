@@ -127,6 +127,12 @@ public static class IconFactory
         [IconKind.Newsletter] = new(0xf1ea, IconStyle.Regular),
         [IconKind.Pin] = new(0xf08d, IconStyle.Solid),
         [IconKind.Play] = new(0xf04b, IconStyle.Solid),
+        [IconKind.Key] = new(0xf084, IconStyle.Solid),
+        [IconKind.Signature] = new(0xf5b7, IconStyle.Solid),
+        [IconKind.Certificate] = new(0xf0a3, IconStyle.Solid),
+        [IconKind.LockOpen] = new(0xf3c1, IconStyle.Solid),
+        [IconKind.Keyboard] = new(0xf11c, IconStyle.Regular),
+        [IconKind.Palette] = new(0xf53f, IconStyle.Solid),
     };
 
     /// <summary>

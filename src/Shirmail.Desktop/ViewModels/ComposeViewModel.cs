@@ -60,6 +60,9 @@ public sealed class ComposeAttachmentViewModel(DraftAttachment attachment, Local
 /// </summary>
 public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
 {
+    /// <summary>The shortcuts in force, for Send and Save in this window.</summary>
+    public Shortcuts.ShortcutService? Shortcuts { get; init; }
+
     private readonly Composer _composer;
     private readonly SendMessage _send;
     private readonly IFileDialogs _files;
@@ -235,6 +238,7 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
         OnPropertyChanged(nameof(Account));
         OnPropertyChanged(nameof(FromText));
         OnPropertyChanged(nameof(SelectedSender));
+        SmimeSenderChanged();
     }
 
     /// <summary>The formatted body changed outside the editor (new sender's signature): the editor shows it.</summary>
@@ -711,11 +715,20 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
             return;
         }
 
+        // An answer to an encrypted message leaving unencrypted: asked first, never silently.
+        if (await ConfirmUnprotectedQuoteAsync(draft) is not { } confirmed)
+        {
+            return;
+        }
+
+        draft = confirmed;
+
         // A save started before this send is over before anything leaves.
         await _autoSave;
         if (mode == SendMode.Schedule)
         {
-            await ScheduleCoreAsync(draft);
+            // The choice made now is kept with the scheduled draft: it is not asked again when it leaves.
+            await ScheduleCoreAsync(draft.UnprotectedQuoteConfirmed ? draft with { QuotesEncrypted = false } : draft);
             return;
         }
 
@@ -724,7 +737,10 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
         var result = await _send.ExecuteAsync(draft, CancellationToken.None, UndoSendDelay);
         if (!result.Accepted)
         {
-            SetErrors([_localizer[$"compose.error.{result.Validation}"]]);
+            StatusText = string.Empty;
+            SetErrors(result.Validation == SendValidation.SmimeNotReady && result.SmimeIssues.Count > 0
+                ? DescribeSmime(result.SmimeIssues)
+                : [_localizer[$"compose.error.{result.Validation}"]]);
             return;
         }
 
@@ -910,6 +926,11 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
     private void RecipientsChanged()
     {
         _dirty = true;
+        if (SignMessage || EncryptMessage)
+        {
+            UiTasks.Observe(RefreshSmimeAsync());
+        }
+
         if (_recipientFixes.Count > 0)
         {
             SetRecipientFixes([]);

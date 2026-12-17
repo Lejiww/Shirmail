@@ -113,6 +113,12 @@ public enum NotificationStyle
 }
 
 /// <summary>Non-sensitive display preferences of the local user.</summary>
+/// <summary>
+/// The gestures chosen for one action, in place of those by default (none: the action has no shortcut). Actions and
+/// gestures are invariant texts (<c>list.archive</c>, <c>e</c>, <c>Ctrl+Shift+R</c>); the presentation checks them.
+/// </summary>
+public sealed record ShortcutOverride(string Action, IReadOnlyList<string> Gestures);
+
 public sealed record UserPreferences
 {
     public const string DefaultLanguage = "en";
@@ -153,6 +159,19 @@ public sealed record UserPreferences
 
     public const int MaxPinnedStacks = 200;
 
+    /// <summary>The shortcuts changed from those by default; only the differences are kept.</summary>
+    public IReadOnlyList<ShortcutOverride> Shortcuts { get; init; } = [];
+
+    public const int MaxShortcutOverrides = 100;
+
+    public const int MaxGesturesPerShortcut = 4;
+
+    /// <summary>
+    /// Shortcuts made of a single character (E, J, ?…) answer outside text fields. They can be turned off, for speech
+    /// input and for anyone who presses keys by accident (WCAG 2.1.4).
+    /// </summary>
+    public bool CharacterShortcuts { get; init; } = true;
+
     /// <summary>Height of the list when the message opens under it (0: the height of the design).</summary>
     public double MessageListHeight { get; init; }
 
@@ -166,6 +185,12 @@ public sealed record UserPreferences
     /// selection marks, hovers of the navigation and the line around dialogs are all drawn from it.
     /// </summary>
     public string? AccentColor { get; init; }
+
+    /// <summary>The colours of the interface: the design's own, Ocean, Forest, Plum, or the user's (<see cref="CustomColors"/>).</summary>
+    public ColorPalette Palette { get; init; }
+
+    /// <summary>The user's palette, light and dark, kept when another palette is chosen so that it can be chosen again.</summary>
+    public CustomPalette? CustomColors { get; init; }
 
     /// <summary>Name of <see cref="AccentColor"/> in the files written while it only coloured the line around dialogs.</summary>
     public string? DialogOutlineColor { get; init; }
@@ -301,6 +326,9 @@ public sealed record UserPreferences
     /// <summary>Tell the user when a message contains tracking pixels.</summary>
     public bool WarnTrackingPixels { get; init; } = true;
 
+    /// <summary>Offer to copy the sign-in code of a message being read (found on this device, never kept).</summary>
+    public bool OfferLoginCodes { get; init; } = true;
+
     /// <summary>Lists show one row per conversation (otherwise one row per message).</summary>
     public bool GroupConversations { get; init; } = true;
 
@@ -337,6 +365,18 @@ public sealed record UserPreferences
     public const int MinSyncWindow = 100;
     public const int MaxSyncWindow = 10_000;
 
+    private static IReadOnlyList<ShortcutOverride> NormalizeShortcuts(IReadOnlyList<ShortcutOverride>? shortcuts) => shortcuts is null ? [] :
+    [
+        .. shortcuts
+            .Where(s => s?.Action is { Length: > 0 and <= 64 } action && action.All(c => char.IsAsciiLetterOrDigit(c) || c == '.'))
+            .DistinctBy(s => s.Action, StringComparer.Ordinal)
+            .Take(MaxShortcutOverrides)
+            .Select(s => s with
+            {
+                Gestures = [.. (s.Gestures ?? []).Where(g => g is { Length: > 0 and <= 40 }).Distinct(StringComparer.Ordinal).Take(MaxGesturesPerShortcut)],
+            }),
+    ];
+
     /// <summary>Returns a copy whose values are all inside their allowed ranges.</summary>
     public UserPreferences Normalize() => this with
     {
@@ -361,6 +401,7 @@ public sealed record UserPreferences
                 .DistinctBy(l => l.Account)
                 .Take(MaxAssistantAccountLimits),
         ],
+        Shortcuts = NormalizeShortcuts(Shortcuts),
         PinnedStacks = PinnedStacks is null ? [] : [.. PinnedStacks.Where(k => !string.IsNullOrWhiteSpace(k) && k.Length <= 400).Distinct(StringComparer.Ordinal).Take(MaxPinnedStacks)],
         Preview = Enum.IsDefined(Preview) ? Preview : PreviewLines.One,
         MessageListHeight = double.IsFinite(MessageListHeight) && MessageListHeight > 0
@@ -373,6 +414,8 @@ public sealed record UserPreferences
         TextScale = double.IsFinite(TextScale) ? Math.Clamp(TextScale, MinTextScale, MaxTextScale) : 1.0,
         AccentColor = NormalizeColor(AccentColor) ?? NormalizeColor(DialogOutlineColor),
         DialogOutlineColor = null,
+        CustomColors = CustomColors?.Normalize(),
+        Palette = !Enum.IsDefined(Palette) || (Palette == ColorPalette.Custom && CustomColors?.Normalize() is null) ? ColorPalette.Original : Palette,
         NotificationDetail = NewMailDetail,
         NotificationsShowContent = NewMailDetail >= Preferences.NotificationDetail.SenderAndSubject,
         NotificationStyle = Enum.IsDefined(NotificationStyle) ? NotificationStyle : NotificationStyle.Shirmail,

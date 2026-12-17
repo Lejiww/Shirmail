@@ -27,7 +27,8 @@ public sealed class SqliteDraftStore : IDraftStore
         command.Transaction = transaction;
         command.CommandText = """
             UPDATE drafts SET account_id = $account, to_text = $to, cc_text = $cc, bcc_text = $bcc, subject = $subject, body = $body,
-                in_reply_to = $irt, references_json = $refs, replied_message = $replied, updated_at = $updated, html_body = $html, scheduled_at = $scheduled
+                in_reply_to = $irt, references_json = $refs, replied_message = $replied, updated_at = $updated, html_body = $html, scheduled_at = $scheduled,
+                smime_sign = $sign, smime_encrypt = $encrypt, quotes_encrypted = $quotesEncrypted
             WHERE id = $id
             RETURNING id;
             """;
@@ -45,14 +46,17 @@ public sealed class SqliteDraftStore : IDraftStore
         command.Parameters.AddWithValue("$replied", draft.RepliedMessage is { } key ? key.Value : DBNull.Value);
         command.Parameters.AddWithValue("$updated", draft.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$scheduled", draft.ScheduledAt is { } at ? at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("$sign", draft.Smime is { } sign ? (sign.Sign ? 1 : 0) : DBNull.Value);
+        command.Parameters.AddWithValue("$encrypt", draft.Smime is { } encrypt ? (encrypt.Encrypt ? 1 : 0) : DBNull.Value);
+        command.Parameters.AddWithValue("$quotesEncrypted", draft.QuotesEncrypted ? 1 : 0);
 
         // A draft that is new, or no longer there (sent or deleted meanwhile), is inserted: what was written is kept.
         var updated = draft.IsNew ? null : await command.ExecuteScalarAsync(cancellationToken);
         if (updated is null)
         {
             command.CommandText = """
-                INSERT INTO drafts (account_id, to_text, cc_text, bcc_text, subject, body, message_id, in_reply_to, references_json, replied_message, updated_at, html_body, scheduled_at)
-                VALUES ($account, $to, $cc, $bcc, $subject, $body, $mid, $irt, $refs, $replied, $updated, $html, $scheduled)
+                INSERT INTO drafts (account_id, to_text, cc_text, bcc_text, subject, body, message_id, in_reply_to, references_json, replied_message, updated_at, html_body, scheduled_at, smime_sign, smime_encrypt, quotes_encrypted)
+                VALUES ($account, $to, $cc, $bcc, $subject, $body, $mid, $irt, $refs, $replied, $updated, $html, $scheduled, $sign, $encrypt, $quotesEncrypted)
                 RETURNING id;
                 """;
             updated = await command.ExecuteScalarAsync(cancellationToken);
@@ -130,7 +134,8 @@ public sealed class SqliteDraftStore : IDraftStore
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""
-                SELECT id, account_id, to_text, cc_text, bcc_text, subject, body, message_id, in_reply_to, references_json, replied_message, updated_at, html_body, scheduled_at
+                SELECT id, account_id, to_text, cc_text, bcc_text, subject, body, message_id, in_reply_to, references_json, replied_message, updated_at, html_body, scheduled_at,
+                       smime_sign, smime_encrypt, quotes_encrypted
                 FROM drafts {where} ORDER BY updated_at DESC, id DESC;
                 """;
             command.Parameters.AddWithValue("$key", key);
@@ -159,6 +164,8 @@ public sealed class SqliteDraftStore : IDraftStore
                 {
                     HtmlBody = reader.IsDBNull(12) ? null : reader.GetString(12),
                     ScheduledAt = reader.IsDBNull(13) ? null : DateTimeOffset.Parse(reader.GetString(13), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    Smime = reader.IsDBNull(14) || reader.IsDBNull(15) ? null : new SmimeChoice(reader.GetInt32(14) != 0, reader.GetInt32(15) != 0),
+                    QuotesEncrypted = reader.GetInt32(16) != 0,
                 });
             }
         }

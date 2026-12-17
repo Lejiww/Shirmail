@@ -71,50 +71,102 @@ public sealed class AppearanceService
             ? brush.Color
             : Colors.Teal;
 
-    // The accent in force, so that the same colour is not drawn again.
-    private string? _accent;
-    private bool _accentApplied;
+    // The colours in force (palette, its colours, accent), so that the same ones are not drawn again.
+    private string? _colors;
 
     /// <summary>
-    /// Draws the accent tokens of both themes from <paramref name="accent"/> and places them above those of the
-    /// design; without a colour, the design's own come back. In both cases the Fluent controls take the accent in
-    /// force, which they would otherwise take from the system.
+    /// Raised after the colours changed without the theme changing (another palette, accent or custom colour): the web
+    /// pages (reader, editor), which copy the colours once, read them again.
     /// </summary>
-    private void ApplyAccent(Avalonia.Application app, string? accent)
+    public static event EventHandler? ColorsChanged;
+
+    /// <summary>
+    /// Draws the colour tokens of both themes and places them above those of the design: the palette's surfaces and
+    /// text with everything drawn from them, and the accent (the palette's, or the one chosen apart from any palette).
+    /// The design's own palette without an accent brings the design's tokens back. In every case the Fluent controls
+    /// take the accent in force, which they would otherwise take from the system.
+    /// </summary>
+    private void ApplyColors(Avalonia.Application app, UserPreferences preferences)
     {
-        if (_accentApplied && accent == _accent)
+        var accent = preferences.Palette == ColorPalette.Custom ? null : preferences.AccentColor;
+        var key = string.Join('|', preferences.Palette, accent, preferences.CustomColors);
+        if (key == _colors)
         {
             return;
         }
 
-        _accent = accent;
-        _accentApplied = true;
+        var first = _colors is null;
+        _colors = key;
         app.Resources.ThemeDictionaries.Remove(ThemeVariant.Light);
         app.Resources.ThemeDictionaries.Remove(ThemeVariant.Dark);
         Color? chosen = accent is not null && Color.TryParse(accent, out var color) ? color : null;
         foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
         {
-            Color Surface(string key) => app.TryGetResource(key, theme, out var value) && value is ISolidColorBrush brush ? brush.Color : Colors.Gray;
+            var dark = theme == ThemeVariant.Dark;
             var tokens = new ResourceDictionary();
+            if (ThemePalettes.Of(preferences, dark) is { } colors)
+            {
+                foreach (var (name, value) in ThemePalettes.Tokens(colors, dark, accent))
+                {
+                    tokens[name] = value;
+                }
+
+                app.Resources.ThemeDictionaries[theme] = tokens;
+                continue;
+            }
+
+            Color Surface(string name) => app.TryGetResource(name, theme, out var value) && value is ISolidColorBrush brush ? brush.Color : Colors.Gray;
             var mark = Surface("Brush.Selection.Accent");
             if (chosen is { } custom)
             {
                 var surfaces = new AccentPalette.Surfaces(Surface("Brush.Surface.Card"), Surface("Brush.Selection"), Surface("Brush.Nav.Background"), Surface("Brush.Toast"));
-                foreach (var (key, value) in AccentPalette.Build(custom, surfaces))
+                foreach (var (name, value) in AccentPalette.Build(custom, surfaces))
                 {
-                    tokens[key] = value;
+                    tokens[name] = value;
                 }
 
                 mark = ((ISolidColorBrush)tokens["Brush.Selection.Accent"]!).Color;
             }
 
-            foreach (var (key, value) in AccentPalette.Controls(mark, theme == ThemeVariant.Dark))
+            foreach (var (name, value) in AccentPalette.Controls(mark, dark))
             {
-                tokens[key] = value;
+                tokens[name] = value;
             }
 
             app.Resources.ThemeDictionaries[theme] = tokens;
         }
+
+        if (!first)
+        {
+            ColorsChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>The colours of the design's own palette in a mode, as the settings start a custom palette from them.</summary>
+    public PaletteColors OriginalColors(bool dark)
+    {
+        var app = Avalonia.Application.Current;
+        var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+
+        // Read below the tokens drawn here: the design's own values.
+        string Read(string name)
+        {
+            if (app?.Resources.MergedDictionaries.Count > 0)
+            {
+                foreach (var dictionary in app.Resources.MergedDictionaries.OfType<IResourceProvider>())
+                {
+                    if (dictionary.TryGetResource(name, theme, out var value) && value is ISolidColorBrush brush)
+                    {
+                        return ThemePalettes.Hex(brush.Color);
+                    }
+                }
+            }
+
+            return app is not null && app.TryGetResource(name, theme, out var any) && any is ISolidColorBrush found ? ThemePalettes.Hex(found.Color) : "#808080";
+        }
+
+        return new PaletteColors(Read("Brush.Surface.App"), Read("Brush.Surface.Card"), Read("Brush.Nav.Background"), Read("Brush.Text.Primary"),
+            Read("Brush.Text.Secondary"), Read("Brush.Primary"), Read("Brush.Selection"));
     }
 
     // A resource written again, even with the same value, makes every view that reads it lay itself out again.
@@ -139,7 +191,7 @@ public sealed class AppearanceService
             _ => ThemeVariant.Default,
         };
 
-        ApplyAccent(app, normalized.AccentColor);
+        ApplyColors(app, normalized);
 
         foreach (var (key, baseSize) in TextSizes)
         {

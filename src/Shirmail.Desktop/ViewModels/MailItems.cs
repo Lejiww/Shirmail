@@ -174,7 +174,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUnread), nameof(ReadToggleText), nameof(IsFlagged), nameof(AccessibleName), nameof(CountText), nameof(HasCount), nameof(CountSuffix))]
+    [NotifyPropertyChangedFor(nameof(IsUnread), nameof(ReadToggleText), nameof(ReadToggleTip), nameof(IsFlagged), nameof(AccessibleName), nameof(CountText), nameof(HasCount), nameof(CountSuffix))]
     public partial MessageSummary Summary { get; set; }
 
     /// <summary>Set when the row stands for a conversation (its newest message in the folder).</summary>
@@ -209,6 +209,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>What the read button of the row does: mark read, or mark unread.</summary>
     public string ReadToggleText => _localizer[IsUnread ? "list.row.markRead" : "list.row.markUnread"];
+
+    /// <summary>Its tooltip, with the shortcut of the action as it is now.</summary>
+    public string ReadToggleTip => Shortcuts.ShortcutTips.Shared[(IsUnread ? "list.row.markRead" : "list.row.markUnread") + "|list.toggleRead"];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AccessibleName))]

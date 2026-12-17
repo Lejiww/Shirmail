@@ -7,6 +7,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+        xmlns:sc="using:Shirmail.Desktop.Shortcuts"
         xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
         xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
         xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
@@ -27,19 +28,7 @@
         Foreground="{DynamicResource Brush.Text.Primary}">
   <Window.KeyBindings>
     <KeyBinding Gesture="Escape" Command="{Binding CloseOverlayCommand}" />
-    <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenSettingsCommand}" />
-    <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
-    <KeyBinding Gesture="Ctrl+Z" Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}" />
-    <KeyBinding Gesture="Ctrl+N" Command="{Binding NewMessageCommand}" />
-    <KeyBinding Gesture="Ctrl+D1" Command="{Binding ShowMailCommand}" />
-    <KeyBinding Gesture="Ctrl+D2" Command="{Binding ShowCalendarCommand}" />
-    <KeyBinding Gesture="Ctrl+D3" Command="{Binding ShowStacksCommand}" />
-    <KeyBinding Gesture="Ctrl+F" Command="{Binding FocusSearchCommand}" />
-    <KeyBinding Gesture="Ctrl+K" Command="{Binding OpenCommandBarCommand}" />
-    <KeyBinding Gesture="F1" Command="{Binding OpenCommandBarCommand}" />
-    <KeyBinding Gesture="Ctrl+R" Command="{Binding Mailbox.ReplyCommand, FallbackValue={x:Null}}" />
-    <KeyBinding Gesture="Ctrl+Shift+R" Command="{Binding Mailbox.ReplyAllCommand, FallbackValue={x:Null}}" />
-    <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding Mailbox.ForwardCommand, FallbackValue={x:Null}}" />
+    <!-- Escape closes what covers the window, always; every other shortcut can be changed (Settings → Keyboard shortcuts) -->
   </Window.KeyBindings>
   <Window.DataTemplates>
     <DataTemplate DataType="vm:WelcomeViewModel">
@@ -163,19 +152,19 @@
       <MenuItem Header="{l:Tr menu.openWindow}" Icon="{ui:Icon OpenWindow, SizeKey=Size.Icon.Small}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).OpenMessageWindowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
       <Separator />
-      <MenuItem Header="{l:Tr reading.reply}" Icon="{ui:Icon Reply, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+R"
+      <MenuItem Header="{l:Tr reading.reply}" Icon="{ui:Icon Reply, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[mail.reply], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ReplyCommand, FallbackValue={x:Null}}" />
-      <MenuItem Header="{l:Tr reading.replyAll}" Icon="{ui:Icon ReplyAll, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+Shift+R"
+      <MenuItem Header="{l:Tr reading.replyAll}" Icon="{ui:Icon ReplyAll, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[mail.replyAll], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ReplyAllCommand, FallbackValue={x:Null}}" />
-      <MenuItem Header="{l:Tr reading.forward}" Icon="{ui:Icon Forward, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+Shift+F"
+      <MenuItem Header="{l:Tr reading.forward}" Icon="{ui:Icon Forward, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[mail.forward], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ForwardCommand, FallbackValue={x:Null}}" />
       <Separator />
-      <MenuItem Header="{l:Tr menu.toggleRead}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Small}" InputGesture="Ctrl+U"
+      <MenuItem Header="{l:Tr menu.toggleRead}" Icon="{ui:Icon MarkUnread, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[list.toggleRead], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleReadCommand, FallbackValue={x:Null}}" />
-      <MenuItem Header="{l:Tr menu.toggleStar}" Icon="{ui:Icon StarOutline, SizeKey=Size.Icon.Small}" InputGesture="S"
+      <MenuItem Header="{l:Tr menu.toggleStar}" Icon="{ui:Icon StarOutline, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[list.toggleStar], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
       <Separator />
-      <MenuItem Header="{l:Tr menu.archive}" Icon="{ui:Icon Archive, SizeKey=Size.Icon.Small}" InputGesture="E"
+      <MenuItem Header="{l:Tr menu.archive}" Icon="{ui:Icon Archive, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[list.archive], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ArchiveCommand, FallbackValue={x:Null}}" />
       <MenuItem Header="{l:Tr action.spam}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.IsJunkShown, Converter={x:Static BoolConverters.Not}, FallbackValue=True}" Icon="{ui:Icon Spam, SizeKey=Size.Icon.Small}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.SpamCommand, FallbackValue={x:Null}}" />
@@ -214,7 +203,7 @@
       </MenuItem>
       <MenuItem Header="{l:Tr snooze.action}" Icon="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" IsVisible="{Binding $parent[Window].((vm:ShellViewModel)DataContext).HasSnooze, FallbackValue=False}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).SnoozeCommand, FallbackValue={x:Null}}" />
-      <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="Delete"
+      <MenuItem Header="{l:Tr menu.delete}" Icon="{ui:Icon Trash, SizeKey=Size.Icon.Small}" InputGesture="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Shortcuts.Menu[list.delete], FallbackValue={x:Null}}"
                 Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.DeleteCommand, FallbackValue={x:Null}}" />
     </ContextMenu>
     <!-- Table layout: one line per message, in the columns of the header above the list -->
@@ -385,7 +374,7 @@
     <Style Selector="Border#NavigationPane.collapsed TextBlock.navIcon">
       <Setter Property="Margin" Value="0" />
     </Style>
-    <Style Selector="Border#NavigationPane.collapsed Border.badge, Border#NavigationPane.collapsed Panel.navBadge, Border#NavigationPane.collapsed Border.newTag">
+    <Style Selector="Border#NavigationPane.collapsed Border.badge, Border#NavigationPane.collapsed Panel.navBadge">
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border#NavigationPane.collapsed TextBlock.section">
@@ -710,18 +699,6 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
     </Style>
 
-    <!-- "New" next to a page added in this version -->
-    <Style Selector="Border#NavigationPane Border.newTag">
-      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Gradient.Horizontal}" />
-      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Pill}" />
-      <Setter Property="Padding" Value="6,1" />
-    </Style>
-    <Style Selector="Border#NavigationPane Border.newTag > TextBlock">
-      <Setter Property="FontSize" Value="{DynamicResource FontSize.Badge}" />
-      <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
-    </Style>
-
     <!-- Selected folder (the list rows take theirs from Controls.axaml) -->
     <Style Selector="Border#NavigationPane Button.navButton.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Brush.Nav.Selected}" />
@@ -798,7 +775,7 @@
                  Text="{Binding Mailbox.SearchText, FallbackValue=''}"
                  PlaceholderText="{l:Tr header.search.placeholder}"
                  AutomationProperties.Name="{l:Tr header.search.placeholder}"
-                 ToolTip.Tip="{l:Tr header.search.tip}">
+                 ToolTip.Tip="{sc:Tip header.search.tip, app.search}">
           <TextBox.KeyBindings>
             <KeyBinding Gesture="Escape" Command="{Binding Mailbox.ClearSearchCommand, FallbackValue={x:Null}}" />
           </TextBox.KeyBindings>
@@ -943,7 +920,7 @@
             <UniformGrid Name="ModeSwitch" Margin="0,0,0,10" IsVisible="{Binding HasCalendar}">
               <Button Name="MailModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsMailMode}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowMailCommand}"
-                      AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{l:Tr nav.mail.tip}">
+                      AutomationProperties.Name="{l:Tr nav.mail}" ToolTip.Tip="{sc:Tip nav.mail.tip, nav.mail}">
                 <StackPanel Orientation="Horizontal">
                   <ui:IconView Classes="navIcon" Kind="Mail" />
                   <TextBlock Classes="navLabel" Text="{l:Tr nav.mail}" />
@@ -951,7 +928,7 @@
               </Button>
               <Button Name="CalendarModeButton" Classes="icon navButton modeButton" Classes.current="{Binding IsCalendarShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowCalendarCommand}"
-                      AutomationProperties.Name="{l:Tr nav.calendar}" ToolTip.Tip="{l:Tr nav.calendar.tip}">
+                      AutomationProperties.Name="{l:Tr nav.calendar}" ToolTip.Tip="{sc:Tip nav.calendar.tip, nav.calendar}">
                 <StackPanel Orientation="Horizontal">
                   <ui:IconView Classes="navIcon" Kind="Calendar" />
                   <TextBlock Classes="navLabel" Text="{l:Tr nav.calendar}" />
@@ -970,7 +947,7 @@
             <Button Name="ComposeButton" Classes="primary" Margin="0,0,0,10" HorizontalAlignment="Stretch" IsVisible="{Binding IsMailMode}"
                     Background="{DynamicResource Brush.Accent.Gradient.Horizontal}"
                     Command="{Binding NewMessageCommand}"
-                    AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{l:Tr nav.compose.tip}">
+                    AutomationProperties.Name="{l:Tr nav.compose}" ToolTip.Tip="{sc:Tip nav.compose.tip, app.newMessage}">
               <StackPanel Orientation="Horizontal">
                 <ui:IconView Classes="navIcon" Kind="Compose" FontSize="{DynamicResource Size.Icon.Small}" />
                 <TextBlock Classes="navLabel" Text="{l:Tr nav.compose}" FontWeight="SemiBold" />
@@ -981,13 +958,10 @@
             <Button Name="StacksNavButton" Classes="icon navButton" Classes.selected="{Binding IsStacksShown}" Width="NaN" Height="{DynamicResource Size.NavItem}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,0,10,0" Margin="0,0,0,6"
                     Command="{Binding ShowStacksCommand}" IsVisible="{Binding HasAccounts}"
-                    AutomationProperties.Name="{l:Tr nav.stacks}" ToolTip.Tip="{l:Tr nav.stacks.tip}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
+                    AutomationProperties.Name="{l:Tr nav.stacks}" ToolTip.Tip="{sc:Tip nav.stacks.tip, nav.stacks}">
+              <Grid ColumnDefinitions="Auto,*">
                 <ui:IconView Classes="navIcon" Kind="Stacks" />
                 <TextBlock Grid.Column="1" Classes="navLabel" Text="{l:Tr nav.stacks}" TextTrimming="CharacterEllipsis" />
-                <Border Grid.Column="2" Name="StacksNewTag" Classes="newTag" VerticalAlignment="Center">
-                  <TextBlock Text="{l:Tr nav.new}" />
-                </Border>
               </Grid>
             </Button>
 
@@ -1443,7 +1417,7 @@
                   <ContentControl Content="{ui:Icon Stacks, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Center" Margin="0,0,8,0" />
                   <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr stacks.return.text}" TextWrapping="Wrap" VerticalAlignment="Center" />
                   <Button Grid.Column="2" Name="ReturnToStacksButton" Classes="chip" Margin="8,0,4,0" Command="{Binding ReturnToStacksCommand}"
-                          AutomationProperties.Name="{l:Tr stacks.return}" ToolTip.Tip="{l:Tr nav.stacks.tip}">
+                          AutomationProperties.Name="{l:Tr stacks.return}" ToolTip.Tip="{sc:Tip nav.stacks.tip, nav.stacks}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <ContentControl Content="{ui:Icon Back, SizeKey=Size.Icon.Small}" />
                       <TextBlock Text="{l:Tr stacks.return}" />
@@ -1512,12 +1486,6 @@
                        Classes.table="{Binding IsTable}" Classes.noPictures="{Binding !ShowsSenderPictures}"
                        SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
                        AutomationProperties.Name="{l:Tr list.name}">
-                <ListBox.KeyBindings>
-                  <KeyBinding Gesture="Delete" Command="{Binding Mailbox.DeleteCommand}" />
-                  <KeyBinding Gesture="Ctrl+U" Command="{Binding Mailbox.ToggleReadCommand}" />
-                  <KeyBinding Gesture="S" Command="{Binding Mailbox.ToggleStarCommand}" />
-                  <KeyBinding Gesture="E" Command="{Binding Mailbox.ArchiveCommand}" />
-                </ListBox.KeyBindings>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:MessageItemViewModel">
                     <DockPanel>
@@ -1596,7 +1564,7 @@
                           </Button>
                           <Button Classes="icon small" Name="RowRead" Focusable="False"
                                   Command="{Binding $parent[Window].((vm:ShellViewModel)DataContext).Mailbox.ToggleReadRowCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
-                                  AutomationProperties.Name="{Binding ReadToggleText}" ToolTip.Tip="{Binding ReadToggleText}">
+                                  AutomationProperties.Name="{Binding ReadToggleText}" ToolTip.Tip="{Binding ReadToggleTip}">
                             <Panel>
                               <ContentControl Content="{ui:Icon MarkRead}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsUnread}" />
                               <ContentControl Content="{ui:Icon MarkUnread}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsUnread}" />
@@ -1656,7 +1624,7 @@
                   <TextBlock Name="UndoText" Text="{Binding Undo.Text, FallbackValue={x:Null}}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Toast.Foreground}" />
                   <Button Grid.Column="1" Name="UndoButton" Classes="icon" Width="NaN" Padding="12,0" Margin="16,0,0,0"
                           Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}"
-                          AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{l:Tr undo.action.tip}">
+                          AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{sc:Tip undo.action.tip, app.undo}">
                     <TextBlock Text="{l:Tr undo.action}" Foreground="{DynamicResource Brush.Toast.Action}" FontWeight="SemiBold" />
                   </Button>
                   <Button Grid.Column="2" Name="UndoDismissButton" Classes="icon small" Content="{ui:Icon Close}" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Toast.Foreground}"

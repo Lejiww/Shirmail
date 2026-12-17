@@ -165,7 +165,7 @@ internal sealed class TestMailServer : IImapSessionFactory
         /// <summary>The "to" of every message added to this folder.</summary>
         public MailboxAddress Recipient { get; set; } = new("Hélène", "helene@example.org");
 
-        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null, MailKind? kind = null, string? listId = null, long? size = null)
+        public void Add(string name, string address, string subject, string body, DateTimeOffset date, bool attachment = false, bool flagged = false, bool seen = false, IReadOnlyList<AttachmentInfo>? attachments = null, string? html = null, int blockedImages = 0, string? messageId = null, string? inReplyTo = null, string? calendar = null, MailKind? kind = null, string? listId = null, long? size = null, byte[]? protectedMime = null, MessageProtection protection = MessageProtection.None)
         {
             var uid = Messages.Keys.DefaultIfEmpty(0u).Max() + 1;
             var marks = (seen ? MessageMarks.Seen : MessageMarks.None) | (flagged ? MessageMarks.Flagged : MessageMarks.None);
@@ -179,7 +179,10 @@ internal sealed class TestMailServer : IImapSessionFactory
                     Kind = kind ?? MailKinds.Classify(address, new MailKindHeaders(listId, null, null, null, null)),
                     ListId = listId,
                 },
-                new RemoteContent(body, html is not null, [], attachments ?? [], html, blockedImages) { Calendar = calendar });
+                // An S/MIME message comes as its raw bytes, as the real session hands it over: the text is read from them.
+                protectedMime is not null
+                    ? new RemoteContent(string.Empty, false, [], [], null, 0) { Protection = protection, ProtectedMime = protectedMime }
+                    : new RemoteContent(body, html is not null, [], attachments ?? [], html, blockedImages) { Calendar = calendar });
         }
     }
 

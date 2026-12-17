@@ -54,6 +54,11 @@ public sealed partial class ShellViewModel
         var windowed = !Services.DeviceTraits.IsPhone;
         var dialog = _services.CreateSettings();
         dialog.Files ??= _services.Files;
+        if (windowed)
+        {
+            dialog.UseShortcuts(Shortcuts);
+        }
+
         dialog.CloseRequested += (_, _) =>
         {
             if (SettingsWindows.Remove(dialog))
@@ -403,6 +408,12 @@ public sealed partial class ShellViewModel
         page.CloseRequested += (_, _) => RemoveOverlay(page);
         Overlay = page;
         await page.LoadAsync(CancellationToken.None);
+
+        // Headers read on request: a forged sender takes away the code card of its message.
+        if (page.Report is { } report)
+        {
+            mailbox.Reading.NoteOrigin(message.Summary.Key, report.Verdict);
+        }
     }
 
     /// <summary>The "Clean-up" page, on the account shown: senders, old and large mail, a report, all on the server.</summary>

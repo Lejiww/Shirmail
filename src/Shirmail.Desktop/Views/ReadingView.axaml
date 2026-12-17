@@ -6,6 +6,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+        xmlns:sc="using:Shirmail.Desktop.Shortcuts"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
              xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
@@ -130,7 +131,7 @@
               </StackPanel>
             </Button>
             <Button Name="ToggleReadButton" Classes="icon" Command="{Binding ToggleReadCommand}"
-                    AutomationProperties.Name="{l:Tr action.toggleRead}" ToolTip.Tip="{l:Tr action.toggleRead}">
+                    AutomationProperties.Name="{l:Tr action.toggleRead}" ToolTip.Tip="{sc:Tip action.toggleRead, list.toggleRead}">
               <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <ui:IconView Kind="MarkUnread" HorizontalAlignment="Center" />
                 <Panel HorizontalAlignment="Center">
@@ -303,7 +304,7 @@
                     IsVisible="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).HasMessageDetails, FallbackValue=False}"
                     AutomationProperties.Name="{l:Tr details.open}" ToolTip.Tip="{l:Tr details.open.tip}" />
             <Button Name="HeaderReplyButton" Classes="icon" Command="{Binding ReplyCommand}" Content="{ui:Icon Reply}"
-                    AutomationProperties.Name="{l:Tr reading.reply}" ToolTip.Tip="{l:Tr reading.reply.tip}" />
+                    AutomationProperties.Name="{l:Tr reading.reply}" ToolTip.Tip="{sc:Tip reading.reply.tip, mail.reply}" />
           </StackPanel>
           <!-- The folder the message is in: useful when it was found by a search or in every inbox -->
           <Border Name="ReadingFolderChip" HorizontalAlignment="Right" Margin="0,0,4,0" Padding="7,2" CornerRadius="{DynamicResource Radius.Pill}"
@@ -424,19 +425,19 @@
 
             <!-- Reply bar -->
             <WrapPanel Name="ReplyBar" Margin="0,6,0,0" IsVisible="{Binding Reading.IsLoaded}">
-              <Button Name="ReplyButton" Classes="primary" Command="{Binding ReplyCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.reply.tip}">
+              <Button Name="ReplyButton" Classes="primary" Command="{Binding ReplyCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.reply.tip, mail.reply}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <ContentControl Content="{ui:Icon Reply}" />
                   <TextBlock Text="{l:Tr reading.reply}" />
                 </StackPanel>
               </Button>
-              <Button Name="ReplyAllButton" Classes="outline" Command="{Binding ReplyAllCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.replyAll.tip}">
+              <Button Name="ReplyAllButton" Classes="outline" Command="{Binding ReplyAllCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.replyAll.tip, mail.replyAll}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <ContentControl Content="{ui:Icon ReplyAll}" />
                   <TextBlock Text="{l:Tr reading.replyAll}" />
                 </StackPanel>
               </Button>
-              <Button Name="ForwardButton" Classes="outline" Command="{Binding ForwardCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.forward.tip}">
+              <Button Name="ForwardButton" Classes="outline" Command="{Binding ForwardCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.forward.tip, mail.forward}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <ContentControl Content="{ui:Icon Forward}" />
                   <TextBlock Text="{l:Tr reading.forward}" />
@@ -459,19 +460,19 @@
           <v:MessageContentView Grid.Row="1" Name="WebBody" Part="Body" DataContext="{Binding Reading}" Margin="24,0,16,0" />
 
           <WrapPanel Grid.Row="2" Name="WebReplyBar" Margin="24,10,16,6" IsVisible="{Binding Reading.IsLoaded}">
-            <Button Name="WebReplyButton" Classes="primary" Command="{Binding ReplyCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.reply.tip}">
+            <Button Name="WebReplyButton" Classes="primary" Command="{Binding ReplyCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.reply.tip, mail.reply}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <ContentControl Content="{ui:Icon Reply}" />
                 <TextBlock Text="{l:Tr reading.reply}" />
               </StackPanel>
             </Button>
-            <Button Name="WebReplyAllButton" Classes="outline" Command="{Binding ReplyAllCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.replyAll.tip}">
+            <Button Name="WebReplyAllButton" Classes="outline" Command="{Binding ReplyAllCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.replyAll.tip, mail.replyAll}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <ContentControl Content="{ui:Icon ReplyAll}" />
                 <TextBlock Text="{l:Tr reading.replyAll}" />
               </StackPanel>
             </Button>
-            <Button Name="WebForwardButton" Classes="outline" Command="{Binding ForwardCommand}" Margin="0,0,8,8" ToolTip.Tip="{l:Tr reading.forward.tip}">
+            <Button Name="WebForwardButton" Classes="outline" Command="{Binding ForwardCommand}" Margin="0,0,8,8" ToolTip.Tip="{sc:Tip reading.forward.tip, mail.forward}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <ContentControl Content="{ui:Icon Forward}" />
                 <TextBlock Text="{l:Tr reading.forward}" />

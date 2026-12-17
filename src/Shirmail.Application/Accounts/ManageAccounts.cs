@@ -40,6 +40,8 @@ public sealed partial class ManageAccounts
     /// <param name="access">When given, the connections kept open for the account are closed when it goes or its password changes.</param>
     /// <param name="connection">When given, <see cref="SaveSettingsAsync"/> can change the servers of a password account.</param>
     /// <param name="pictures">When given, <see cref="SaveSettingsAsync"/> keeps an image chosen for the account.</param>
+    private readonly Smime.ISmimeKeyStore? _smime;
+
     public ManageAccounts(
         IAccountRepository accounts,
         ISecretVault vault,
@@ -49,8 +51,10 @@ public sealed partial class ManageAccounts
         AccountCredentials? credentials = null,
         MailAccess? access = null,
         EditAccountConnection? connection = null,
-        AccountPictures? pictures = null)
+        AccountPictures? pictures = null,
+        Smime.ISmimeKeyStore? smime = null)
     {
+        _smime = smime;
         _connection = connection;
         _pictures = pictures;
         _accounts = accounts;
@@ -140,6 +144,12 @@ public sealed partial class ManageAccounts
             await RevokeAsync(account, cancellationToken).ConfigureAwait(false);
             await _vault.DeleteAsync(new SecretKey(id, SecretPurpose.Password), cancellationToken).ConfigureAwait(false);
             await _vault.DeleteAsync(new SecretKey(id, SecretPurpose.RefreshToken), cancellationToken).ConfigureAwait(false);
+
+            // Its S/MIME keys go with it (the confirmation warned that its encrypted mail becomes unreadable here).
+            if (_smime is not null)
+            {
+                await _smime.DeleteAccountAsync(id, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (SecretVaultUnavailableException)
         {

@@ -147,6 +147,9 @@ public sealed partial class MessageWindowViewModel : ObservableObject, IDisposab
         Reading = reading;
     }
 
+    /// <summary>The shortcuts in force (those of the message window answer here).</summary>
+    public Shortcuts.ShortcutService? Shortcuts { get; init; }
+
     /// <summary>
     /// The mailbox to act through: the one shown now when it lists the same account the same way, else the one the
     /// message was opened from (which knows its account, even once it is no longer shown).

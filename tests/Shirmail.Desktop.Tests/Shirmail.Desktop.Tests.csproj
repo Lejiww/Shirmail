@@ -10,6 +10,10 @@
     <ProjectReference Include="..\..\src\Shirmail.Infrastructure.Scripting\Shirmail.Infrastructure.Scripting.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The in-memory certificate authority of the S/MIME tests, shared with the infrastructure tests. -->
+    <Compile Include="..\Shirmail.Infrastructure.Tests\Mail\SmimeTestPki.cs" Link="Ui\SmimeTestPki.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="Avalonia.Fonts.Inter" />

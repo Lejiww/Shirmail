@@ -39,7 +39,7 @@ public sealed class PlatformTests : IDisposable
         Assert.Equal(saved.ImageSenders, loaded.ImageSenders);
         Assert.Equal(saved.PinnedStacks, loaded.PinnedStacks);
         Assert.Equal(saved.AssistantAccountLimits, loaded.AssistantAccountLimits);
-        Assert.Equal(saved, loaded with { ImageSenders = saved.ImageSenders, PinnedStacks = saved.PinnedStacks, AssistantAccountLimits = saved.AssistantAccountLimits });
+        Assert.Equal(saved, loaded with { ImageSenders = saved.ImageSenders, PinnedStacks = saved.PinnedStacks, AssistantAccountLimits = saved.AssistantAccountLimits, Shortcuts = saved.Shortcuts });
         Assert.Equal(["preferences.json"], Directory.GetFiles(_root).Select(Path.GetFileName));
     }
 

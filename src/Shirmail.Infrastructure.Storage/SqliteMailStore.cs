@@ -761,7 +761,7 @@ public sealed partial class SqliteMailStore : IMailStore
     {
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT plain_text, had_html, cc_json, attachments_json, html, blocked_images, calendar, list_unsubscribe, one_click_unsubscribe FROM message_contents WHERE message_id = $id;";
+        command.CommandText = "SELECT plain_text, had_html, cc_json, attachments_json, html, blocked_images, calendar, list_unsubscribe, one_click_unsubscribe, protection, protected_mime FROM message_contents WHERE message_id = $id;";
         command.Parameters.AddWithValue("$id", key.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -781,10 +781,12 @@ public sealed partial class SqliteMailStore : IMailStore
             Calendar = reader.IsDBNull(6) ? null : reader.GetString(6),
             ListUnsubscribe = reader.IsDBNull(7) ? null : reader.GetString(7),
             OneClickUnsubscribe = reader.GetInt32(8) != 0,
+            Protection = (MessageProtection)reader.GetInt32(9),
+            ProtectedMime = reader.IsDBNull(10) ? null : (byte[])reader.GetValue(10),
         };
     }, cancellationToken);
 
-    private const string ContentBytes = "length(CAST(c.plain_text AS BLOB)) + length(CAST(coalesce(c.html, '') AS BLOB)) + length(CAST(c.cc_json AS BLOB)) + length(CAST(c.attachments_json AS BLOB)) + length(CAST(coalesce(c.calendar, '') AS BLOB))";
+    private const string ContentBytes = "length(CAST(c.plain_text AS BLOB)) + length(CAST(coalesce(c.html, '') AS BLOB)) + length(CAST(c.cc_json AS BLOB)) + length(CAST(c.attachments_json AS BLOB)) + length(CAST(coalesce(c.calendar, '') AS BLOB)) + coalesce(length(c.protected_mime), 0)";
 
     public Task<IReadOnlyList<StoredContent>> GetStoredContentAsync(CancellationToken cancellationToken) => Task.Run<IReadOnlyList<StoredContent>>(async () =>
     {
@@ -846,12 +848,13 @@ public sealed partial class SqliteMailStore : IMailStore
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO message_contents (message_id, plain_text, had_html, cc_json, attachments_json, fetched_at, html, blocked_images, calendar, calendar_uid, list_unsubscribe, one_click_unsubscribe)
-            VALUES ($id, $text, $html, $cc, $attachments, $at, $markup, $blocked, $calendar, $calendarUid, $unsubscribe, $oneClick)
+            INSERT INTO message_contents (message_id, plain_text, had_html, cc_json, attachments_json, fetched_at, html, blocked_images, calendar, calendar_uid, list_unsubscribe, one_click_unsubscribe, protection, protected_mime)
+            VALUES ($id, $text, $html, $cc, $attachments, $at, $markup, $blocked, $calendar, $calendarUid, $unsubscribe, $oneClick, $protection, $protected)
             ON CONFLICT (message_id) DO UPDATE SET plain_text = excluded.plain_text, had_html = excluded.had_html,
                 cc_json = excluded.cc_json, attachments_json = excluded.attachments_json, fetched_at = excluded.fetched_at,
                 html = excluded.html, blocked_images = excluded.blocked_images,
                 list_unsubscribe = excluded.list_unsubscribe, one_click_unsubscribe = excluded.one_click_unsubscribe,
+                protection = excluded.protection, protected_mime = excluded.protected_mime,
                 calendar_handled = CASE WHEN message_contents.calendar IS excluded.calendar THEN message_contents.calendar_handled ELSE 0 END,
                 calendar = excluded.calendar, calendar_uid = excluded.calendar_uid;
             UPDATE messages SET has_attachments = 1 WHERE id = $id AND $hasAttachments = 1 AND has_attachments = 0;
@@ -869,6 +872,8 @@ public sealed partial class SqliteMailStore : IMailStore
         command.Parameters.AddWithValue("$calendarUid", (object?)InvitationUid.Of(content.Calendar) ?? DBNull.Value);
         command.Parameters.AddWithValue("$unsubscribe", (object?)content.ListUnsubscribe ?? DBNull.Value);
         command.Parameters.AddWithValue("$oneClick", content.OneClickUnsubscribe ? 1 : 0);
+        command.Parameters.AddWithValue("$protection", (int)content.Protection);
+        command.Parameters.Add("$protected", SqliteType.Blob).Value = (object?)content.ProtectedMime ?? DBNull.Value;
         try
         {
             await command.ExecuteNonQueryAsync(cancellationToken);

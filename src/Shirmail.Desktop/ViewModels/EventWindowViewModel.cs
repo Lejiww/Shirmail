@@ -28,14 +28,17 @@ public sealed partial class EventWindowViewModel : ObservableObject, IDisposable
 {
     private readonly CancellationTokenSource _loading = new();
     private readonly Func<Task>? _openInCalendar;
+    private readonly Func<string, Task>? _openLink;
 
-    public EventWindowViewModel(EventOccurrence occurrence, string calendarText, string colorKey, Localizer localizer, TimeZoneInfo zone, Func<Task>? openInCalendar = null)
+    public EventWindowViewModel(EventOccurrence occurrence, string calendarText, string colorKey, Localizer localizer, TimeZoneInfo zone, Func<Task>? openInCalendar = null,
+        Func<string, Task>? openLink = null)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(zone);
         Occurrence = occurrence;
         _openInCalendar = openInCalendar;
+        _openLink = openLink;
         var item = occurrence.Event;
         Title = string.IsNullOrWhiteSpace(item.Title) ? localizer["calendar.noTitle"] : item.Title;
         WhenText = When(occurrence, localizer, zone);
@@ -130,6 +133,11 @@ public sealed partial class EventWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task ReplyAllAsync() =>
         _mailbox is not null && Message is not null && Reading is not null ? _mailbox.StartReplyAsync(Message, Reading, replyAll: true) : Task.CompletedTask;
+
+    /// <summary>A link of the place or the notes was clicked: it opens once its address is seen and agreed.</summary>
+    [RelayCommand]
+    private Task OpenLinkAsync(string? address) =>
+        _openLink is not null && !string.IsNullOrWhiteSpace(address) ? _openLink(address) : Task.CompletedTask;
 
     [RelayCommand]
     private async Task OpenInCalendarAsync()

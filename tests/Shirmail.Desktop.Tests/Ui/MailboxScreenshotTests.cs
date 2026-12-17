@@ -32,7 +32,8 @@ public sealed class MailboxScreenshotTests
         Assert.Equal(12, mailbox.Messages.Count);
         Assert.Equal("Sophie Martin", mailbox.Messages[0].Sender);
         mailbox.SelectedMessage = mailbox.Messages[0];
-        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded && mailbox.SystemFolders[0].BadgeText == "11", "message body loaded and marked read");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded && mailbox.SystemFolders[0].BadgeText == "11"
+            && UiHarness.Find<TextBlock>(window, "UnreadText").Text?.StartsWith("11", StringComparison.Ordinal) == true, "message body loaded and marked read");
 
         var frame = UiHarness.Capture(window, $"mailbox-{theme.ToString().ToLowerInvariant()}-{language}");
 

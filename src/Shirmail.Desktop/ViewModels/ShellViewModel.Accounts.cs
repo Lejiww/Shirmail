@@ -152,7 +152,8 @@ public sealed partial class ShellViewModel
             canManageSubscriptions: _services.Cleanup is not null,
             pictures: _services.Pictures,
             files: _services.Files,
-            editor: _services.HtmlEditor);
+            editor: _services.HtmlEditor,
+            smime: _services.SmimeKeys);
         dialog.Show(section);
         dialog.CloseRequested += (_, _) =>
         {

@@ -638,6 +638,12 @@ internal sealed partial class MailKitImapSession : IImapSession
             return null;
         }
 
+        if (ProtectionOf(summary.Body?.ContentType) is not MessageProtection.None and var protection
+            && await ProtectedContentAsync(folder, summary.UniqueId, protection, summary.Size ?? knownSize, ct).ConfigureAwait(false) is { } kept)
+        {
+            return kept;
+        }
+
         if (knownSize <= 0 && summary.Size is { } size && size <= WholeMessageMaxBytes
             && await WholeContentAsync(folder, summary.UniqueId, started, ct).ConfigureAwait(false) is { } small)
         {
@@ -700,6 +706,12 @@ internal sealed partial class MailKitImapSession : IImapSession
             return null;
         }
 
+        if (ProtectionOf(message.Body?.ContentType) is not MessageProtection.None and var protection
+            && await ProtectedContentAsync(folder, uid, protection, 0, cancellationToken).ConfigureAwait(false) is { } kept)
+        {
+            return kept;
+        }
+
         return Finish(
             started,
             "in one request",
@@ -710,6 +722,63 @@ internal sealed partial class MailKitImapSession : IImapSession
             InlineImagesOf(message),
             [.. message.Cc.Mailboxes.Select(ToAddress)],
             AttachmentsOf(message)) with { Calendar = CalendarOf(message), ListUnsubscribe = Unsubscribe(message.Headers[HeaderId.ListUnsubscribe]), OneClickUnsubscribe = IsOneClick(message.Headers[HeaderId.ListUnsubscribePost], message.Headers[HeaderId.ListUnsubscribe]) };
+    }
+
+    /// <summary>S/MIME protection of a message, from the type of its whole body (never from a part deeper inside).</summary>
+    internal static MessageProtection ProtectionOf(ContentType? type)
+    {
+        if (type is null)
+        {
+            return MessageProtection.None;
+        }
+
+        if (type.IsMimeType("multipart", "signed"))
+        {
+            var protocol = type.Parameters["protocol"] ?? string.Empty;
+            return protocol.Contains("pkcs7-signature", StringComparison.OrdinalIgnoreCase) ? MessageProtection.SignedOnly : MessageProtection.None;
+        }
+
+        if (type.IsMimeType("application", "pkcs7-mime") || type.IsMimeType("application", "x-pkcs7-mime"))
+        {
+            return string.Equals(type.Parameters["smime-type"], "signed-data", StringComparison.OrdinalIgnoreCase)
+                ? MessageProtection.SignedOnly
+                : MessageProtection.Encrypted;
+        }
+
+        return MessageProtection.None;
+    }
+
+    /// <summary>
+    /// A signed or encrypted message: its original bytes, untouched (BODY.PEEK[]: never marks it read), for the signature
+    /// to be checked and the content decrypted when it is shown. Null when it is larger than S/MIME reading allows: it is
+    /// then read like any other message, its signature unchecked.
+    /// </summary>
+    private static async Task<RemoteContent?> ProtectedContentAsync(IMailFolder folder, UniqueId uid, MessageProtection protection, long knownSize, CancellationToken cancellationToken)
+    {
+        if (knownSize > Smime.MimeKitSmime.MaxProtectedBytes)
+        {
+            return null;
+        }
+
+        using var stream = await folder.GetStreamAsync(uid, cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > Smime.MimeKitSmime.MaxProtectedBytes)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return new RemoteContent(string.Empty, false, [], [])
+        {
+            Protection = protection,
+            ProtectedMime = buffer.ToArray(),
+        };
     }
 
     public Task<IReadOnlyList<AttachmentInfo>> FetchAttachmentsAsync(uint uid, CancellationToken cancellationToken) => GuardAsync(async ct =>
@@ -760,21 +829,26 @@ internal sealed partial class MailKitImapSession : IImapSession
         IReadOnlyList<AttachmentInfo> attachments,
         TimeSpan images = default)
     {
-        SanitizedHtml? safeHtml = null;
-        TimeSpan sanitize = default;
-        if (rawHtml is not null)
-        {
-            // Untrusted: sanitized here, rendered without scripts, nothing fetched from the network.
-            var step = System.Diagnostics.Stopwatch.GetTimestamp();
-            safeHtml = HtmlMailSanitizer.Sanitize(rawHtml, inline);
-            sanitize = System.Diagnostics.Stopwatch.GetElapsedTime(step);
-        }
-
-        text ??= rawHtml is not null ? HtmlTextConverter.Convert(rawHtml) : string.Empty;
+        var step = System.Diagnostics.Stopwatch.GetTimestamp();
+        var content = SafeContent(rawHtml, text, inline, cc, attachments);
+        var sanitize = System.Diagnostics.Stopwatch.GetElapsedTime(step);
         var total = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         LogContentTimes(mode, (long)structure.TotalMilliseconds, (long)download.TotalMilliseconds, (long)images.TotalMilliseconds, (long)sanitize.TotalMilliseconds, total, rawHtml?.Length ?? 0);
+        return content;
+    }
+
+    /// <summary>The safe content of a message: HTML sanitized (untrusted, rendered without scripts, nothing fetched), text derived when missing.</summary>
+    internal static RemoteContent SafeContent(string? rawHtml, string? text, IReadOnlyDictionary<string, string> inline, IReadOnlyList<DomainAddress> cc, IReadOnlyList<AttachmentInfo> attachments)
+    {
+        var safeHtml = rawHtml is null ? null : HtmlMailSanitizer.Sanitize(rawHtml, inline);
+        text ??= rawHtml is not null ? HtmlTextConverter.Convert(rawHtml) : string.Empty;
         return new RemoteContent(Truncate(MessageText.StripInvisibleControls(text)), rawHtml is not null, cc, attachments, safeHtml?.Html, safeHtml?.BlockedRemoteImages ?? 0);
     }
+
+    /// <summary>The safe content of a parsed message (also the inner message of a signed or decrypted one).</summary>
+    internal static RemoteContent ContentOf(MimeMessage message) =>
+        SafeContent(message.HtmlBody, message.TextBody, InlineImagesOf(message), [.. message.Cc.Mailboxes.Select(ToAddress)], AttachmentsOf(message))
+            with { Calendar = CalendarOf(message), ListUnsubscribe = Unsubscribe(message.Headers[HeaderId.ListUnsubscribe]), OneClickUnsubscribe = IsOneClick(message.Headers[HeaderId.ListUnsubscribePost], message.Headers[HeaderId.ListUnsubscribe]) };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Message content fetched {Mode} in {Total} ms (structure {Structure} ms, download {Download} ms, inline images {Images} ms, sanitizing {Sanitize} ms, {HtmlChars} HTML chars)")]
     private partial void LogContentTimes(string mode, long structure, long download, long images, long sanitize, long total, int htmlChars);

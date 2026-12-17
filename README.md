@@ -42,8 +42,13 @@
 
 ## New in this version
 
+- **S/MIME**: sign, encrypt, verify and decrypt messages with the certificates of each account. A message is never sent unprotected after a failure, and decrypted text is never written to disk.
+- **Keyboard shortcuts you can change** in Settings → Keyboard shortcuts: record one by pressing it, add a second, reset one or all. They work on AZERTY and QWERTY keyboards.
+- **Eight languages**: English, French, German, Spanish, Italian, Brazilian Portuguese, Dutch and Polish, chosen in Settings → General.
+- **Colour palettes**: Ocean, Forest, Plum or your own seven colours, in light and dark. Tried live on every window, applied or cancelled, with contrast checked and fixed in one click.
+- **Login codes**: in a sign-in or verification message you open, the code gets a Copy button. It is found on this device only, never in spam, trash, drafts or sent mail, and never kept.
 - **Move your accounts to another device**: Settings → General → Backup writes them, passwords and sign-ins included, to a file encrypted with a passphrase you choose; restoring adds the accounts that are not there yet.
-- **Stacks**, a new page: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
+- **Stacks**: your mail grouped by sender, organization, kind of mail (people, newsletters, notifications, mailing lists), the address or alias it was sent to, list, account or attachments. The stack that received the newest message comes first. [More below](#stacks-your-mail-by-sender).
 - **Four mail layouts**: Classic, Reading pane below, List only and Table, picked from drawings in Settings → Appearance.
 - **A richer message list**: the beginning of each message on zero, one or two lines, three densities, sender pictures on or off, and quick actions on hover (archive, delete, read or unread, star).
 - **AI assistants through MCP**: let an assistant read, sort and answer your mail, with the access you choose, account by account, and your approval before anything is sent or deleted for good.
@@ -132,6 +137,8 @@ Any assistant that speaks MCP (Model Context Protocol), such as a desktop chat a
 
 Every action has a shortcut, without Ctrl for the most common ones: J and K move in the list, R replies, A replies to all, F forwards, E archives, S stars, C writes a message, / searches. **Ctrl+K** (or F1, or ?) opens the command bar: type a few letters to find any action, folder or setting, with its shortcut next to it.
 
+All shortcuts can be changed in Settings → Keyboard shortcuts: record a new one by pressing it, add a second one, remove one, or go back to the defaults for one action or for all. A key already used elsewhere is never taken silently: you choose to cancel or to reassign it. Single-key shortcuts can be turned off, for speech input or keys pressed by accident; menus, tooltips and the command bar always show the shortcuts in force.
+
 <p align="center">
   <img src=".github/assets/commands-light.png" alt="The command bar over the inbox, listing Reply, Reply all and other actions with their shortcuts" width="900">
 </p>
@@ -191,6 +198,7 @@ You can continue safely (the connection goes from your computer straight to Goog
 |---|---|---|
 | Messages cache, drafts, outbox | local SQLite database | **encrypted**, never contains a password |
 | Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service, Android Keystore) | never on disk in clear |
+| S/MIME private keys | local files, sealed with a key kept in the system vault | never on disk in clear; decrypted messages are never written to disk |
 | Accounts file (Settings → General → Backup), only if you write one | where you save it | **always encrypted** with a passphrase you choose (AES-256-GCM); to move your accounts to another device |
 | Logs | local, kept 7 days | technical events only: no address, no content, no secret |
 
@@ -215,12 +223,14 @@ AI assistants reach Shirmail only if you turn them on (Settings → Assistants),
 - HTML messages in a locked-down web view: no scripts, no remote content by default
 - Tracking pixels detected and blocked, real link targets shown
 - Message details: full headers, SPF, DKIM, DMARC and delivery route
+- S/MIME: encrypted messages decrypted on your device, signatures checked, with the signer, the trust and the revocation shown separately
 - Attachments saved, or opened with an explained confirmation for risky files
 
 **Writing**
 - Rich text editor with formatted signatures, images included
 - Recipient chips and suggestions, local contact cards
 - Undo send, scheduled send, templates and follow-up reminders
+- S/MIME signing and encryption, chosen per account and per message, with a separate copy for each Bcc recipient; never sent unprotected after a failure
 
 **Organizing**
 - Local search with a rich syntax (`from:`, `has:attachment`, `-word`, wildcards) and server search

@@ -68,6 +68,25 @@ public sealed partial class AccountSettingsView : UserControl, IStepBack
         _paged = paged;
         AccountSettingsTabs.Classes.Set("paged", paged);
         PictureChoices.Classes.Set("paged", paged);
+        // A title and its button side by side leave a single long word no room on a phone: the button goes below.
+        foreach (var (header, button) in new (Grid, Control)[] { (SmimeIdentitiesHeader, SmimeImportButton), (SmimeRecipientsHeader, SmimeAddRecipient) })
+        {
+            Grid.SetRow(button, paged ? 1 : 0);
+            Grid.SetColumn(button, paged ? 0 : 1);
+            if (paged)
+            {
+                button.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+                button.Margin = new Thickness(0, 8, 0, 0);
+            }
+            else
+            {
+                button.ClearValue(HorizontalAlignmentProperty);
+                button.ClearValue(MarginProperty);
+            }
+
+            Grid.SetColumnSpan(header.Children[0], paged ? 2 : 1);
+        }
+
         AccountSettingsColumns.ColumnDefinitions = paged ? new ColumnDefinitions("*") : new ColumnDefinitions("200,*");
         Grid.SetColumn(AccountSettingsPages, paged ? 0 : 1);
         AccountSettingsHeader.Margin = paged ? new Thickness(16, 8, 12, 14) : new Thickness(28, 22, 16, 18);

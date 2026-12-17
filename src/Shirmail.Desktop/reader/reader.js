@@ -408,6 +408,14 @@
       card.append(bar);
     }
 
+    if (item.security && item.security.length > 0) {
+      const security = element('div', 'notice security');
+      for (const note of item.security) {
+        security.append(element('span', 'note ' + note.severity, note.text));
+      }
+      card.append(security);
+    }
+
     if (item.imagesNotice) {
       const notice = element('div', 'notice');
       notice.append(element('span', null, item.imagesNotice), button('link', texts.loadImages, () => post({ type: 'images', id: item.id })));

@@ -121,6 +121,10 @@ public sealed partial class ComposeView : UserControl
     public ComposeView()
     {
         InitializeComponent();
+
+        // Send and save, with the keys set in the settings; single keys never act here, everything typed is text.
+        Shortcuts.ShortcutInput.Attach(this, () => (DataContext as ComposeViewModel)?.Shortcuts, () => DataContext as ComposeViewModel,
+            scope => scope == Shortcuts.ShortcutScope.Compose, () => false, beforeFields: true);
         foreach (var box in new[] { ToRecipients, CcRecipients, BccRecipients })
         {
             box.InputBox.TextChanged += OnRecipientTextChanged;

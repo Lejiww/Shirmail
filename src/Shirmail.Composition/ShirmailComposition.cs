@@ -20,6 +20,8 @@ using Shirmail.Desktop;
 using Shirmail.Infrastructure.Calendar;
 using Shirmail.Infrastructure.Mail.Discovery;
 using Shirmail.Infrastructure.Mail;
+using Shirmail.Infrastructure.Mail.Smime;
+using Shirmail.Application.Smime;
 using Shirmail.Infrastructure.Platform.Logging;
 using Shirmail.Infrastructure.Platform.OAuth;
 using Shirmail.Infrastructure.Platform.Secrets;
@@ -81,6 +83,11 @@ public static class ShirmailComposition
         services.AddSingleton<IContactStore, SqliteContactStore>();
         services.AddSingleton<IOutboxStore, SqliteOutboxStore>();
         services.AddSingleton<IMimeComposer, MimeKitComposer>();
+        services.AddSingleton(sp => new FileSmimeKeyStore(sp.GetRequiredService<AppDataPaths>().SmimeDirectory, sp.GetRequiredService<ISecretVault>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISmimeKeyStore>(sp => sp.GetRequiredService<FileSmimeKeyStore>());
+        services.AddSingleton(sp => new MimeKitSmime(sp.GetRequiredService<FileSmimeKeyStore>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISmimeProtector>(sp => sp.GetRequiredService<MimeKitSmime>());
+        services.AddSingleton<ISmimeReader>(sp => sp.GetRequiredService<MimeKitSmime>());
         services.AddSingleton<ISmtpSender, MailKitSmtpSender>();
         services.AddSingleton(new MailConnectionOptions());
         services.AddSingleton<IMailServerProbe, MailKitServerProbe>();
@@ -258,6 +265,9 @@ public static class ShirmailComposition
             Snooze = services.GetRequiredService<SnoozeMessages>(),
             SyncAndSort = services.GetRequiredService<SynchronizeAndSort>(),
             Headers = services.GetRequiredService<MessageHeaders>(),
+            SmimeReader = services.GetRequiredService<ISmimeReader>(),
+            SmimeKeys = services.GetRequiredService<ISmimeKeyStore>(),
+            SmimeProtector = services.GetRequiredService<ISmimeProtector>(),
             Folders = services.GetRequiredService<ManageFolders>(),
             Connection = services.GetRequiredService<EditAccountConnection>(),
             Pictures = services.GetRequiredService<AccountPictures>(),

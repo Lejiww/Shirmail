@@ -17,6 +17,7 @@ public enum SettingsSection
     Notifications,
     Reading,
     Writing,
+    Shortcuts,
     Organize,
     Downloads,
     Accounts,

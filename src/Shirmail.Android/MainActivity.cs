@@ -34,6 +34,7 @@ public sealed class MainActivity : AvaloniaMainActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         Current = this;
+        Shirmail.Desktop.Services.TextClipboards.Platform = _ => new AndroidTextClipboard(this);
         base.OnCreate(savedInstanceState);
         AndroidNotifier.HandleIntent(Intent);
         // New mail is heard while the phone sleeps: Shirmail stays alive behind a quiet notification.

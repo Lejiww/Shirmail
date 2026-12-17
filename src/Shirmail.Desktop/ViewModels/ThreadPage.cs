@@ -54,7 +54,14 @@ public sealed record ThreadPageItem(
     string? Text,
     string? Error,
     string? ImagesNotice,
-    IReadOnlyList<ThreadPageFile> Files);
+    IReadOnlyList<ThreadPageFile> Files)
+{
+    /// <summary>The S/MIME state of the message (encryption, signature, identity), one line each; empty when it has none.</summary>
+    public IReadOnlyList<ThreadPageNote> Security { get; init; } = [];
+}
+
+/// <summary>A line of the S/MIME state of a card: its words and how it is shown (good, neutral, warning, danger).</summary>
+public sealed record ThreadPageNote(string Text, string Severity);
 
 /// <summary>Texts of the page around the cards, in the language of the interface.</summary>
 public sealed record ThreadPageTexts(
@@ -182,7 +189,12 @@ public static class ThreadPage
             loaded && !reading!.ShowHtml ? reading.Body : null,
             state == "unavailable" ? reading?.ErrorText : null,
             loaded && reading!.HasBlockedImages && !reading.IsLoadingImages ? reading.BlockedImagesText : null,
-            loaded ? [.. reading!.Attachments.Select((a, i) => File(a, i, localizer))] : []);
+            loaded ? [.. reading!.Attachments.Select((a, i) => File(a, i, localizer))] : [])
+        {
+            Security = loaded && reading!.SmimeStatus is { } smime
+                ? [.. smime.Lines.Select(l => new ThreadPageNote(l.Text, l.Severity.ToString().ToLowerInvariant()))]
+                : [],
+        };
     }
 
     private static ThreadPageFile File(AttachmentItemViewModel attachment, int index, Localizer localizer)

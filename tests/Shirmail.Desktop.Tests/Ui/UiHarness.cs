@@ -62,7 +62,10 @@ internal sealed class UiHarness : IDisposable
         var processor = new OperationProcessor(access, Operations, mailStore, NullLogger<OperationProcessor>.Instance);
         Sync = new SynchronizeAccount(access, mailStore, processor, NullLogger<SynchronizeAccount>.Instance);
         Watch = new WatchInbox(access, Time, NullLogger<WatchInbox>.Instance);
-        Queries = new MailQueries(mailStore, access);
+        // S/MIME keys live in the test folder; certificates are checked against the real clock (they are issued now).
+        SmimeKeys = new Shirmail.Infrastructure.Mail.Smime.FileSmimeKeyStore(Path.Combine(_directory, "smime"), Vault);
+        Smime = new Shirmail.Infrastructure.Mail.Smime.MimeKitSmime(SmimeKeys);
+        Queries = new MailQueries(mailStore, access, smime: Smime);
         Actions = new MessageActions(mailStore, Operations, processor);
         Smtp = new TestSmtp();
         Files = new TestFileDialogs();
@@ -79,7 +82,7 @@ internal sealed class UiHarness : IDisposable
         Snooze = new SnoozeMessages(mailStore, Actions, Time, NullLogger<SnoozeMessages>.Instance);
         Folders = new ManageFolders(access, mailStore, NullLogger<ManageFolders>.Instance);
         OutboxProcessor = new OutboxProcessor(Outbox, Accounts, Credentials, Smtp, mailStore, Operations, processor, NullLogger<OutboxProcessor>.Instance, Time);
-        Send = new SendMessage(drafts, Outbox, Accounts, new Shirmail.Infrastructure.Mail.MimeKitComposer(), OutboxProcessor, Time, NullLogger<SendMessage>.Instance);
+        Send = new SendMessage(drafts, Outbox, Accounts, new Shirmail.Infrastructure.Mail.MimeKitComposer(), OutboxProcessor, Time, NullLogger<SendMessage>.Instance, Smime, SmimeKeys);
         Calendar = new CalendarServices(new CalendarQueries(CalendarStore, recurrence), CalendarEvents, new CalendarSetup(CalendarStore, NullLogger<CalendarSetup>.Instance))
         {
             Reminders = new EventReminders(new CalendarQueries(CalendarStore, recurrence), CalendarStore, Time),
@@ -91,7 +94,7 @@ internal sealed class UiHarness : IDisposable
         UnsubscribeQueue = new SqliteUnsubscribeQueueStore(database);
         UnsubscribeWorker = new UnsubscribeWorker(UnsubscribeQueue, Unsubscriber, Cleanup, Accounts, Time, NullLogger<UnsubscribeWorker>.Instance) { RetryDelay = TimeSpan.FromMilliseconds(50) };
         OutboxActions = new OutboxActions(Outbox, OutboxProcessor);
-        Downloads = new AttachmentDownloads(mailStore, access);
+        Downloads = new AttachmentDownloads(mailStore, access, Smime);
         Headers = new MessageHeaders(mailStore, access);
         QuoteTexts = new LocalizedQuoteTexts { Localizer = Localizer };
         RuleMail = new RuleMail(Composer, Send, Accounts, Templates, QuoteTexts, Time, NullLogger<RuleMail>.Instance, Queries);
@@ -104,7 +107,7 @@ internal sealed class UiHarness : IDisposable
         var test = new TestAccountConnection(Probe, NullLogger<TestAccountConnection>.Instance);
         Connection = new EditAccountConnection(Accounts, Vault, Credentials, test, NullLogger<EditAccountConnection>.Instance);
         Pictures = new AccountPictures(PictureStore, PictureSource, Credentials, Vault, OAuth, Time, NullLogger<AccountPictures>.Instance);
-        ManageAccounts = new ManageAccounts(Accounts, Vault, test, NullLogger<ManageAccounts>.Instance, connection: Connection, pictures: Pictures);
+        ManageAccounts = new ManageAccounts(Accounts, Vault, test, NullLogger<ManageAccounts>.Instance, connection: Connection, pictures: Pictures, smime: SmimeKeys);
         SignIn = new OAuthSignIn(OAuth, test, Accounts, Vault, Credentials, Time, NullLogger<OAuthSignIn>.Instance);
     }
 
@@ -147,6 +150,10 @@ internal sealed class UiHarness : IDisposable
     public TestMailServer Server { get; }
 
     public TestVault Vault { get; }
+
+    public Shirmail.Infrastructure.Mail.Smime.FileSmimeKeyStore SmimeKeys { get; }
+
+    public Shirmail.Infrastructure.Mail.Smime.MimeKitSmime Smime { get; }
 
     public SqliteAccountRepository Accounts { get; }
 
@@ -247,6 +254,8 @@ internal sealed class UiHarness : IDisposable
             shell.Dispose();
         }
 
+        SmimeKeys.Dispose();
+
         // Let background UI work started by the test finish before removing its database.
         for (var i = 0; i < 20; i++)
         {
@@ -310,7 +319,7 @@ internal sealed class UiHarness : IDisposable
     }
 
     private ShellViewModel NewShell() =>
-        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts), Contacts = Contacts, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store });
+        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts), Contacts = Contacts, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store, SmimeKeys = SmimeKeys, SmimeProtector = Smime, SmimeReader = Smime });
 
     /// <summary>Registers the test account (settings in SQLite, password in the fake vault).</summary>
     public Task<Account> AddAccountAsync() => AddAccountAsync("Hélène", "helene@example.org");

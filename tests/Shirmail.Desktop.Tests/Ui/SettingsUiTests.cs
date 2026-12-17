@@ -26,7 +26,7 @@ public sealed class SettingsUiTests
         UiHarness.Run(() => shell.OpenSettingsCommand.ExecuteAsync(null));
         var settings = Assert.IsType<SettingsViewModel>(shell.OpenedSettings);
 
-        Assert.Equal(10, settings.Sections.Count);
+        Assert.Equal(11, settings.Sections.Count);
         Assert.Equal(SettingsSection.General, settings.SelectedSection!.Section);
         foreach (var section in settings.Sections)
         {

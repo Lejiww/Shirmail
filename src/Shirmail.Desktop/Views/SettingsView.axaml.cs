@@ -28,6 +28,32 @@ public sealed partial class SettingsView : UserControl, IStepBack
     public SettingsView()
     {
         InitializeComponent();
+
+        // Recording a shortcut: the keys pressed are the shortcut, never an action nor typing (Escape cancels).
+        AddHandler(KeyDownEvent, OnCaptureKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, OnCaptureText, RoutingStrategies.Tunnel);
+    }
+
+    private void OnCaptureKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel?.Shortcuts is { IsCapturing: true } shortcuts && !shortcuts.HasConflict)
+        {
+            shortcuts.CaptureKey(e.Key, e.KeyModifiers);
+            e.Handled = ShortcutCaptureKeyEndsHere(e.Key, e.KeyModifiers);
+        }
+    }
+
+    // A printable key alone waits for the character it types; anything else is used here.
+    private static bool ShortcutCaptureKeyEndsHere(Key key, KeyModifiers modifiers) =>
+        (modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 || !Shortcuts.ShortcutRules.IsPrintable(key);
+
+    private void OnCaptureText(object? sender, TextInputEventArgs e)
+    {
+        if (_viewModel?.Shortcuts is { IsCapturing: true } shortcuts && e.Text is { } text)
+        {
+            shortcuts.CaptureText(text);
+            e.Handled = true;
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)

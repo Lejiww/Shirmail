@@ -119,4 +119,10 @@ public enum IconKind
     Kinds,
     Newsletter,
     Pin,
+    Key,
+    Signature,
+    Certificate,
+    LockOpen,
+    Keyboard,
+    Palette,
 }

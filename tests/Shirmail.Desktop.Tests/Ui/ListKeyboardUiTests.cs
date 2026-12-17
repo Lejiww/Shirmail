@@ -38,12 +38,14 @@ public sealed class ListKeyboardUiTests
         var (first, second, third) = (mailbox.Messages[0], mailbox.Messages[1], mailbox.Messages[2]);
 
         window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
         UiHarness.WaitUntil(() => !mailbox.Messages.Contains(first), "the first message leaves the list");
         UiHarness.Pump();
         Assert.Same(second, mailbox.SelectedMessage);
         Assert.True(list.IsKeyboardFocusWithin);
 
         window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
         UiHarness.WaitUntil(() => !mailbox.Messages.Contains(second), "the second message leaves the list");
         UiHarness.Pump();
         Assert.Equal(count - 2, mailbox.Messages.Count);
@@ -65,6 +67,45 @@ public sealed class ListKeyboardUiTests
         UiHarness.Pump();
         Assert.True(search.IsFocused);
         Assert.False(list.IsKeyboardFocusWithin);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Delete_held_down_removes_one_message_only()
+    {
+        var (harness, shell, window, _) = Open();
+        using var __ = harness;
+        var mailbox = shell.Mailbox!;
+        var count = mailbox.Messages.Count;
+        var first = mailbox.Messages[0];
+
+        // The keyboard repeats the key while it is held: three downs, one up.
+        window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        UiHarness.WaitUntil(() => !mailbox.Messages.Contains(first), "the first message leaves the list");
+        window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        UiHarness.Pump();
+        Assert.Equal(count - 1, mailbox.Messages.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void One_press_of_a_letter_runs_its_action_once_even_with_the_key_and_the_text_events()
+    {
+        var (harness, shell, window, list) = Open();
+        using var _ = harness;
+        var message = shell.Mailbox!.Messages[0];
+        var flagged = message.IsFlagged;
+
+        // A real press: the key goes down, then the character it types. Run twice, the star would come back.
+        window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.None);
+        window.KeyTextInput("s");
+        window.KeyReleaseQwerty(PhysicalKey.S, RawInputModifiers.None);
+        UiHarness.WaitUntil(() => message.IsFlagged != flagged, "star toggled");
+        UiHarness.Pump();
+        Assert.NotEqual(flagged, message.IsFlagged);
+        Assert.True(list.IsKeyboardFocusWithin);
         window.Close();
     }
 }

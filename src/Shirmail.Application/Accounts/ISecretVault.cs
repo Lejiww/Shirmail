@@ -15,6 +15,9 @@ public enum SecretPurpose
 
     /// <summary>Key of the encrypted local database, one per user profile, not tied to an account.</summary>
     LocalDatabaseKey,
+
+    /// <summary>Key protecting the S/MIME private keys of one account (they are stored encrypted with it).</summary>
+    SmimeKeyProtection,
 }
 
 /// <summary>Identifies one secret of one account in the OS credential store.</summary>

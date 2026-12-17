@@ -35,13 +35,26 @@ public sealed partial class ShellViewModel
     {
         var open = ComposeWindows.Select(w => w.DraftId).Where(id => id.Value != 0).ToHashSet();
         var sent = 0;
+        var refused = new List<DraftId>();
         foreach (var accountId in Accounts.Select(a => a.Account.Id).ToList())
         {
-            sent += await Task.Run(() => _services.Send.SendDueScheduledAsync(accountId, open, cancellationToken), cancellationToken);
+            sent += await Task.Run(() => _services.Send.SendDueScheduledAsync(accountId, open, cancellationToken, refused), cancellationToken);
+        }
+
+        // A scheduled message that could not leave (it can no longer be signed or encrypted, a recipient is wrong)
+        // is never sent another way: it waits in the drafts, and the user is told.
+        if (refused.Count > 0)
+        {
+            Notify(_services.Localizer.Plural("compose.scheduledRefused", refused.Count));
         }
 
         if (sent == 0)
         {
+            if (refused.Count > 0 && Mailbox is { } drafts)
+            {
+                await drafts.RefreshFromCacheAsync(cancellationToken);
+            }
+
             return;
         }
 
@@ -114,13 +127,17 @@ public sealed partial class ShellViewModel
         var compose = new ComposeViewModel(account, draft, kind, _services.Composer, _services.Send, _services.Files, host, _services.Localizer, _services.HtmlEditor, _services.Recipients, _services.Contacts)
         {
             UndoSendDelay = TimeSpan.FromSeconds(_services.Preferences.Current.UndoSendSeconds),
+            Shortcuts = Shortcuts,
             Senders = [.. Accounts.Select(a => new SenderOption(a.Account))],
             // The answered message belongs to the account that received it, whatever the sender chosen afterwards.
             ArchiveReplied = key => Mailbox is { } shown ? shown.ArchiveRepliedAsync(draft.AccountId, key) : Task.CompletedTask,
             Templates = _services.Templates,
             ShowPage = host.ShowPage,
             ChooseSendTime = current => host.ChooseSendTimeAsync(_services.Time.GetLocalNow().DateTime, current, _services.Time.LocalTimeZone),
+            SmimeKeys = _services.SmimeKeys,
+            SmimeProtector = _services.SmimeProtector,
         };
+        UiTasks.Observe(compose.InitializeSmimeAsync());
         host.Compose = compose;
         compose.Closed += (_, outcome) =>
         {
@@ -145,7 +162,7 @@ public sealed partial class ShellViewModel
         }
 
         // The mailbox is looked up at each action: the account shown may change while the window stays open.
-        var window = new MessageWindowViewModel(mailbox, () => Mailbox, item, mailbox.CreateReading());
+        var window = new MessageWindowViewModel(mailbox, () => Mailbox, item, mailbox.CreateReading()) { Shortcuts = Shortcuts };
         window.CloseRequested += (_, _) =>
         {
             MessageWindows.Remove(window);

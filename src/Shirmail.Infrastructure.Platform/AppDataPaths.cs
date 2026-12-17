@@ -29,4 +29,7 @@ public sealed class AppDataPaths
 
     /// <summary>Pictures of the accounts: photos, icons of domains, images chosen by the user.</summary>
     public string PicturesDirectory => Path.Combine(Root, "pictures");
+
+    /// <summary>S/MIME certificates; private keys there are encrypted with a key held by the credential store.</summary>
+    public string SmimeDirectory => Path.Combine(Root, "smime");
 }

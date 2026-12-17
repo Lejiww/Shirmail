@@ -176,6 +176,14 @@ public sealed partial class ShellViewModel : ICalendarHost
 
     public Task<Stream?> SaveFileAsync(string title, string suggestedName, SaveFileType type) => _services.Files.SaveFileAsync(title, suggestedName, type, CancellationToken.None);
 
+    public async Task OpenLinkAsync(string address)
+    {
+        if (await LinkApproval.ApproveAsync(this, _services.Localizer, address) is { } page)
+        {
+            OpenWebRequested?.Invoke(this, page);
+        }
+    }
+
     public async Task ShowEditorAsync(EventEditorViewModel editor)
     {
         ArgumentNullException.ThrowIfNull(editor);
@@ -335,7 +343,7 @@ public sealed partial class ShellViewModel : ICalendarHost
                 : string.IsNullOrWhiteSpace(info.Name) || info.Name.Equals(account.EmailAddress, StringComparison.OrdinalIgnoreCase) ? account.EmailAddress
                 : DisplayText.Dotted(_services.Localizer, account.EmailAddress, info.Name);
             var colorKey = $"Brush.Avatar.{Math.Abs(info?.Color ?? 0) % DisplayFormat.AvatarPaletteSize}";
-            window = new EventWindowViewModel(occurrence, calendarText, colorKey, _services.Localizer, CalendarZone, () => ShowInCalendarAsync(occurrence));
+            window = new EventWindowViewModel(occurrence, calendarText, colorKey, _services.Localizer, CalendarZone, () => ShowInCalendarAsync(occurrence), OpenLinkAsync);
             window.CloseRequested += (_, _) =>
             {
                 EventWindows.Remove(window);
