@@ -9,6 +9,7 @@
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
              xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
              xmlns:html="clr-namespace:TheArtOfDev.HtmlRenderer.Avalonia;assembly=Avalonia.HtmlRenderer"
              x:Class="Shirmail.Desktop.Views.MessageContentView"
              x:DataType="vm:ReadingViewModel">
@@ -343,15 +344,19 @@
         </Button>
         <TextBlock Grid.Column="1" Name="PreviewTitle" Text="{Binding Preview.FileName, FallbackValue=''}" FontWeight="SemiBold"
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0,10,0" />
+        <!-- An image has these on the image itself, with its other tools -->
         <Button Grid.Column="2" Name="PreviewOpenButton" Classes="icon" Content="{ui:Icon OpenWindow}" Command="{Binding OpenPreviewExternallyCommand}"
+                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}"
                 AutomationProperties.Name="{l:Tr attachment.preview.openExternally}" ToolTip.Tip="{l:Tr attachment.preview.openExternally}" />
         <Button Grid.Column="3" Name="PreviewSaveButton" Classes="icon" Content="{ui:Icon Download}" Command="{Binding SavePreviewCommand}"
+                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}"
                 AutomationProperties.Name="{l:Tr attachment.preview.save}" ToolTip.Tip="{l:Tr attachment.preview.save}" />
       </Grid>
       <Border Grid.Row="1" Name="PreviewFrame" Background="{DynamicResource Brush.Html.Background}" CornerRadius="{DynamicResource Radius.Control}"
-              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+              BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" IsVisible="{Binding !Preview.IsImage, FallbackValue=True}">
         <Border Name="PreviewHost" />
       </Border>
+      <v:ImagePreviewView Grid.Row="1" Name="ImagePreview" IsVisible="{Binding Preview.IsImage, FallbackValue=False}" />
     </Grid>
     <Panel Name="FillMessage" IsVisible="{Binding !IsPreviewing}">
       <ScrollViewer Name="FillTextScroll" IsVisible="{Binding ShowTextArea}" HorizontalScrollBarVisibility="Disabled">

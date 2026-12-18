@@ -19,6 +19,15 @@ public sealed partial class MessageDetailsView : UserControl
     public MessageDetailsView()
     {
         InitializeComponent();
+        if (DeviceTraits.IsPhone)
+        {
+            // Narrow margins; what sits beside a text on a computer goes under it (styles of the "phone" class).
+            MessageDetailsCard.Classes.Add("phone");
+            DetailsHeader.Margin = new Thickness(16, 4, 16, 6);
+            DetailsTabs.Margin = new Thickness(16, 8, 16, 0);
+            DetailsTabsLine.Margin = new Thickness(16, 0);
+            DetailsBody.Margin = new Thickness(16, 14, 16, 16);
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)

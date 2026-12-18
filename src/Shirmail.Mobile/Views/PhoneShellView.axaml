@@ -1095,7 +1095,7 @@
           <Border Classes="divider" />
         </StackPanel>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,0,0,16">
+          <StackPanel Margin="0,0,0,32">
           <!-- Ticked rows: what can be done with all of them at once -->
           <StackPanel Name="PickActions" IsVisible="{Binding Mailbox.IsPicking, FallbackValue=False}">
             <!-- Opened from Move in the bottom bar: only the folders -->
@@ -1315,10 +1315,10 @@
             </StackPanel>
 
             <ScrollViewer Grid.Row="1" Name="CalendarSidebarScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsCalendarShown}">
-              <v:CalendarSidebarView Name="CalendarSidebar" DataContext="{Binding CalendarPage}" Margin="12,4,12,12" IsVisible="{Binding !$parent[TopLevel].((vm:ShellViewModel)DataContext).IsNavigationCollapsed, FallbackValue=True}" />
+              <v:CalendarSidebarView Name="CalendarSidebar" DataContext="{Binding CalendarPage}" Margin="12,4,12,32" IsVisible="{Binding !$parent[TopLevel].((vm:ShellViewModel)DataContext).IsNavigationCollapsed, FallbackValue=True}" />
             </ScrollViewer>
             <ScrollViewer Grid.Row="1" Name="NavigationScroller" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsMailShown}">
-            <StackPanel Name="NavigationContent" Margin="12,0,12,12" Spacing="2">
+            <StackPanel Name="NavigationContent" Margin="12,0,12,32" Spacing="2">
               <!-- Views over every account at once (unified): a section of its own, folded like an account -->
               <StackPanel Name="ViewsSection" Spacing="2" IsVisible="{Binding HasSeveralAccounts}">
                 <Button Name="UnifiedHeader" Classes="icon navButton accountHeader" Width="NaN" Height="{DynamicResource Size.NavItem}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6,0,10,0"

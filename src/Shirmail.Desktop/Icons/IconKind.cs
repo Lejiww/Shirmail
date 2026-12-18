@@ -125,4 +125,8 @@ public enum IconKind
     LockOpen,
     Keyboard,
     Palette,
+    ZoomIn,
+    ZoomOut,
+    FitImage,
+    RotateRight,
 }

@@ -211,6 +211,15 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
     [RelayCommand]
     private void ShowTab(CleanupTab tab) => Tab = tab;
 
+    /// <summary>The result of a task belongs to its section: another section opens without it.</summary>
+    partial void OnTabChanged(CleanupTab value)
+    {
+        if (!IsWorking)
+        {
+            ResultText = string.Empty;
+        }
+    }
+
     // ---- Work in progress and results ----
 
     [ObservableProperty]

@@ -292,10 +292,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 }
 
-/// <summary>An attachment shown in place of the message body: a temporary copy, shown by a locked web view.</summary>
-public sealed record AttachmentPreview(AttachmentItemViewModel Item, Uri Address)
+/// <summary>
+/// An attachment shown in place of the message body: an image, decoded and shown by the application (no copy on
+/// disk), or a temporary copy shown by a locked web view.
+/// </summary>
+public sealed record AttachmentPreview(AttachmentItemViewModel Item, Uri? Address, ViewedImage? Image = null)
 {
     public string FileName => Item.FileName;
+
+    public bool IsImage => Image is not null;
 
     /// <summary>The reading pane of the message it belongs to, when not the one showing it (a conversation).</summary>
     public ReadingViewModel? Source { get; init; }

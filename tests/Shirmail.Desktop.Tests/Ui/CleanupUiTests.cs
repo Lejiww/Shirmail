@@ -259,6 +259,24 @@ public sealed class CleanupUiTests
     }
 
     [AvaloniaFact]
+    public void The_result_of_a_section_is_not_shown_in_another()
+    {
+        var (harness, shell, window) = Open();
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenCleanupCommand.ExecuteAsync(null));
+        var page = Assert.IsType<CleanupViewModel>(shell.Overlay);
+        page.ShowTabCommand.Execute(CleanupTab.OldMail);
+        // The messages are less than two years old: nothing is older than the longest age offered.
+        page.SelectedAge = page.Ages.MaxBy(a => a.Value)!;
+        UiHarness.Run(() => page.FindOldCommand.ExecuteAsync(null));
+        Assert.Equal(harness.Localizer["cleanup.nothing"], page.ResultText);
+
+        page.ShowTabCommand.Execute(CleanupTab.Large);
+        Assert.Equal(string.Empty, page.ResultText);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Every_match_of_a_search_goes_to_the_trash_at_once()
     {
         var (harness, shell, window) = Open();

@@ -433,6 +433,7 @@ public sealed partial class MessageContentView : UserControl
     {
         var overlay = IsCovered(_shell);
         var previewing = _reading?.IsPreviewing == true;
+        var webPreview = previewing && _reading?.Preview?.IsImage != true;
         if (_web is not null)
         {
             _web.IsVisible = !overlay && !previewing;
@@ -441,7 +442,7 @@ public sealed partial class MessageContentView : UserControl
 
         if (_previewWeb is not null)
         {
-            _previewWeb.IsVisible = !overlay && previewing;
+            _previewWeb.IsVisible = !overlay && webPreview;
             HtmlEditorSupport.SetEngineVisible(_previewWeb, _previewWeb.IsEffectivelyVisible);
         }
     }
@@ -456,6 +457,13 @@ public sealed partial class MessageContentView : UserControl
 
         _previewAddress = _reading?.Preview?.Address;
         UpdateNativeVisibility();
+        if (_reading?.Preview is { IsImage: true })
+        {
+            // Shown by the application: the web view of an earlier preview lets its file go.
+            _previewWeb?.Navigate(new Uri("about:blank"));
+            return;
+        }
+
         if (_reading?.WebView is not { ProfileDirectory: { } profile })
         {
             return;

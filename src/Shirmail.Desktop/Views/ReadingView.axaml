@@ -257,7 +257,8 @@
 
         <!-- Subject + position -->
         <Grid Grid.Row="1" Name="TitleRow" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="24,18,16,0">
-          <TextBlock Name="ReadingSubject" Classes="readingTitle" Text="{Binding Reading.Message.Subject, FallbackValue=''}" VerticalAlignment="Center" MaxLines="3" />
+          <TextBlock Name="ReadingSubject" Classes="readingTitle" Text="{Binding Reading.Message.Subject, FallbackValue=''}" VerticalAlignment="Center" MaxLines="3"
+                     TextTrimming="CharacterEllipsis" Background="Transparent" />
           <TextBlock Grid.Column="1" Name="PositionText" Classes="secondary" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="16,0,6,0" />
           <Button Grid.Column="2" Name="PreviousButton" Classes="icon" Command="{Binding SelectPreviousCommand}" Content="{ui:Icon Previous}"
                   AutomationProperties.Name="{l:Tr reading.previous}" ToolTip.Tip="{l:Tr reading.previous}" />

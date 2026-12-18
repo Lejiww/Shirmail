@@ -44,7 +44,8 @@ public sealed partial class AccountsView : UserControl
 
     /// <summary>
     /// Narrow (a phone): "Add an account" takes a line of its own, as wide as the page, above the two arrows;
-    /// beside them it would run out of the screen with a long text or large letters.
+    /// beside them it would run out of the screen with a long text or large letters. Each account keeps its gear
+    /// without the word beside it, so that its name and address are not cut short.
     /// </summary>
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
@@ -56,6 +57,8 @@ public sealed partial class AccountsView : UserControl
         }
 
         _narrow = narrow;
+        AccountsCard.Classes.Set("narrow", narrow);
+        AccountsPageHeader.Margin = narrow ? new Thickness(16, 4, 16, 8) : new Thickness(28, 22, 18, 8);
         AccountsPageFooter.RowDefinitions = narrow ? new RowDefinitions("Auto,10,Auto") : new RowDefinitions("Auto");
         Grid.SetColumn(AccountsPageAdd, narrow ? 0 : 2);
         Grid.SetColumnSpan(AccountsPageAdd, narrow ? 3 : 1);

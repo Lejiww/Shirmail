@@ -188,7 +188,7 @@
             <!-- What the entries act on: filled when the menu opens -->
             <ContentControl DockPanel.Dock="Top" Name="PhoneMenuHeader" IsVisible="False" />
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="0,4,0,16"
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" Margin="0,4,0,32"
                               KeyboardNavigation.TabNavigation="Continue" Grid.IsSharedSizeScope="True" />
             </ScrollViewer>
           </DockPanel>

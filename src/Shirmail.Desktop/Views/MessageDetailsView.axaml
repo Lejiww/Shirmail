@@ -44,13 +44,61 @@
       <Setter Property="FontFamily" Value="Consolas,Menlo,DejaVu Sans Mono,monospace" />
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
     </Style>
+    <Style Selector="StackPanel.hopWhen > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <!-- Beside a text on a computer: the columns are set here, so that a phone can move these under it -->
+    <Style Selector="StackPanel#DetailsSaveBar">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Margin" Value="12,2,8,0" />
+    </Style>
+    <Style Selector="StackPanel.checkHint">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <Style Selector="SelectableTextBlock.identityValue">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="StackPanel.hopWhen">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+
+    <!-- A phone: narrow margins, and what sits beside a text on a computer goes under it -->
+    <Style Selector="Border#MessageDetailsCard.phone StackPanel#DetailsSaveBar">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="Border#MessageDetailsCard.phone StackPanel.checkHint">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style Selector="Border#MessageDetailsCard.phone SelectableTextBlock.identityValue">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="Border#MessageDetailsCard.phone StackPanel.hopWhen">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Border#MessageDetailsCard.phone StackPanel.hopWhen > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
   </UserControl.Styles>
 
   <Border Name="MessageDetailsCard" Classes="card dialogCard" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr details.title}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <Grid RowDefinitions="Auto,Auto,*">
       <!-- Title, subject, close -->
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="28,22,18,6">
+      <Grid Name="DetailsHeader" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="28,22,18,6">
         <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top" Margin="0,0,12,0">
           <ContentControl Content="{ui:Icon Shield, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
@@ -59,7 +107,7 @@
           <TextBlock Classes="secondary" Text="{Binding Subject}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <!-- Save the complete report: JSON or text, the user's choice -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top" Margin="12,2,8,0">
+        <StackPanel Name="DetailsSaveBar" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
           <StackPanel.IsVisible>
             <MultiBinding Converter="{x:Static BoolConverters.And}">
               <Binding Path="IsLoaded" />
@@ -90,14 +138,14 @@
       </Grid>
 
       <!-- Tabs -->
-      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="28,8,28,0">
+      <StackPanel Name="DetailsTabs" Grid.Row="1" Orientation="Horizontal" Margin="28,8,28,0">
         <Button Name="DetailsSummaryTab" Classes="tab" Classes.current="{Binding IsSummaryTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Summary}" Content="{l:Tr details.tab.summary}" />
         <Button Name="DetailsRouteTab" Classes="tab" Classes.current="{Binding IsRouteTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Route}" Content="{l:Tr details.tab.route}" />
         <Button Name="DetailsHeadersTab" Classes="tab" Classes.current="{Binding IsHeadersTab}" Command="{Binding ShowTabCommand}" CommandParameter="{x:Static vm:MessageDetailsTab.Headers}" Content="{l:Tr details.tab.headers}" />
       </StackPanel>
-      <Border Grid.Row="1" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
+      <Border Name="DetailsTabsLine" Grid.Row="1" Classes="divider" VerticalAlignment="Bottom" Margin="28,0" />
 
-      <Panel Grid.Row="2" Margin="28,14,28,22">
+      <Panel Name="DetailsBody" Grid.Row="2" Margin="28,14,28,22">
         <StackPanel Name="DetailsLoading" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoading}">
           <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Status}" IsVisible="{Binding IsLoading}" Foreground="{DynamicResource Brush.Primary}" HorizontalAlignment="Center" />
           <TextBlock Classes="secondary" Text="{l:Tr details.loading}" HorizontalAlignment="Center" />
@@ -150,13 +198,13 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AuthCheckRowViewModel">
                   <Border Classes="panel" Margin="0,0,0,6" Padding="14,10">
-                    <Grid ColumnDefinitions="72,Auto,*">
+                    <Grid ColumnDefinitions="72,Auto,*" RowDefinitions="Auto,Auto">
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Top" ToolTip.Tip="{Binding Hint}" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" MinWidth="130" Margin="0,0,12,0">
                         <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Small}" c:ThemeBrush.Foreground="{Binding BrushKey}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding ResultText}" FontWeight="SemiBold" c:ThemeBrush.Foreground="{Binding BrushKey}" VerticalAlignment="Center" />
                       </StackPanel>
-                      <StackPanel Grid.Column="2" Spacing="2">
+                      <StackPanel Classes="checkHint" Spacing="2">
                         <TextBlock Classes="secondary" Text="{Binding Hint}" TextWrapping="Wrap" />
                         <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
                         <SelectableTextBlock Classes="caption" Text="{Binding Comment}" IsVisible="{Binding HasComment}" TextWrapping="Wrap" />
@@ -173,9 +221,9 @@
               <ItemsControl Name="DetailsIdentity" ItemsSource="{Binding Identity}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:IdentityRowViewModel">
-                    <Grid ColumnDefinitions="170,*" Margin="0,3">
+                    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" Margin="0,3">
                       <TextBlock Classes="secondary" Text="{Binding Label}" TextWrapping="Wrap" Margin="0,0,12,0" />
-                      <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                      <SelectableTextBlock Classes="identityValue" Text="{Binding Value}" TextWrapping="Wrap" />
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -211,7 +259,7 @@
                       </Grid>
                       <Expander Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Step}">
                         <Expander.Header>
-                          <Grid ColumnDefinitions="*,Auto">
+                          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                             <StackPanel Spacing="2">
                               <TextBlock Text="{Binding FromText}" FontWeight="SemiBold" TextWrapping="Wrap" />
                               <TextBlock Classes="secondary" Text="{Binding ByText}" TextWrapping="Wrap" />
@@ -220,10 +268,10 @@
                                 <TextBlock Classes="caption" Text="{Binding EncryptionText}" VerticalAlignment="Center" />
                               </StackPanel>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="2" Margin="12,0,0,0" HorizontalAlignment="Right">
-                              <TextBlock Classes="caption" Text="{Binding Step}" HorizontalAlignment="Right" />
-                              <TextBlock Classes="caption" Text="{Binding DateText}" HorizontalAlignment="Right" />
-                              <TextBlock Classes="caption" Text="{Binding DelayText}" IsVisible="{Binding HasDelay}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            <StackPanel Classes="hopWhen" Spacing="2">
+                              <TextBlock Classes="caption" Text="{Binding Step}" />
+                              <TextBlock Classes="caption" Text="{Binding DateText}" />
+                              <TextBlock Classes="caption" Text="{Binding DelayText}" IsVisible="{Binding HasDelay}" FontWeight="SemiBold" />
                             </StackPanel>
                           </Grid>
                         </Expander.Header>

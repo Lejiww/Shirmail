@@ -703,7 +703,7 @@ public sealed partial class PhoneShellView : UserControl
         page.Height = _topLevel.Bounds.Height;
         page.MaxWidth = double.PositiveInfinity;
         page.MaxHeight = double.PositiveInfinity;
-        ((TemplatedControl)page).Padding = Root.Margin;
+        ((TemplatedControl)page).Padding = MenuPagePadding();
         // Each opening starts at the top of the menu, not where the last one was left scrolled.
         if (page.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } scroller)
         {
@@ -735,6 +735,17 @@ public sealed partial class PhoneShellView : UserControl
             back.Click -= OnMenuPageBack;
             back.Click += OnMenuPageBack;
         }
+    }
+
+    /// <summary>
+    /// A menu page starts under the status bar but runs down behind the gesture bar (or the buttons), whatever the
+    /// shell's own margins: its last entry stays clear of it.
+    /// </summary>
+    private Thickness MenuPagePadding()
+    {
+        var margin = Root.Margin;
+        var bars = _topLevel?.InsetsManager?.SafeAreaPadding ?? default;
+        return new Thickness(margin.Left, margin.Top, margin.Right, Math.Max(margin.Bottom, bars.Bottom));
     }
 
     // The head of a menu page: the message, the messages ticked, the folder or the account its entries act on.

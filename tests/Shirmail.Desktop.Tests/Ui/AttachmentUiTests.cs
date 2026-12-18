@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Shirmail.Application.Accounts;
@@ -147,7 +148,7 @@ public sealed class AttachmentUiTests
         Assert.True(reading.IsPreviewing);
         Assert.Equal("Devis.pdf", reading.Preview!.FileName);
         var copy = Assert.Single(harness.Files.Created);
-        Assert.Equal(copy.Key, reading.Preview.Address.LocalPath);
+        Assert.Equal(copy.Key, reading.Preview.Address!.LocalPath);
         Assert.Equal("content of part 2", System.Text.Encoding.UTF8.GetString(copy.Value.ToArray()));
         Assert.Empty(harness.Files.Launched);
 
@@ -155,6 +156,98 @@ public sealed class AttachmentUiTests
         reading.ClosePreviewCommand.Execute(null);
         Assert.False(reading.IsPreviewing);
         Assert.Equal([copy.Key], harness.Files.DeletedPreviews);
+        window.Close();
+    }
+
+    /// <summary>A real PNG of <paramref name="width"/> by <paramref name="height"/> pixels: a frame around a centre.</summary>
+    private static byte[] Png(int width, int height)
+    {
+        using var image = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(width, height));
+        using (var context = image.CreateDrawingContext())
+        {
+            context.FillRectangle(Avalonia.Media.Brushes.SteelBlue, new Avalonia.Rect(0, 0, width, height));
+            context.FillRectangle(Avalonia.Media.Brushes.Orange, new Avalonia.Rect(width / 4.0, height / 4.0, width / 2.0, height / 2.0));
+        }
+
+        using var stream = new MemoryStream();
+        image.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        return stream.ToArray();
+    }
+
+    [AvaloniaFact]
+    public void Opening_an_image_shows_it_in_place_of_the_message_with_its_tools_on_it()
+    {
+        var png = Png(2400, 1600);
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Photo.png", "image/png", png.Length, "2"));
+        using var _ = harness;
+        harness.Server.PartContents["2"] = png;
+        using var reading = WebReading(mailbox);
+
+        UiHarness.Run(() => reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments.Single()));
+
+        // Decoded in memory and shown by the application: no copy on disk, no other application.
+        var preview = Assert.IsType<AttachmentPreview>(reading.Preview);
+        Assert.True(preview.IsImage);
+        Assert.Null(preview.Address);
+        Assert.Empty(harness.Files.Created);
+        Assert.Empty(harness.Files.Launched);
+        Assert.Equal(new Avalonia.PixelSize(2400, 1600), preview.Image!.Original);
+        window.Close();
+
+        // The preview as the body of the reading pane shows it (headless, the pane has no web layout).
+        var frame = new Avalonia.Controls.Window { Width = 900, Height = 640, Content = new Views.ImagePreviewView { DataContext = reading } };
+        frame.Show();
+        UiHarness.Settle(200);
+
+        // The whole image in its frame, and its tools on it.
+        var viewer = frame.GetVisualDescendants().OfType<Controls.ImageViewer>().Single(v => v.IsEffectivelyVisible);
+        Assert.True(viewer.IsFitted);
+        Assert.InRange(viewer.Zoom, 0.01, 0.99);
+        Assert.False(viewer.CanPan);
+        var tools = UiHarness.Find<Avalonia.Controls.Border>(frame, "ImageTools");
+        Assert.True(tools.IsEffectivelyVisible);
+        var toolsAt = tools.TranslatePoint(default, viewer)!.Value;
+        Assert.True(toolsAt.X >= 0 && toolsAt.Y >= 0 && toolsAt.X + tools.Bounds.Width <= viewer.Bounds.Width && toolsAt.Y + tools.Bounds.Height <= viewer.Bounds.Height,
+            "the tools lie on the image");
+        var zoomText = UiHarness.Find<Avalonia.Controls.TextBlock>(frame, "ImageZoomText");
+        Assert.Equal(harness.Localizer.Format("image.zoom", ("percent", Math.Round(viewer.Zoom * 100).ToString("N0", harness.Localizer.Culture))), zoomText.Text);
+        UiHarness.Capture(frame, "image-preview-fit");
+
+        // Zoom in, real size (the image now overflows and moves), whole again, a quarter turn.
+        var fitted = viewer.Zoom;
+        UiHarness.Find<Avalonia.Controls.Button>(frame, "ImageZoomIn").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        Assert.Equal(fitted * Controls.ImageViewer.Step, viewer.Zoom, 6);
+        Assert.False(viewer.IsFitted);
+        viewer.ShowActualSize();
+        Assert.Equal(1, viewer.Zoom);
+        Assert.True(viewer.CanPan);
+        Assert.Equal(harness.Localizer.Format("image.zoom", ("percent", "100")), zoomText.Text);
+        UiHarness.Capture(frame, "image-preview-actual");
+        viewer.Fit();
+        Assert.Equal(fitted, viewer.Zoom, 6);
+        viewer.RotateClockwise();
+        Assert.Equal(90, viewer.Rotation);
+        Assert.True(viewer.IsFitted);
+
+        // Back to the message: nothing to delete, the image is released.
+        reading.ClosePreviewCommand.Execute(null);
+        Assert.False(reading.IsPreviewing);
+        Assert.Empty(harness.Files.DeletedPreviews);
+        frame.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_image_that_cannot_be_read_goes_to_the_web_view_as_before()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("broken.jpg", "image/jpeg", 20, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+
+        UiHarness.Run(() => reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments.Single()));
+
+        Assert.True(reading.IsPreviewing);
+        Assert.False(reading.Preview!.IsImage);
+        Assert.Single(harness.Files.Created);
         window.Close();
     }
 

@@ -17,6 +17,10 @@ public sealed partial class ReadingView : UserControl
     private bool _narrow;
     private Dictionary<Control, Thickness>? _wideMargins;
 
+    /// <summary>A long subject shows its first lines; a tap on it shows it whole, until another message opens.</summary>
+    private const int SubjectLines = 3;
+    private bool _subjectWhole;
+
     public ReadingView()
     {
         InitializeComponent();
@@ -33,6 +37,15 @@ public sealed partial class ReadingView : UserControl
             // Labels under the icons as long as they fit; the icons alone in a narrow pane.
             ActionBar.SizeChanged += (_, e) => ActionBar.Classes.Set("labelled", e.NewSize.Width >= LabelledBarWidth);
         }
+
+        ReadingSubject.Tapped += (_, _) => ShowWholeSubject(!_subjectWhole);
+        ReadingSubject.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBlock.TextProperty)
+            {
+                ShowWholeSubject(false);
+            }
+        };
 
         if (!DeviceTraits.IsPhone && MoreButton.Flyout is MenuFlyout more)
         {
@@ -69,7 +82,7 @@ public sealed partial class ReadingView : UserControl
         PhoneActions.Children.Add(MoreButton);
         ActionButtons.IsVisible = false;
         PhoneActions.IsVisible = true;
-        ReadingSubject.FontSize = 20;
+        ReadingSubject.FontSize = 18;
 
     }
 
@@ -98,20 +111,24 @@ public sealed partial class ReadingView : UserControl
             InvitationCard.Margin = new Thickness(16, 4, 16, 6);
             WebBody.Margin = new Thickness(8, 0, 8, 0);
             WebReplyBar.Margin = new Thickness(16, 10, 16, 6);
-            // The position and its arrows on a line of their own, above: the subject keeps the whole width, in full.
+            // The position and its arrows on a line of their own, above: the subject keeps the whole width.
             Grid.SetRow(ReadingSubject, 1);
             Grid.SetColumnSpan(ReadingSubject, 4);
-            ReadingSubject.MaxLines = 0;
         }
         else
         {
             Grid.SetRow(ReadingSubject, 0);
             Grid.SetColumnSpan(ReadingSubject, 1);
-            ReadingSubject.MaxLines = 3;
             foreach (var (control, margin) in _wideMargins)
             {
                 control.Margin = margin;
             }
         }
+    }
+
+    private void ShowWholeSubject(bool whole)
+    {
+        _subjectWhole = whole;
+        ReadingSubject.MaxLines = whole ? 0 : SubjectLines;
     }
 }

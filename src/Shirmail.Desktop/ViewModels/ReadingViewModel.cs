@@ -410,6 +410,12 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
         var previewsPdf = WebView?.ShowsPdf ?? false;
         var mode = AttachmentOpening.ModeOf(item.Attachment, previewsPdf);
+        if (mode == AttachmentOpenMode.Preview && UsesWebView && ShowsImagesItself && ImagePreviews.IsViewable(item.FileName)
+            && await PreviewImageAsync(item, message))
+        {
+            return;
+        }
+
         if (mode == AttachmentOpenMode.Preview && UsesWebView && AttachmentOpening.PreviewFileName(item.Attachment, previewsPdf) is { } previewName)
         {
             await PreviewAttachmentAsync(item, message, previewName);
@@ -436,6 +442,12 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     public bool IsPreviewing => Preview is not null;
 
+    /// <summary>
+    /// Images open in the application's own viewer, with its tools (zoom, turn); a phone keeps the web view, which
+    /// zooms under two fingers.
+    /// </summary>
+    public bool ShowsImagesItself { get; init; } = !DeviceTraits.IsPhone;
+
     /// <summary>Back to the message from an attachment preview.</summary>
     [RelayCommand]
     private void ClosePreview()
@@ -446,7 +458,11 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         }
 
         Preview = null;
-        _files.DeletePreviewFile(preview.Address.LocalPath);
+        preview.Image?.Dispose();
+        if (preview.Address is { } address)
+        {
+            _files.DeletePreviewFile(address.LocalPath);
+        }
     }
 
     /// <summary>The previewed attachment, in the system's default application instead.</summary>
@@ -458,6 +474,57 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task SavePreviewAsync() =>
         Preview is { } preview ? (preview.Source ?? this).SaveAttachmentCommand.ExecuteAsync(preview.Item) : Task.CompletedTask;
+
+    /// <summary>
+    /// An image read into memory and decoded, shown by the viewer. False when it cannot be shown so (a damaged file, a
+    /// size it does not announce): the web view, or the system, opens it instead.
+    /// </summary>
+    private async Task<bool> PreviewImageAsync(AttachmentItemViewModel item, MessageItemViewModel message)
+    {
+        if (item.Attachment.Size > ImagePreviews.MaxBytes)
+        {
+            return false;
+        }
+
+        var target = _previewTarget ?? this;
+        var shown = target.Message;
+        byte[] content;
+        try
+        {
+            using var buffer = new MemoryStream();
+            if (!(await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, buffer, CancellationToken.None)).Succeeded)
+            {
+                _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
+                return true;
+            }
+
+            content = buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
+            return true;
+        }
+
+        var image = content.Length <= ImagePreviews.MaxBytes ? await Task.Run(() => PictureImages.DecodeForViewing(content)) : null;
+        if (image is null)
+        {
+            return false;
+        }
+
+        // The user moved to another message during the download: the preview no longer belongs here.
+        if (ReferenceEquals(Message, message) && ReferenceEquals(target.Message, shown))
+        {
+            target.ClosePreview();
+            target.Preview = new AttachmentPreview(item, null, image) { Source = this };
+        }
+        else
+        {
+            image.Dispose();
+        }
+
+        return true;
+    }
 
     private async Task PreviewAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, string previewName)
     {

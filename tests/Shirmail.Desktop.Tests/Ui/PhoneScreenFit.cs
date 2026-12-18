@@ -72,6 +72,31 @@ internal static class PhoneScreenFit
         return problems;
     }
 
+    /// <summary>Texts of <paramref name="page"/> drawn over one another, described.</summary>
+    public static List<string> Overlaps(Window window, Visual page)
+    {
+        var texts = page.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.IsEffectivelyVisible && t.Bounds.Width > 0 && t.Bounds.Height > 0 && !string.IsNullOrWhiteSpace(t.Text) && !t.Classes.Contains("icon"))
+            .Select(t => (Text: t, At: t.TranslatePoint(default, window)))
+            .Where(t => t.At is not null)
+            .Select(t => (t.Text, Area: new Rect(t.At!.Value, new Size(Math.Min(t.Text.Bounds.Width, t.Text.TextLayout.Width + t.Text.Padding.Left + t.Text.Padding.Right), t.Text.Bounds.Height))))
+            .ToList();
+        var problems = new List<string>();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            for (var j = i + 1; j < texts.Count; j++)
+            {
+                var common = texts[i].Area.Intersect(texts[j].Area);
+                if (common.Width > 2 && common.Height > 2)
+                {
+                    problems.Add($"{Describe(texts[i].Text)} overlaps {Describe(texts[j].Text)}");
+                }
+            }
+        }
+
+        return problems;
+    }
+
     /// <summary>The window grows until its pages show all they hold: one capture then shows a whole page.</summary>
     public static void ShowWhole(Window window, double maximum = 7000)
     {

@@ -1,0 +1,74 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  An image attachment opened in place of the message: the image, and its tools on the image itself
+  (zoom, whole image, real size, turn, open, save) in a bar floating at its bottom.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.ImagePreviewView"
+             x:DataType="vm:ReadingViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border#ImageTools">
+      <Setter Property="Opacity" Value="0.94" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border#ImageTools:pointerover">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Border#ImageTools Button.icon">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector="Button#ImageZoomValue">
+      <Setter Property="MinWidth" Value="64" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Name="ImageFrame" Background="{DynamicResource Brush.Surface.App}" CornerRadius="{DynamicResource Radius.Control}" ClipToBounds="True"
+          BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+    <Panel>
+      <c:ImageViewer Name="Viewer" Source="{Binding Preview.Image.Bitmap, FallbackValue={x:Null}}"
+                     OriginalSize="{Binding Preview.Image.Original}"
+                     AutomationProperties.Name="{Binding Preview.FileName, FallbackValue=''}" />
+
+      <!-- The tools of the image, on the image -->
+      <Border Name="ImageTools" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,16" Padding="6,4"
+              Background="{DynamicResource Brush.Surface.Card}" CornerRadius="{DynamicResource Radius.Menu}" BoxShadow="{DynamicResource Shadow.Menu}">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Name="ImageZoomOut" Classes="icon" Content="{ui:Icon ZoomOut}" Click="OnZoomOut"
+                  AutomationProperties.Name="{l:Tr image.zoomOut}" ToolTip.Tip="{l:Tr image.zoomOut.tip}" />
+          <Button Name="ImageZoomValue" Click="OnActualSize" AutomationProperties.Name="{l:Tr image.actualSize}" ToolTip.Tip="{l:Tr image.actualSize.tip}">
+            <TextBlock Name="ImageZoomText" FontWeight="Medium" HorizontalAlignment="Center" />
+          </Button>
+          <Button Name="ImageZoomIn" Classes="icon" Content="{ui:Icon ZoomIn}" Click="OnZoomIn"
+                  AutomationProperties.Name="{l:Tr image.zoomIn}" ToolTip.Tip="{l:Tr image.zoomIn.tip}" />
+          <Border Classes="divider" Width="1" Height="20" Margin="6,0" VerticalAlignment="Center" />
+          <Button Name="ImageFit" Classes="icon" Content="{ui:Icon FitImage}" Click="OnFit"
+                  AutomationProperties.Name="{l:Tr image.fit}" ToolTip.Tip="{l:Tr image.fit.tip}" />
+          <Button Name="ImageRotate" Classes="icon" Content="{ui:Icon RotateRight}" Click="OnRotate"
+                  AutomationProperties.Name="{l:Tr image.rotate}" ToolTip.Tip="{l:Tr image.rotate.tip}" />
+          <Border Classes="divider" Width="1" Height="20" Margin="6,0" VerticalAlignment="Center" />
+          <Button Name="ImageOpen" Classes="icon" Content="{ui:Icon OpenWindow}" Command="{Binding OpenPreviewExternallyCommand}"
+                  AutomationProperties.Name="{l:Tr attachment.preview.openExternally}" ToolTip.Tip="{l:Tr attachment.preview.openExternally}" />
+          <Button Name="ImageSave" Classes="icon" Content="{ui:Icon Download}" Command="{Binding SavePreviewCommand}"
+                  AutomationProperties.Name="{l:Tr attachment.preview.save}" ToolTip.Tip="{l:Tr attachment.preview.save}" />
+        </StackPanel>
+      </Border>
+    </Panel>
+  </Border>
+</UserControl>

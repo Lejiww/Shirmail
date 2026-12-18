@@ -31,6 +31,35 @@ public static class PictureImages
         }
     }
 
+    /// <summary>Longest side of an image decoded for viewing: sharp on a large screen, bounded in memory.</summary>
+    public const int ViewSize = 4096;
+
+    /// <summary>
+    /// An image received, for viewing: decoded at its own size, or at most <see cref="ViewSize"/> pixels on its
+    /// longest side, with the size its file announces (the zoom is measured against it). Null when the header gives
+    /// no size or the image cannot be read.
+    /// </summary>
+    public static ViewedImage? DecodeForViewing(byte[] content)
+    {
+        if (ImageDimensions.Read(content) is not { } original)
+        {
+            return null;
+        }
+
+        try
+        {
+            var longest = Math.Max(original.Width, original.Height);
+            var width = longest <= ViewSize ? original.Width : Math.Max(1, (int)((long)original.Width * ViewSize / longest));
+            using var stream = new MemoryStream(content, writable: false);
+            var bitmap = Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.HighQuality);
+            return new ViewedImage(bitmap, original);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Longest side of an image decoded for cropping.</summary>
     public const int CropSize = 1600;
 
@@ -59,4 +88,10 @@ public static class PictureImages
             return null;
         }
     }
+}
+
+/// <summary>An image decoded for viewing, and the size in pixels of the original.</summary>
+public sealed record ViewedImage(Bitmap Bitmap, Avalonia.PixelSize Original) : IDisposable
+{
+    public void Dispose() => Bitmap.Dispose();
 }

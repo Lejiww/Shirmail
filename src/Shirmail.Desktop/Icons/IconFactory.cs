@@ -133,6 +133,10 @@ public static class IconFactory
         [IconKind.LockOpen] = new(0xf3c1, IconStyle.Solid),
         [IconKind.Keyboard] = new(0xf11c, IconStyle.Regular),
         [IconKind.Palette] = new(0xf53f, IconStyle.Solid),
+        [IconKind.ZoomIn] = new(0xf00e, IconStyle.Solid),
+        [IconKind.ZoomOut] = new(0xf010, IconStyle.Solid),
+        [IconKind.FitImage] = new(0xf065, IconStyle.Solid),
+        [IconKind.RotateRight] = new(0xf01e, IconStyle.Solid),
     };
 
     /// <summary>
