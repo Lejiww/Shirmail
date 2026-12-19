@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
@@ -82,6 +84,31 @@ public sealed class RuleSortingUiTests
         Assert.Equal("Factures", mailbox.SelectedFolder?.Folder.Name);
         Assert.False(mailbox.HasSortedFolders);
         UiHarness.WaitUntil(() => mailbox.Messages.Count(m => m.Summary.Subject.StartsWith("Facture 12", StringComparison.Ordinal)) == 2, "the sorted mail in its folder");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_empty_folder_says_so_under_the_banner_not_on_it()
+    {
+        var (harness, shell, window) = OpenWithRule();
+        using var _ = harness;
+
+        harness.Server["INBOX"].Add("EDF", "factures@edf.example.org", "Facture 12", "Votre facture.", UiHarness.Now.AddMinutes(5), messageId: "<f12@edf.example.org>");
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+
+        var mailbox = shell.Mailbox!;
+        Assert.True(mailbox.HasSortedFolders);
+        mailbox.SelectedFolder = mailbox.SystemFolders.Concat(mailbox.UserFolders).First(f => f.Folder.TotalCount == 0 && f.Folder.Name != "Factures");
+        UiHarness.WaitUntil(() => mailbox.IsEmpty && !mailbox.ShowsFolderLoader, "an empty folder shown");
+        UiHarness.Pump();
+
+        var banner = UiHarness.Find<Border>(window, "SortedByRulesBanner");
+        var empty = UiHarness.Find<TextBlock>(window, "EmptyFolderText");
+        Assert.True(banner.IsVisible);
+        Assert.True(empty.IsVisible);
+        var bannerBottom = banner.TranslatePoint(new Point(0, banner.Bounds.Height), window)!.Value.Y;
+        var emptyTop = empty.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+        Assert.True(emptyTop >= bannerBottom, $"the empty text ({emptyTop}) starts under the banner ({bannerBottom})");
         window.Close();
     }
 

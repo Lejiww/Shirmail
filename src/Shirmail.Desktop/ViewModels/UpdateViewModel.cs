@@ -70,19 +70,21 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText), nameof(IsAttention), nameof(AttentionText), nameof(ShowsDownload), nameof(ShowsInstall), nameof(ShowsPage), nameof(ShowsManualHint), nameof(ShowsAuthorizationHint), nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(IsBannerShown), nameof(ShowsNavReminder), nameof(BannerText), nameof(BannerHint), nameof(BannerActionText), nameof(ShowsBannerAction), nameof(ShowsBannerProgress))]
     [NotifyCanExecuteChangedFor(nameof(CheckCommand))]
     public partial UpdateStage Stage { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(BannerText), nameof(BannerHint))]
     public partial UpdateProblem Problem { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText), nameof(ShowsDownload), nameof(ShowsPage), nameof(ShowsManualHint))]
+    [NotifyPropertyChangedFor(nameof(IsBannerShown), nameof(ShowsNavReminder), nameof(BannerText), nameof(BannerHint), nameof(BannerActionText))]
     public partial AppRelease? Release { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(BannerText))]
     public partial int ProgressPercent { get; private set; }
 
     /// <summary>This copy of Shirmail can download and install a new version by itself.</summary>
@@ -112,8 +114,99 @@ public sealed partial class UpdateViewModel : ObservableObject
     public bool ShowsAuthorizationHint => Stage == UpdateStage.Ready && _updates.Style == UpdateInstallStyle.SystemPassword;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(InstallCommand))]
+    [NotifyCanExecuteChangedFor(nameof(InstallCommand), nameof(UpdateNowCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsBannerAction))]
     public partial bool IsInstalling { get; private set; }
+
+    // ---- The banner above the window: the new version, what installing does, and one button to do it ----
+
+    /// <summary>The version the user put off with "Later": the banner comes back for a newer one, or at the next start.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBannerShown), nameof(ShowsNavReminder))]
+    private partial Version? PutOff { get; set; }
+
+    /// <summary>The download was started from the banner: its progress and its outcome are shown there.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBannerShown), nameof(ShowsNavReminder))]
+    private partial bool IsQuickUpdate { get; set; }
+
+    public bool IsBannerShown => Release is { } release && !Equals(PutOff, release.Version)
+        && (IsAttention || IsQuickUpdate && Stage is UpdateStage.Downloading or UpdateStage.Failed);
+
+    /// <summary>Put off in the banner, the new version stays one click away in the navigation.</summary>
+    public bool ShowsNavReminder => IsAttention && !IsBannerShown;
+
+    public string BannerText => Stage switch
+    {
+        UpdateStage.Downloading => _localizer.Format("update.banner.downloading", ("latest", LatestText), ("percent", ProgressPercent)),
+        UpdateStage.Ready when Problem == UpdateProblem.Declined => _localizer[$"settings.updates.problem.{Problem}"],
+        UpdateStage.Ready => _localizer.Format("update.banner.ready", ("latest", LatestText)),
+        UpdateStage.Failed => _localizer[$"settings.updates.problem.{Problem}"],
+        _ => _localizer.Format("update.banner.available", ("latest", LatestText), ("current", Text(Current))),
+    };
+
+    /// <summary>What pressing the button does, said before it is pressed.</summary>
+    public string BannerHint => Stage switch
+    {
+        UpdateStage.Downloading => string.Empty,
+        UpdateStage.Failed => string.Empty,
+        _ when Release is not null && !InstallsHere => _localizer["update.banner.hint.Manual"],
+        _ => _localizer[$"update.banner.hint.{_updates.Style}"],
+    };
+
+    public string BannerActionText => Stage switch
+    {
+        UpdateStage.Ready => InstallText,
+        UpdateStage.Failed => _localizer["update.banner.retry"],
+        _ when Release is not null && !InstallsHere => _localizer["settings.updates.page"],
+        _ => _localizer["update.banner.now"],
+    };
+
+    public bool ShowsBannerAction => Stage is UpdateStage.Available or UpdateStage.Ready or UpdateStage.Failed && !IsInstalling;
+
+    public bool ShowsBannerProgress => Stage == UpdateStage.Downloading;
+
+    /// <summary>The download page of the new version, for a copy that cannot install itself.</summary>
+    public event EventHandler<Uri>? PageRequested;
+
+    private bool CanUpdateNow() => !IsInstalling && !IsBusy;
+
+    /// <summary>
+    /// The banner's button: downloads the new version if needed, then installs it; a copy that cannot
+    /// install itself opens the download page instead.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanUpdateNow))]
+    private async Task UpdateNowAsync()
+    {
+        if (Release is not { } release)
+        {
+            return;
+        }
+
+        if (!InstallsHere)
+        {
+            PageRequested?.Invoke(this, release.Page);
+            return;
+        }
+
+        IsQuickUpdate = true;
+        if (Stage != UpdateStage.Ready)
+        {
+            await DownloadAsync();
+        }
+
+        if (Stage == UpdateStage.Ready)
+        {
+            await InstallAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void PutOffUpdate()
+    {
+        PutOff = Release?.Version;
+        IsQuickUpdate = false;
+    }
 
     public string StatusText => Stage switch
     {
@@ -153,6 +246,8 @@ public sealed partial class UpdateViewModel : ObservableObject
     }
 
     private bool CanCheck() => !IsBusy;
+
+    partial void OnStageChanged(UpdateStage value) => UpdateNowCommand.NotifyCanExecuteChanged();
 
     /// <summary>"Check now": the answer is always shown, a failure included.</summary>
     [RelayCommand(CanExecute = nameof(CanCheck))]
@@ -273,5 +368,8 @@ public sealed partial class UpdateViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(AttentionText));
         OnPropertyChanged(nameof(InstallText));
+        OnPropertyChanged(nameof(BannerText));
+        OnPropertyChanged(nameof(BannerHint));
+        OnPropertyChanged(nameof(BannerActionText));
     }
 }

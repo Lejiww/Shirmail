@@ -639,6 +639,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         }
 
         updates.QuitRequested += (_, _) => Quit();
+        updates.PageRequested += (_, page) => OpenWebRequested?.Invoke(this, page);
         _updateWatch = new CancellationTokenSource();
         UiTasks.Observe(WatchUpdatesAsync(updates, _updateWatch.Token));
     }

@@ -319,6 +319,46 @@
     <Setter Property="Opacity" Value="0.5" />
   </Style>
 
+  <!-- Buttons on a band of the accent colour: one filled with the text colour of the accent, the others quiet -->
+  <Style Selector="Button.onAccent, Button.onAccentQuiet">
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Size.Control}" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.onAccent">
+    <Setter Property="Background" Value="{DynamicResource Brush.Primary.Foreground}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
+  </Style>
+  <Style Selector="Button.onAccent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Primary.Foreground}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Pressed}" />
+    <Setter Property="Opacity" Value="0.92" />
+  </Style>
+  <Style Selector="Button.onAccent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Primary.Foreground}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Pressed}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <Style Selector="Button.onAccentQuiet">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+  </Style>
+  <Style Selector="Button.onAccentQuiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Primary.Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+  </Style>
+  <Style Selector="Button.onAccentQuiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Primary.Pressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
+  </Style>
+  <Style Selector="Button.onAccent:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.onAccentQuiet:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
   <!-- Outline buttons -->
   <Style Selector="Button.outline">
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />

@@ -49,7 +49,8 @@ public sealed class UpdatesUiTests
         Assert.Equal(UpdateStage.Ready, updates.Stage);
         Assert.Contains("0.9.0", UiHarness.Find<TextBlock>(window, "UpdateStatus").Text, StringComparison.Ordinal);
         Assert.True(UiHarness.Find<Button>(window, "UpdateInstall").IsVisible);
-        Assert.True(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.True(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
+        Assert.False(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
         UiHarness.Capture(UiHarness.SettingsWindowOr(window), $"settings-updates-ready-{suffix}");
 
         // Nothing was installed so far: only the button does it, and Shirmail then quits.
@@ -75,7 +76,7 @@ public sealed class UpdatesUiTests
         UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
         Assert.Equal(UpdateStage.Available, updates.Stage);
         Assert.True(UiHarness.Find<Button>(window, "UpdateDownload").IsVisible);
-        Assert.True(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.True(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
         UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-updates-available");
 
         UiHarness.Run(() => updates.DownloadCommand.ExecuteAsync(null));
@@ -168,13 +169,128 @@ public sealed class UpdatesUiTests
         UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
         Assert.Equal(UpdateStage.UpToDate, updates.Stage);
         Assert.False(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.False(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
 
         fake.Offline = true;
         UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
         Assert.Equal(UpdateStage.Failed, updates.Stage);
         Assert.Equal(UpdateProblem.Unreachable, updates.Problem);
         Assert.False(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.False(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
         UiHarness.Capture(UiHarness.SettingsWindowOr(window), "settings-updates-unreachable");
+        window.Close();
+    }
+
+    private static (ShellViewModel Shell, MainWindow Window) OpenMail(UiHarness harness)
+    {
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        return (shell, window);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppTheme.Light, "en")]
+    [InlineData(AppTheme.Dark, "fr")]
+    public void The_banner_says_what_the_new_version_does_and_its_button_downloads_and_installs_it(AppTheme theme, string language)
+    {
+        using var harness = new UiHarness(language, theme);
+        using var fake = new FakeUpdates(canInstall: true);
+        harness.Session.Current = harness.Session.Current with { UpdateAutoDownload = false };
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (shell, window) = OpenMail(harness);
+        var banner = UiHarness.Find<Border>(window, "UpdateBanner");
+        Assert.False(banner.IsVisible);
+
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+        UiHarness.Pump();
+        Assert.True(banner.IsVisible);
+        Assert.False(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.Equal(harness.Localizer.Format("update.banner.available", ("latest", "0.9.0"), ("current", "0.1.8")), UiHarness.Find<TextBlock>(window, "UpdateBannerText").Text);
+        Assert.Equal(harness.Localizer["update.banner.hint.Restart"], UiHarness.Find<TextBlock>(window, "UpdateBannerHint").Text);
+        var action = UiHarness.Find<Button>(window, "UpdateBannerAction");
+        Assert.Equal(harness.Localizer["update.banner.now"], action.Content);
+        UiHarness.Capture(window, $"update-banner-available-{theme.ToString().ToLowerInvariant()}-{language}");
+
+        // One press: downloaded, checked, installed; Shirmail quits for the installer.
+        var quit = false;
+        shell.QuitRequested += (_, _) => quit = true;
+        UiHarness.Run(() => updates.UpdateNowCommand.ExecuteAsync(null));
+        Assert.Single(fake.Launched);
+        Assert.True(quit);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Later_hides_the_banner_and_leaves_the_update_in_the_navigation()
+    {
+        using var harness = new UiHarness();
+        using var fake = new FakeUpdates(canInstall: true);
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (_, window) = OpenMail(harness);
+
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+        Assert.Equal(UpdateStage.Ready, updates.Stage);
+        UiHarness.Pump();
+        Assert.Equal(harness.Localizer["settings.updates.install.Restart"], UiHarness.Find<Button>(window, "UpdateBannerAction").Content);
+        UiHarness.Capture(window, "update-banner-ready");
+
+        updates.PutOffUpdateCommand.Execute(null);
+        UiHarness.Pump();
+        Assert.False(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
+        Assert.True(UiHarness.Find<Button>(window, "NavUpdate").IsVisible);
+        Assert.Empty(fake.Launched);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_banner_shows_the_download_it_started_and_a_failure_with_a_way_to_try_again()
+    {
+        using var harness = new UiHarness();
+        using var fake = new FakeUpdates(canInstall: true) { Gate = new TaskCompletionSource() };
+        harness.Session.Current = harness.Session.Current with { UpdateAutoDownload = false };
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (_, window) = OpenMail(harness);
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+
+        var press = updates.UpdateNowCommand.ExecuteAsync(null);
+        UiHarness.Run(() => Task.Delay(50));
+        Assert.Equal(UpdateStage.Downloading, updates.Stage);
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
+        Assert.True(UiHarness.Find<ProgressBar>(window, "UpdateBannerProgress").IsVisible);
+        Assert.False(UiHarness.Find<Button>(window, "UpdateBannerAction").IsVisible);
+        UiHarness.Capture(window, "update-banner-downloading");
+
+        fake.InstallResult = UpdateInstallResult.Failed;
+        fake.Gate.SetResult();
+        UiHarness.Run(() => press);
+        Assert.Equal(UpdateStage.Failed, updates.Stage);
+        UiHarness.Pump();
+        Assert.True(UiHarness.Find<Border>(window, "UpdateBanner").IsVisible);
+        Assert.Equal(harness.Localizer["settings.updates.problem.Install"], UiHarness.Find<TextBlock>(window, "UpdateBannerText").Text);
+        Assert.Equal(harness.Localizer["update.banner.retry"], UiHarness.Find<Button>(window, "UpdateBannerAction").Content);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void For_a_copy_updated_by_hand_the_banner_opens_the_download_page()
+    {
+        using var harness = new UiHarness();
+        using var fake = new FakeUpdates(canInstall: false);
+        var updates = harness.Updates = fake.CreateViewModel(harness);
+        var (shell, window) = OpenMail(harness);
+        Uri? opened = null;
+        shell.OpenWebRequested += (_, page) => opened = page;
+
+        UiHarness.Run(() => updates.CheckCommand.ExecuteAsync(null));
+        UiHarness.Pump();
+        Assert.Equal(harness.Localizer["update.banner.hint.Manual"], UiHarness.Find<TextBlock>(window, "UpdateBannerHint").Text);
+        Assert.Equal(harness.Localizer["settings.updates.page"], UiHarness.Find<Button>(window, "UpdateBannerAction").Content);
+        UiHarness.Run(() => updates.UpdateNowCommand.ExecuteAsync(null));
+        Assert.Equal("https://github.com/Lejiww/Shirmail/releases/tag/v0.9.0", opened?.AbsoluteUri);
+        Assert.Empty(fake.Launched);
         window.Close();
     }
 }
