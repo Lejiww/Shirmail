@@ -108,6 +108,44 @@ public sealed class MailAccessPoolTests
     }
 
     [Fact]
+    public async Task Connections_kept_since_the_last_check_of_the_mail_are_reused_by_the_next_one()
+    {
+        var (access, account, server, clock) = await CreateAsync();
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+
+        // The next check, at the default interval of the settings: no new sign-in.
+        clock.Now += TimeSpan.FromMinutes(Shirmail.Application.Preferences.UserPreferences.DefaultMailCheckMinutes) + TimeSpan.FromSeconds(30);
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+
+        Assert.Single(server.Opened);
+        Assert.Equal(1, server.Opened[0].Pings);
+    }
+
+    [Fact]
+    public async Task When_a_kept_connection_no_longer_answers_the_others_are_closed_without_waiting_for_each()
+    {
+        var (access, account, server, clock) = await CreateAsync();
+        var gate = new TaskCompletionSource();
+        var three = Enumerable.Range(0, 3)
+            .Select(_ => access.RunAsync(account, async (_, _, _) => { await gate.Task; return Ok; }, TestContext.Current.CancellationToken))
+            .ToList();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        gate.SetResult();
+        await Task.WhenAll(three);
+        foreach (var session in server.Opened)
+        {
+            session.Alive = false;
+        }
+
+        clock.Now += TimeSpan.FromMinutes(10);
+        Assert.True((await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken)).Succeeded);
+
+        Assert.Equal(4, server.Opened.Count);
+        Assert.Equal(1, server.Opened.Take(3).Sum(s => s.Pings));
+        Assert.All(server.Opened.Take(3), s => Assert.True(s.Disposed));
+    }
+
+    [Fact]
     public async Task After_disposal_a_connection_handed_back_is_closed_not_kept()
     {
         var (access, account, server, _) = await CreateAsync();

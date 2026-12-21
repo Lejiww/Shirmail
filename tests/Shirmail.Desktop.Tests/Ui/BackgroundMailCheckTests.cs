@@ -73,4 +73,27 @@ public sealed class BackgroundMailCheckTests
         Assert.Equal("1 new message", body);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_check_asked_a_moment_after_the_last_one_is_skipped_and_the_next_one_at_the_interval_runs()
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        shell.IsWindowActive = false;
+        UiHarness.Run(() => shell.CheckMailAsync(CancellationToken.None));
+
+        // Asked again by another schedule a minute later: the same work is not done twice.
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        harness.Time.Advance(TimeSpan.FromMinutes(1));
+        UiHarness.Run(() => shell.CheckMailAsync(CancellationToken.None));
+        Assert.Empty(harness.Notifier.Shown);
+
+        harness.Time.Advance(harness.Session.Current.MailCheckInterval());
+        UiHarness.Run(() => shell.CheckMailAsync(CancellationToken.None));
+        Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+        window.Close();
+    }
 }

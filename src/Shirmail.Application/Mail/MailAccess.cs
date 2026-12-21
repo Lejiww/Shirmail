@@ -22,8 +22,14 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     /// </summary>
     public const int MaxIdleSessions = Preferences.UserPreferences.MaxDownloadAheadParallelism + 1;
 
-    /// <summary>An unused connection older than this is closed rather than reused.</summary>
-    public static readonly TimeSpan MaxIdleTime = TimeSpan.FromMinutes(4);
+    /// <summary>
+    /// An unused connection older than this is closed rather than reused. Longer than the interval between two
+    /// checks of the mail, so that each check reuses the connections of the last one instead of opening new ones
+    /// (TLS, certificate checks and sign-in for each: the main cost of a check on a phone), and shorter than the
+    /// 30 minutes after which a server may sign out an idle client (RFC 3501). A kept connection still answers
+    /// NOOP before it is used.
+    /// </summary>
+    public static readonly TimeSpan MaxIdleTime = TimeSpan.FromMinutes(25);
 
     /// <summary>A connection used this recently is trusted without asking the server first (NOOP).</summary>
     public static readonly TimeSpan TrustedIdleTime = TimeSpan.FromSeconds(15);
@@ -103,6 +109,15 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                 }
 
                 await CloseAsync(idle.Session).ConfigureAwait(false);
+                if (unused >= TrustedIdleTime)
+                {
+                    // The others were kept as long or longer, over the same network: the network changed or the
+                    // server let them go too. They are closed without waiting for each one to answer in turn.
+                    while (stack.TryPop(out var older))
+                    {
+                        await CloseAsync(older.Session).ConfigureAwait(false);
+                    }
+                }
             }
         }
 
