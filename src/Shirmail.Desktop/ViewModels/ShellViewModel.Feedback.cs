@@ -273,7 +273,24 @@ public sealed partial class ShellViewModel
     {
         ArgumentNullException.ThrowIfNull(exception);
         Sync = SyncIndicator.Error;
-        StatusMessage = _services.Localizer.Format("startup.error", ("type", exception.GetType().Name));
+        StatusMessage = _startupError = _services.Localizer.Format("startup.error", ("type", exception.GetType().Name));
+    }
+
+    private string? _startupError;
+
+    /// <summary>The local data opened at a new attempt: the message of the failed one goes, if nothing replaced it.</summary>
+    public void ClearStartupError()
+    {
+        if (_startupError is not null && StatusMessage == _startupError)
+        {
+            StatusMessage = string.Empty;
+            if (Sync == SyncIndicator.Error)
+            {
+                Sync = SyncIndicator.Idle;
+            }
+        }
+
+        _startupError = null;
     }
 
     /// <summary>

@@ -10,6 +10,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
@@ -41,7 +42,7 @@ public sealed record DesktopStartup(
     public Action<ShellViewModel>? ShellCreated { get; init; }
 }
 
-public sealed class ShirmailApp : Avalonia.Application
+public sealed partial class ShirmailApp : Avalonia.Application
 {
     /// <summary>
     /// The loading screen stays at least this long, so that its arrival (logo and texts, 0.65 s) is not cut
@@ -295,15 +296,65 @@ public sealed class ShirmailApp : Avalonia.Application
             StartupTimeline.Mark("loading screen left");
         }
 
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            await initializing;
-        }
+            try
+            {
+                await initializing;
+                if (attempt > 0)
+                {
+                    LogStartupRecovered(attempt);
+                    shell.ClearStartupError();
+                }
+
+                return;
+            }
 #pragma warning disable CA1031 // UI boundary: any startup failure is shown instead of crashing silently.
-        catch (Exception ex)
+            catch (Exception ex)
 #pragma warning restore CA1031
-        {
-            shell.ShowStartupError(ex);
+            {
+                LogStartupFailed(ex.GetType().FullName ?? ex.GetType().Name, ex.InnerException?.GetType().FullName ?? "none", attempt);
+                shell.ShowStartupError(ex);
+                if (attempt >= StartupRetryDelays.Length)
+                {
+                    return;
+                }
+            }
+
+            // Launched with Windows, the local data can be out of reach for a moment (credential store not
+            // answering yet, file held by another program): it is opened again, without asking.
+            await Task.Delay(StartupRetryDelays[attempt]);
+            initializing = shell.InitializeAsync(CancellationToken.None);
         }
     }
+
+    /// <summary>Waits before each new attempt to open the local data after a failure at launch (about four minutes in all).</summary>
+    private static readonly TimeSpan[] StartupRetryDelays =
+        [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(120)];
+
+    private static void LogStartupFailed(string exceptionType, string innerType, int attempt)
+    {
+        if (UiTasks.Logger is { } logger)
+        {
+            LogStartupFailed(logger, exceptionType, innerType, attempt);
+        }
+        else
+        {
+            Trace.TraceWarning("Local data could not be opened at launch: {0} ({1}), attempt {2}", exceptionType, innerType, attempt);
+        }
+    }
+
+    private static void LogStartupRecovered(int attempt)
+    {
+        if (UiTasks.Logger is { } logger)
+        {
+            LogStartupRecovered(logger, attempt);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Local data could not be opened at launch: {ExceptionType} (inner {InnerType}), attempt {Attempt}")]
+    private static partial void LogStartupFailed(ILogger logger, string exceptionType, string innerType, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Local data opened at launch after {Attempt} new attempts")]
+    private static partial void LogStartupRecovered(ILogger logger, int attempt);
 }

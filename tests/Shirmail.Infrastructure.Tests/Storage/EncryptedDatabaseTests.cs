@@ -136,6 +136,22 @@ public sealed class EncryptedDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task A_database_locked_while_the_key_is_unavailable_opens_once_the_key_can_be_read()
+    {
+        await new SqliteAccountRepository(Open(Key)).ListAsync(Ct); // encrypted
+        SqliteConnection.ClearAllPools();
+
+        string? available = null;
+        var database = new SqliteDatabase(DbPath, NullLogger<SqliteDatabase>.Instance, _ => Task.FromResult(available));
+        await Assert.ThrowsAsync<LocalDatabaseLockedException>(() => database.OpenAsync(Ct));
+
+        available = Key;
+        await using var connection = await database.OpenAsync(Ct);
+        Assert.True(database.IsEncrypted);
+        Assert.Equal(DatabaseFileState.Encrypted, SqliteDatabase.Inspect(DbPath));
+    }
+
+    [Fact]
     public async Task A_malformed_key_is_refused_before_touching_the_file()
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() => Open("not-a-key'; DROP TABLE accounts; --").OpenAsync(Ct));

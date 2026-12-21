@@ -129,7 +129,9 @@ public sealed partial class SqliteDatabase
 
     /// <summary>
     /// Opens a connection after making sure the schema is up to date. A failed initialization is
-    /// attempted again by the next call, unless it cannot change by itself (locked or newer database).
+    /// attempted again by the next call, unless it cannot change by itself (newer database). A locked
+    /// database is attempted again too: the credential store that holds its key may answer only a little
+    /// after the session opens (Shirmail launched with Windows).
     /// </summary>
     public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
@@ -166,7 +168,7 @@ public sealed partial class SqliteDatabase
     }
 
     private static bool IsPermanent(Exception? exception) =>
-        exception is LocalDatabaseLockedException or LocalDatabaseTooNewException;
+        exception is LocalDatabaseTooNewException;
 
     private static int GetVersion(SqliteConnection connection)
     {
