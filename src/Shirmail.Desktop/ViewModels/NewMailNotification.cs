@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
@@ -93,7 +94,7 @@ public sealed record NewMailAlert(string Title, string Body, NotifiedMail Target
 }
 
 /// <summary>
-/// The text of a new-mail notification: the account that received the mail (<see cref="Account.NotificationName"/>)
+/// The text of a new-mail notification: the account that received the mail (<see cref="Account.NameOrAddress"/>)
 /// is its title, and the level of detail chosen in the settings says what its body adds (the same text for the examples of the settings).
 /// A message a rule moved says where it went, and pressing its notification opens it there.
 /// </summary>
@@ -108,9 +109,10 @@ public static class NewMailNotification
     /// <summary>
     /// The notification of <paramref name="count"/> new messages of an account, read from the local copy just
     /// synchronized and from what the rules moved (<paramref name="placed"/>); null when none is due (notifications
-    /// off for the account, by its own settings or by those of all accounts).
+    /// off for the account, by its own settings or by those of all accounts). Senders saved in the contacts of the
+    /// device (<paramref name="names"/>) are named as they are there.
     /// </summary>
-    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken)
+    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken, ContactNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(account);
@@ -121,6 +123,12 @@ public static class NewMailNotification
         if (count <= 0 || !preferences.Notifies(NotificationKind.NewMail))
         {
             return null;
+        }
+
+        // Shirmail may have just been started by Android to check the mail: the contacts are still being read.
+        if (names is not null)
+        {
+            await names.WhenLoadedAsync(cancellationToken).ConfigureAwait(false);
         }
 
         var folders = await mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false);
@@ -139,12 +147,12 @@ public static class NewMailNotification
             : string.Empty;
 
         var detail = preferences.NewMailDetail;
-        var samples = detail == NotificationDetail.Account ? [] : newest.Select(n => new NewMailSample(n.Message.From?.Label ?? string.Empty, n.Message.Subject, n.Message.Preview)
+        var samples = detail == NotificationDetail.Account ? [] : newest.Select(n => new NewMailSample(n.Message.From is { } from ? names.LabelOf(from) : string.Empty, n.Message.Subject, n.Message.Preview)
         {
             Folder = n.Placement is { } p ? FolderName(p.Folder) : null,
             Rule = n.Placement?.Rule,
         }).ToList();
-        var (title, body) = Compose(account.NotificationName, count, samples, detail, localizer, Math.Min(moved.Count, count));
+        var (title, body) = Compose(account.NameOrAddress, count, samples, detail, localizer, Math.Min(moved.Count, count));
         NotifiedMail target = count == 1 && newest.Count == 1
             ? newest[0].Placement is { } only
                 ? new NotifiedMail(only.Folder, null, only.Message.MessageIdHeader)

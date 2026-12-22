@@ -52,6 +52,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
             (SettingsSection.General, GeneralPage),
             (SettingsSection.Appearance, AppearancePage),
             (SettingsSection.Notifications, NotificationsPage),
+            (SettingsSection.Permissions, PermissionsPage),
             (SettingsSection.Reading, ReadingPage),
             (SettingsSection.Writing, WritingPage),
             (SettingsSection.Shortcuts, ShortcutsSection),

@@ -44,7 +44,7 @@ public sealed partial class NotificationScope : ObservableObject
     public bool IsApart => Account is { SharesNotificationSettings: false };
 
     /// <summary>The account as its notifications name it: the name chosen for it, else its address.</summary>
-    public string Label => Account?.NotificationName ?? _localizer["settings.notifications.scope.all"];
+    public string Label => Account?.NameOrAddress ?? _localizer["settings.notifications.scope.all"];
 
     /// <summary>What the account does with the settings of all accounts, in a few words.</summary>
     public string StateText => _localizer[Account switch

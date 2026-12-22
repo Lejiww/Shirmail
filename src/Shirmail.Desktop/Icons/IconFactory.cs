@@ -5,6 +5,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 
 namespace Shirmail.Desktop.Icons;
 
@@ -166,6 +167,13 @@ public static class IconFactory
         target.Text = glyph.Text;
         target.FontFamily = Family.Value;
         target.FontWeight = glyph.Style == IconStyle.Solid ? FontWeight.Black : FontWeight.Normal;
+    }
+
+    /// <summary>The icon as a text ready to be drawn, for controls that draw themselves (the message rows of a phone).</summary>
+    public static TextLayout CreateLayout(IconKind kind, double size, IBrush brush)
+    {
+        var glyph = GetGlyph(kind);
+        return new TextLayout(glyph.Text, new Typeface(Family.Value, FontStyle.Normal, glyph.Style == IconStyle.Solid ? FontWeight.Black : FontWeight.Normal), size, brush);
     }
 
     internal static IconGlyph GetGlyph(IconKind kind) =>

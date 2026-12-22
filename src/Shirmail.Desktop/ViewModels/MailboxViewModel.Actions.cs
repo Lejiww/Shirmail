@@ -314,7 +314,25 @@ public sealed partial class MailboxViewModel
             return;
         }
 
-        async Task<bool> Apply() => (await _actions.MarkFolderReadAsync(account, id, CancellationToken.None)).Reached;
+        async Task<bool> Apply()
+        {
+            var result = await _actions.MarkFolderReadAsync(account, id, CancellationToken.None);
+            if (result.Status == ActionStatus.FolderNotDownloaded)
+            {
+                // Never opened: its newest message must be known first, for the server to be told up to where.
+                if (!(await Task.Run(() => _sync.SyncFolderNowAsync(account, id, null, CancellationToken.None))).Succeeded)
+                {
+                    // Offline or refused: the shell's pass says why; the folder stays as it was.
+                    _feedback.RequestSync();
+                    return false;
+                }
+
+                result = await _actions.MarkFolderReadAsync(account, id, CancellationToken.None);
+            }
+
+            return result.Reached;
+        }
+
         var rows = Messages.Where(m => m.IsUnread && m.Owner?.Id is { } owner ? owner == account && m.Summary.FolderId == id : m.Summary.FolderId == id).ToList();
         if (rows.Count == 0)
         {

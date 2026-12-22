@@ -21,11 +21,17 @@ public sealed partial class RecipientFieldViewModel : ObservableObject
 {
     private bool _committing;
 
-    public RecipientFieldViewModel(Localizer localizer, ContactBook? contacts)
+    /// <param name="localizer">The language of the interface.</param>
+    /// <param name="contacts">The contact cards of Shirmail (null: none).</param>
+    /// <param name="savedName">The name an address is saved under in the contacts of the device, to show it (null: none).</param>
+    public RecipientFieldViewModel(Localizer localizer, ContactBook? contacts, Func<string, string?>? savedName = null)
     {
         Localizer = localizer;
         Contacts = contacts;
+        SavedName = savedName;
     }
+
+    internal Func<string, string?>? SavedName { get; }
 
     internal Localizer Localizer { get; }
 
@@ -285,11 +291,12 @@ public sealed partial class RecipientChipViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
-    public string Label => Address?.Label ?? Text;
+    /// <summary>What the chip shows. The name saved in the contacts of the device stays on it: <see cref="Formatted"/> is what is sent.</summary>
+    public string Label => Address is { } address ? _field.SavedName?.Invoke(address.Address) ?? address.Label : Text;
 
     public string Email => Address?.Address ?? Text;
 
-    public bool HasName => !string.IsNullOrWhiteSpace(Address?.Name);
+    public bool HasName => IsValid && Label != Email;
 
     public string Initial => Services.DisplayFormat.Initial(Label, System.Globalization.CultureInfo.InvariantCulture);
 

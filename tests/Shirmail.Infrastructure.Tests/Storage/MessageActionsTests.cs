@@ -116,6 +116,24 @@ public sealed class MessageActionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Marking_read_a_folder_never_downloaded_changes_nothing_until_it_is()
+    {
+        _server["Clients"].Add("Never seen here");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        var clients = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Path == "Clients");
+        Assert.Equal(1, clients.UnreadCount);
+
+        Assert.Equal(ActionStatus.FolderNotDownloaded, (await Actions().MarkFolderReadAsync(_account.Id, clients.Id, Ct)).Status);
+        Assert.Equal(1, (await _db.Mail.GetFolderAsync(clients.Id, Ct))!.UnreadCount);
+
+        await Sync().SyncFolderNowAsync(_account.Id, clients.Id, null, Ct);
+        Assert.Equal(ActionStatus.Applied, (await Actions().MarkFolderReadAsync(_account.Id, clients.Id, Ct)).Status);
+        await SentAsync();
+        Assert.Equal(0, (await _db.Mail.GetFolderAsync(clients.Id, Ct))!.UnreadCount);
+        Assert.All(_server["Clients"].Messages.Values, m => Assert.True(m.Message.Flags.HasFlag(MessageMarks.Seen)));
+    }
+
+    [Fact]
     public async Task Marking_a_folder_with_nothing_unread_sends_nothing()
     {
         var message = await SeedAsync();
@@ -326,5 +344,82 @@ public sealed class MessageActionsTests : IAsyncLifetime
         await SentAsync();
         Assert.Equal(ActionStatus.NothingToDo, again.Status);
         Assert.Single(_server.Commands, c => c.StartsWith("STORE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_message_read_while_a_synchronization_is_answered_stays_read_and_counted_so()
+    {
+        var first = await SeedAsync("First");
+        await SeedAsync("Second");
+        _server["INBOX"].Add("Third");
+        var inbox = await FolderAsync(SpecialFolder.Inbox);
+        _server.WhileAnswering = async () =>
+        {
+            await Actions().MarkReadAsync(_account.Id, [first.Key], read: true, Ct);
+            await SentAsync();
+        };
+
+        await Sync().SyncFolderNowAsync(_account.Id, inbox.Id, null, Ct);
+
+        // The answer says three unread: one was read since, and the new one is there.
+        Assert.False((await MessagesAsync(SpecialFolder.Inbox)).Single(m => m.Subject == "First").IsUnread);
+        inbox = await FolderAsync(SpecialFolder.Inbox);
+        Assert.Equal((3, 2), (inbox.TotalCount, inbox.UnreadCount));
+
+        await Sync().SyncFolderNowAsync(_account.Id, inbox.Id, null, Ct);
+        inbox = await FolderAsync(SpecialFolder.Inbox);
+        Assert.Equal((3, 2), (inbox.TotalCount, inbox.UnreadCount));
+    }
+
+    [Fact]
+    public async Task A_folder_marked_read_while_a_synchronization_is_answered_keeps_no_unread_message()
+    {
+        await SeedAsync("First");
+        await SeedAsync("Second");
+        var inbox = await FolderAsync(SpecialFolder.Inbox);
+        _server.WhileAnswering = async () =>
+        {
+            await Actions().MarkFolderReadAsync(_account.Id, inbox.Id, Ct);
+            await SentAsync();
+        };
+
+        await Sync().SyncFolderNowAsync(_account.Id, inbox.Id, null, Ct);
+
+        Assert.All(await MessagesAsync(SpecialFolder.Inbox), m => Assert.False(m.IsUnread));
+        Assert.Equal(0, (await FolderAsync(SpecialFolder.Inbox)).UnreadCount);
+    }
+
+    [Fact]
+    public async Task A_change_still_to_be_sent_is_not_undone_in_the_counters()
+    {
+        var first = await SeedAsync("First");
+        await SeedAsync("Second");
+        var inbox = await FolderAsync(SpecialFolder.Inbox);
+        var gate = _server.WriteGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Actions().MarkReadAsync(_account.Id, [first.Key], read: true, Ct);
+
+        // "Second" is read on another device meanwhile: that one is counted.
+        _server["INBOX"].SetFlags(_server["INBOX"].Messages.Keys.Max(), MessageMarks.Seen);
+        await Sync().SyncFolderNowAsync(_account.Id, inbox.Id, null, Ct);
+        Assert.Equal(0, (await FolderAsync(SpecialFolder.Inbox)).UnreadCount);
+
+        gate.SetResult();
+        await SentAsync();
+        await Sync().SyncFolderNowAsync(_account.Id, inbox.Id, null, Ct);
+        Assert.Equal(0, (await FolderAsync(SpecialFolder.Inbox)).UnreadCount);
+    }
+
+    [Fact]
+    public async Task The_counters_of_a_folder_not_shown_keep_what_was_read_meanwhile()
+    {
+        var message = await SeedAsync();
+        var sent = await FolderAsync(SpecialFolder.Sent);
+        _server.WhileAnswering = () => Actions().MarkReadAsync(_account.Id, [message.Key], read: true, Ct);
+
+        // Sent is the folder shown: the counters of the Inbox are asked apart.
+        await Sync().ExecuteAsync(_account.Id, sent.Id, Ct);
+
+        Assert.Equal(0, (await FolderAsync(SpecialFolder.Inbox)).UnreadCount);
+        await SentAsync();
     }
 }

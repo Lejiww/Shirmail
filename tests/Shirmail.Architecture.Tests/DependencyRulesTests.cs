@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace Shirmail.Architecture.Tests;
 
@@ -56,6 +57,23 @@ public sealed class DependencyRulesTests
         var forbidden = References(assembly)
             .Where(r => r.StartsWith("Avalonia", StringComparison.Ordinal) || r.StartsWith("Shirmail.Desktop", StringComparison.Ordinal));
         Assert.Empty(forbidden);
+    }
+
+    /// <summary>
+    /// A view of ours given to the platform can come back after its first object was released: Android then builds it
+    /// again from its handle, and fails (with an error shown to the user) when the class cannot be built that way.
+    /// </summary>
+    [Fact]
+    public void Android_views_can_be_built_again_from_their_handle()
+    {
+        var root = FindRepositoryRoot();
+        var views = Directory.EnumerateFiles(Path.Combine(root, "src", "Shirmail.Android"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"class (\w+)[^\r\n{]*:\s*[\w.:]*(?:Layout|View|ViewGroup)\b(?![\w<])")
+                .Select(m => (Name: m.Groups[1].Value, Code: File.ReadAllText(f))))
+            .ToList();
+        Assert.Contains(views, v => v.Name == "TouchFrame");
+        Assert.All(views, v => Assert.Matches($@"public {v.Name}\(IntPtr \w+, JniHandleOwnership \w+\)", v.Code));
     }
 
     [Fact]

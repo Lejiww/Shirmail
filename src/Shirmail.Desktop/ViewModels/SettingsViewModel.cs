@@ -146,7 +146,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public IReadOnlyList<SettingsSectionViewModel> Sections { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsAppearance), nameof(IsNotifications), nameof(IsReading), nameof(IsWriting),
+    [NotifyPropertyChangedFor(nameof(IsGeneral), nameof(IsAppearance), nameof(IsNotifications), nameof(IsPermissions), nameof(IsReading), nameof(IsWriting),
         nameof(IsOrganize), nameof(IsDownloads), nameof(IsAccounts), nameof(IsAssistants), nameof(IsAbout), nameof(IsShortcuts))]
     public partial SettingsSectionViewModel? SelectedSection { get; set; }
 
@@ -977,6 +977,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             palette.Cancel();
         }
         StopAssistants();
+        StopPermissions();
         foreach (var option in ThemeOptions)
         {
             option.Dispose();
@@ -1088,6 +1089,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         {
             RefreshAssistantTexts();
             RefreshNotificationScopeTexts();
+            RefreshPermissionTexts();
 
             // After the choice in the list has settled: the list itself is replaced.
             Avalonia.Threading.Dispatcher.UIThread.Post(RefreshLanguages);

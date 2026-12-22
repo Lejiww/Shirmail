@@ -8,6 +8,7 @@ using Shirmail.Android.Platform;
 using Microsoft.Extensions.Logging;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Compose;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Composition;
@@ -33,6 +34,9 @@ internal static class AndroidComposition
     /// <summary>The shell, once Avalonia has built it; it starts working only when its view is shown.</summary>
     internal static ShellViewModel? Shell { get; private set; }
 
+    /// <summary>The permissions of the phone, read again each time Shirmail comes back on screen.</summary>
+    internal static AndroidPermissions? Permissions { get; private set; }
+
     /// <summary>A check of the mail with no window, for a background wake-up that found none.</summary>
     internal static BackgroundMailCheck? CreateBackgroundCheck() =>
         _services is { } services && Startup is { } startup
@@ -44,7 +48,8 @@ internal static class AndroidComposition
                 startup.Preferences,
                 startup.Localizer,
                 services.GetRequiredService<IDesktopNotifier>(),
-                services.GetRequiredService<ILogger<BackgroundMailCheck>>())
+                services.GetRequiredService<ILogger<BackgroundMailCheck>>(),
+                services.GetRequiredService<ContactNames>())
             : null;
 
     /// <summary>How long a notification pressed waits for Shirmail to be ready before giving up opening its message.</summary>
@@ -82,6 +87,23 @@ internal static class AndroidComposition
         }
     }
 
+    /// <summary>
+    /// A permission was given or taken back: the contacts are read or forgotten; the watch of the mail starts again, its
+    /// notification shown and its next check planned as the phone now allows. What is on screen follows by itself.
+    /// </summary>
+    private static void Apply(DevicePermission permission, AndroidContacts contacts, Context context)
+    {
+        switch (permission)
+        {
+            case DevicePermission.Contacts:
+                contacts.OnPermissionChanged();
+                break;
+            case DevicePermission.Notifications or DevicePermission.Background or DevicePermission.ExactAlarms:
+                MailWatchService.Start(context);
+                break;
+        }
+    }
+
     public static DesktopStartup CreateStartup(Context context)
     {
         var filesDirectory = context.FilesDir!.AbsolutePath;
@@ -101,6 +123,13 @@ internal static class AndroidComposition
         services.AddSingleton(new DnsResolver(AndroidNameServers.For(application)));
         // A new version is installed by Android's own installer (registered before the defaults).
         services.AddSingleton<Shirmail.Application.Updates.IUpdateTarget>(new AndroidUpdateTarget(application, Path.Combine(paths.Root, "updates"), () => MainActivity.Current));
+        // The names saved in the phone (registered before the defaults), and what the phone allows.
+        var contacts = new AndroidContacts(application);
+        var permissions = new AndroidPermissions(application, () => MainActivity.Current);
+        permissions.Changed += (_, permission) => Apply(permission, contacts, application);
+        services.AddSingleton<IDeviceContacts>(contacts);
+        services.AddSingleton<IDevicePermissions>(permissions);
+        Permissions = permissions;
         services.AddShirmailCore(paths, bundle);
         services.AddSingleton<ISecretVault>(new AndroidKeystoreVault(Path.Combine(paths.Root, "secrets")));
         services.AddSingleton<IFileDialogs>(new AndroidFileDialogs(new AvaloniaFileDialogs(), application, () => MainActivity.Current));

@@ -48,6 +48,30 @@ public sealed class SearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_person_is_found_by_the_name_saved_in_the_contacts_of_the_device()
+    {
+        using var names = new Shirmail.Application.Contacts.ContactNames(new FixedContacts(new Shirmail.Application.Contacts.DeviceContact("paul.martin@webmail.test", "Plombier d'urgence")), NullLogger<Shirmail.Application.Contacts.ContactNames>.Instance) { IsWanted = true };
+        await names.WhenLoadedAsync(Ct);
+        var search = new SearchMessages(new SqliteMessageSearch(_db.Database, _db.Mail), names);
+
+        async Task<IEnumerable<string>> Subjects(string text) =>
+            (await search.ExecuteAsync(new SearchQuery(_account.Id, text, false, false, false, null), Ct)).Select(m => m.Subject);
+
+        Assert.Equal(["Visite chantier"], await Subjects("plomb"));
+        Assert.Equal(["Visite chantier"], await Subjects("from:plombier"));
+        Assert.Equal(["Visite chantier"], await Subjects("urgence certifiée"));
+        Assert.Empty(await Subjects("to:plombier"));
+        Assert.Empty(await Subjects("subject:plombier"));
+        // Excluded, his messages go; the others stay.
+        Assert.Equal(["Devis logo", "Devis site internet", "Facture octobre", "Réunion équipe"], (await Subjects("-plombier sender")).Order());
+        // The name of the messages still finds them.
+        Assert.Equal(["Visite chantier"], await Subjects("paul.martin"));
+
+        names.IsWanted = false;
+        Assert.Empty(await Subjects("plombier"));
+    }
+
+    [Fact]
     public async Task Search_ignores_accents_and_case()
     {
         Assert.Equal(["Réunion équipe"], (await Search("REUNION EQUIPE")).Select(m => m.Subject));

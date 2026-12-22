@@ -40,7 +40,10 @@
     <Style Selector="ListBox.tabs ListBoxItem:selected Border.tabMark">
       <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
     </Style>
-    <Style Selector="ListBox.tabs ListBoxItem:selected ui|IconView">
+    <Style Selector="ListBox.tabs ListBoxItem TextBlock.tabIcon">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <Style Selector="ListBox.tabs ListBoxItem:selected TextBlock.tabIcon">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Primary}" />
     </Style>
     <Style Selector="ListBox.tabs ListBoxItem:selected TextBlock.tabLabel">
@@ -130,11 +133,11 @@
       <Setter Property="Margin" Value="0,0,8,8" />
     </Style>
     <!-- Narrow (a phone): the sections are a list of pages, each with its chevron; no selected look -->
-    <Style Selector="ui|IconView.tabChevron">
+    <Style Selector="TextBlock.tabChevron">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     </Style>
-    <Style Selector="ListBox.tabs.paged ui|IconView.tabChevron">
+    <Style Selector="ListBox.tabs.paged TextBlock.tabChevron">
       <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="ListBox.tabs.paged ListBoxItem">
@@ -149,7 +152,7 @@
     <Style Selector="ListBox.tabs.paged ListBoxItem Border.tabMark">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="ListBox.tabs.paged ListBoxItem:selected ui|IconView">
+    <Style Selector="ListBox.tabs.paged ListBoxItem:selected TextBlock.tabIcon">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     </Style>
     <Style Selector="ListBox.tabs.paged ListBoxItem:selected TextBlock.tabLabel">
@@ -183,7 +186,7 @@
               <Grid ColumnDefinitions="Auto,Auto,*,Auto" AutomationProperties.Name="{Binding Label}">
                 <ui:IconView Grid.Column="3" Classes="tabChevron" Kind="Next" FontSize="{DynamicResource Size.Icon.Small}" VerticalAlignment="Center" />
                 <Border Classes="tabMark" Width="3" Height="16" CornerRadius="2" Margin="-6,0,9,0" VerticalAlignment="Center" />
-                <ui:IconView Grid.Column="1" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ui:IconView Grid.Column="1" Classes="tabIcon" Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon.Body}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <TextBlock Grid.Column="2" Classes="tabLabel" Text="{Binding Label}" VerticalAlignment="Center" />
               </Grid>
             </DataTemplate>

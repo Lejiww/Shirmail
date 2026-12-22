@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Application.Contacts;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
 using Shirmail.Domain.Accounts;
@@ -100,6 +101,7 @@ public static class ThreadPage
         ArgumentNullException.ThrowIfNull(reading);
         ArgumentNullException.ThrowIfNull(localizer);
         var account = reading.ShownAccount;
+        var names = reading.ContactNames;
         var message = reading.Message ?? throw new InvalidOperationException("No message is shown.");
         var items = new List<ThreadPageItem>();
 
@@ -114,11 +116,11 @@ public static class ThreadPage
                 continue;
             }
 
-            items.Add(Entry(earlier[i], account, localizer));
+            items.Add(Entry(earlier[i], account, localizer, names));
         }
 
-        items.Add(Card(message, reading, account, localizer, reading.IsFocusExpanded, focused: true, DisplayFormat.FullDate(message.Summary.Date, localizer)));
-        items.AddRange(reading.Later.Select(e => Entry(e, account, localizer)));
+        items.Add(Card(message, reading, account, localizer, names, reading.IsFocusExpanded, focused: true, DisplayFormat.FullDate(message.Summary.Date, localizer)));
+        items.AddRange(reading.Later.Select(e => Entry(e, account, localizer, names)));
 
         var count = reading.Earlier.Count + reading.Later.Count + 1;
         var texts = new ThreadPageTexts(
@@ -155,12 +157,12 @@ public static class ThreadPage
         new("older", "older", string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty,
             localizer.Plural("reading.thread.older", count), false, false, false, "loaded", null, null, null, null, []);
 
-    private static ThreadPageItem Entry(ConversationEntryViewModel entry, Account account, Localizer localizer) =>
+    private static ThreadPageItem Entry(ConversationEntryViewModel entry, Account account, Localizer localizer, ContactNames? names) =>
         entry.Reading is { } reading && entry.IsExpanded
-            ? Card(entry.Item, reading, account, localizer, expanded: true, focused: false, entry.DateText)
-            : Card(entry.Item, null, account, localizer, entry.IsExpanded, focused: false, entry.DateText);
+            ? Card(entry.Item, reading, account, localizer, names, expanded: true, focused: false, entry.DateText)
+            : Card(entry.Item, null, account, localizer, names, entry.IsExpanded, focused: false, entry.DateText);
 
-    private static ThreadPageItem Card(MessageItemViewModel item, ReadingViewModel? reading, Account account, Localizer localizer, bool expanded, bool focused, string fullDate)
+    private static ThreadPageItem Card(MessageItemViewModel item, ReadingViewModel? reading, Account account, Localizer localizer, ContactNames? names, bool expanded, bool focused, string fullDate)
     {
         var summary = item.Summary;
         var state = reading?.State switch
@@ -179,7 +181,7 @@ public static class ThreadPage
             item.AvatarBrushKey,
             item.TimeText,
             fullDate,
-            Recipients(summary, account, localizer),
+            Recipients(summary, account, localizer, names),
             item.Preview,
             expanded,
             focused,
@@ -206,11 +208,11 @@ public static class ThreadPage
     }
 
     /// <summary>"to me", or the recipients by name, as in the header of a single message.</summary>
-    internal static string Recipients(MessageSummary summary, Account account, Localizer localizer)
+    internal static string Recipients(MessageSummary summary, Account account, Localizer localizer, ContactNames? names)
     {
         var toMe = summary.To.Any(a => a.Address.Equals(account.EmailAddress, StringComparison.OrdinalIgnoreCase));
         return toMe || summary.To.Count == 0
             ? localizer["reading.toMe"]
-            : localizer.Format("reading.to", ("recipients", DisplayText.List(localizer, summary.To.Select(a => a.Label))));
+            : localizer.Format("reading.to", ("recipients", DisplayText.List(localizer, summary.To.Select(a => names.LabelOf(a)))));
     }
 }

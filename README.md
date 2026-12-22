@@ -226,6 +226,7 @@ You can continue safely (the connection goes from your computer straight to Goog
 |---|---|---|
 | Messages cache, drafts, outbox | local SQLite database | **encrypted**, never contains a password |
 | Passwords and tokens | system vault (Credential Manager, Keychain, Secret Service, Android Keystore) | never on disk in clear |
+| Contacts of your phone (optional) | read on the phone if you allow it, to show the names you saved | in memory only, never stored nor sent |
 | S/MIME private keys | local files, sealed with a key kept in the system vault | never on disk in clear; decrypted messages are never written to disk |
 | Accounts file (Settings → General → Backup), only if you write one | where you save it | **always encrypted** with a passphrase you choose (AES-256-GCM); to move your accounts to another device |
 | Logs | local, kept 7 days | technical events only: no address, no content, no secret |
@@ -274,7 +275,7 @@ AI assistants reach Shirmail only if you turn them on (Settings → Assistants),
 - Day, week and month views, recurring events, reminders
 - Meeting invitations by e-mail (iTIP / iMIP) with any provider
 
-**On Android:** a list and a message one at a time, the folders in a side menu, a week shown as a list of days, notifications for new mail and reminders, and the mail checked in the background.
+**On Android:** a list and a message one at a time, the folders in a side menu, a week shown as a list of days, notifications for new mail and reminders, and the mail checked in the background. People appear under the names saved in your phone if you allow it, and Settings → Permissions shows every permission with a switch.
 
 **Everywhere:** light and dark themes, colour palettes and an accent colour of your choice, adjustable text size, notifications set for all accounts at once or for each one, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance.
 

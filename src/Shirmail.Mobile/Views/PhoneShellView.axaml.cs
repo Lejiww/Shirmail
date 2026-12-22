@@ -16,6 +16,7 @@ using Avalonia.VisualTree;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.ViewModels;
 using Shirmail.Desktop.Views;
+using Shirmail.Mobile.Controls;
 
 namespace Shirmail.Mobile.Views;
 
@@ -135,6 +136,7 @@ public sealed partial class PhoneShellView : UserControl
             if (_topLevel.InputPane is { } keyboard)
             {
                 keyboard.StateChanged += OnKeyboardChanged;
+                _topLevel.SizeChanged += OnTopLevelSizeChanged;
             }
 
             ApplyBarColor();
@@ -163,6 +165,16 @@ public sealed partial class PhoneShellView : UserControl
     private void OnSafeAreaChanged(object? sender, SafeAreaChangedArgs e) => ApplySafeArea();
 
     private void OnScalingChanged(object? sender, EventArgs e) => ApplySafeArea();
+
+    /// <summary>The window took another size (turned, or shrunk above the keyboard by older Android): what is typed stays in sight.</summary>
+    private void OnTopLevelSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        ApplySafeArea();
+        if (_topLevel?.InputPane?.State == InputPaneState.Open)
+        {
+            BringFocusedIntoView();
+        }
+    }
 
     /// <summary>
     /// A touch outside the field being typed in (a button, a box to tick, the page) ends the typing, as on any
@@ -243,9 +255,7 @@ public sealed partial class PhoneShellView : UserControl
         }
 
         // The keyboard's top edge, in the scroll viewer: the page may run under the keyboard, or end above it.
-        var keyboardTop = _topLevel.InputPane is { State: InputPaneState.Open, OccludedRect: { Height: > 0 } covered }
-            ? covered.Top
-            : _topLevel.Bounds.Height;
+        var keyboardTop = _topLevel.Bounds.Height - KeyboardOverPage();
         var visibleBottom = Math.Min(
             scroller.Viewport.Height,
             _topLevel.TranslatePoint(new Point(0, keyboardTop), scroller)?.Y ?? scroller.Viewport.Height);
@@ -298,17 +308,29 @@ public sealed partial class PhoneShellView : UserControl
 
         // Drawn under the system bars only when the view covers them (edge to edge); otherwise the system keeps them out.
         var padding = _topLevel.InsetsManager is { DisplayEdgeToEdgePreference: true } insets ? insets.SafeAreaPadding : default;
-        var bottom = padding.Bottom;
-        // Up to the keyboard's top edge, when the keyboard covers the view. Where the system already shrinks the
-        // window above the keyboard (older Android), the keyboard lies outside the view and nothing is added.
-        if (_topLevel.InputPane is { State: InputPaneState.Open } keyboard && keyboard.OccludedRect is { Height: > 0 } covered
-            && covered.Top >= 0 && covered.Top < _topLevel.Bounds.Height)
-        {
-            bottom = Math.Max(bottom, _topLevel.Bounds.Height - covered.Top);
-        }
-
-        Root.Margin = new Thickness(padding.Left, padding.Top, padding.Right, bottom);
+        Root.Margin = new Thickness(padding.Left, padding.Top, padding.Right, Math.Max(padding.Bottom, KeyboardOverPage()));
     }
+
+    /// <summary>How much of the bottom of the view the open keyboard covers.</summary>
+    private double KeyboardOverPage() =>
+        _topLevel is { InputPane: { State: InputPaneState.Open } keyboard }
+            ? CoveredBottom(_topLevel.Bounds.Height, keyboard.OccludedRect, RunsUnderKeyboard)
+            : 0;
+
+    /// <summary>
+    /// Whether the view covers the whole screen, the keyboard's place included. Android 15 and later always do so.
+    /// Before, the system shrinks the window above the keyboard, unless the view was asked to go edge to edge.
+    /// </summary>
+    private bool RunsUnderKeyboard =>
+        !OperatingSystem.IsAndroid() || OperatingSystem.IsAndroidVersionAtLeast(35)
+        || _topLevel?.InsetsManager is { DisplayEdgeToEdgePreference: true };
+
+    /// <summary>
+    /// The room to keep at the bottom of a page for the keyboard. In a window already shrunk above it, none: the place
+    /// reported for the keyboard is counted from the shrunk window, and would be taken twice.
+    /// </summary>
+    internal static double CoveredBottom(double pageHeight, Rect keyboard, bool runsUnderKeyboard) =>
+        runsUnderKeyboard && keyboard.Height > 0 && keyboard.Top >= 0 ? Math.Max(0, pageHeight - keyboard.Top) : 0;
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -324,6 +346,7 @@ public sealed partial class PhoneShellView : UserControl
             if (_topLevel.InputPane is { } keyboard)
             {
                 keyboard.StateChanged -= OnKeyboardChanged;
+                _topLevel.SizeChanged -= OnTopLevelSizeChanged;
             }
 
             _topLevel = null;
@@ -658,8 +681,7 @@ public sealed partial class PhoneShellView : UserControl
     private void OnListReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (_shell?.Mailbox is not { IsPicking: true } mailbox || e.Source is not Visual source
-            || source.FindAncestorOfType<Button>(includeSelf: true) is not null
-            || source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: MessageItemViewModel item })
+            || source.FindAncestorOfType<PhoneMessageRow>(includeSelf: true) is not { HoldsPart: false, Item: { } item })
         {
             return;
         }

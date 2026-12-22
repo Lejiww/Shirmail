@@ -350,7 +350,7 @@ public sealed partial class MailboxViewModel
             Messages.Clear();
             foreach (var summary in results.Where(s => !_hidden.Contains(s.Key)))
             {
-                Messages.Add(new MessageItemViewModel(summary, _localizer, now) { Owner = owners?.GetValueOrDefault(summary.FolderId) });
+                Messages.Add(new MessageItemViewModel(summary, _localizer, now, _contactNames) { Owner = owners?.GetValueOrDefault(summary.FolderId) });
             }
         });
         if (selectedKey is { } key && Messages.FirstOrDefault(m => m.Key == key) is { } kept)

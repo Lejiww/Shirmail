@@ -45,6 +45,11 @@ public sealed class SqliteMessageSearch : IMessageSearch
         foreach (var term in query.Terms)
         {
             var expression = await ToExpressionAsync(connection, term, cancellationToken);
+            if (query.ContactAddresses.TryGetValue(term, out var addresses))
+            {
+                expression = OrFrom(expression, term.Field, addresses);
+            }
+
             if (expression is null)
             {
                 // Nothing indexed matches the wildcard: a required term finds nothing, an excluded one excludes nothing.
@@ -168,6 +173,25 @@ public sealed class SqliteMessageSearch : IMessageSearch
             SearchField.Subject => "subject : " + body,
             _ => body,
         };
+    }
+
+    /// <summary>What a term finds, or any message of the addresses of the contacts it names.</summary>
+    private static string? OrFrom(string? expression, SearchField field, IReadOnlyList<string> addresses)
+    {
+        var phrases = addresses.Select(Words).Where(w => w.Count > 0).Select(w => Phrase(w, prefix: false)).ToList();
+        if (phrases.Count == 0)
+        {
+            return expression;
+        }
+
+        var people = field switch
+        {
+            SearchField.From => "sender",
+            SearchField.To => "recipients",
+            SearchField.Cc => "cc",
+            _ => "{sender recipients cc}",
+        } + " : (" + string.Join(" OR ", phrases) + ")";
+        return string.IsNullOrEmpty(expression) ? people : "((" + expression + ") OR (" + people + "))";
     }
 
     /// <summary>A quoted FTS5 phrase (inner quotes doubled), optionally a prefix of its last word.</summary>

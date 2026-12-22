@@ -140,7 +140,7 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
 
     private RecipientFieldViewModel Field(Localizer localizer, ContactBook? contacts, Action<string> write)
     {
-        var field = new RecipientFieldViewModel(localizer, contacts);
+        var field = new RecipientFieldViewModel(localizer, contacts, _recipients is { } known ? known.SavedNameOf : null);
         field.Changed += (_, _) =>
         {
             _fromField = true;
@@ -384,7 +384,7 @@ public sealed partial class ComposeViewModel : ObservableObject, IRichTextHost
 
         var chosen = field.Addresses;
         var found = await _recipients.SuggestAsync(typed, chosen, cancellationToken);
-        return [.. found.Select(a => new RecipientSuggestionItem(a))];
+        return [.. found.Select(a => new RecipientSuggestionItem(a, _recipients.SavedNameOf(a.Address)))];
     }
 
     [RelayCommand]

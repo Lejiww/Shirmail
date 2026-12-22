@@ -16,9 +16,10 @@ public sealed record Correspondent(MailboxAddress Address, int Score);
 
 /// <summary>
 /// Use case: suggestions for a recipient field, from the contact cards first (under the name written on
-/// them), then the addresses already in the local cache (senders, and recipients of sent mail, which
-/// weigh more). Nothing is asked from any server. Matching ignores case and accents and looks at the start of the address and of
-/// each word of the name.
+/// them), then the contacts of the device, then the addresses already in the local cache (senders, and recipients of
+/// sent mail, which weigh more). Nothing is asked from any server. Matching ignores case and accents and looks at the
+/// start of the address and of each word of the name. A contact of the device is found by the name it is saved under, but
+/// given with the name it uses itself, if any: what the user calls it never leaves in a message.
 /// </summary>
 public sealed class RecipientSuggestions
 {
@@ -36,27 +37,39 @@ public sealed class RecipientSuggestions
     private readonly IMailStore _store;
     private readonly IAccountRepository _accounts;
     private readonly ContactBook? _contacts;
+    private readonly ContactNames? _device;
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private Task<IReadOnlyList<(Correspondent Correspondent, string Address, string[] Words)>>? _loaded;
     private DateTimeOffset _loadedAt;
 
-    public RecipientSuggestions(IMailStore store, IAccountRepository accounts, TimeProvider? time = null, ContactBook? contacts = null)
+    public RecipientSuggestions(IMailStore store, IAccountRepository accounts, TimeProvider? time = null, ContactBook? contacts = null, ContactNames? device = null)
     {
         _store = store;
         _accounts = accounts;
         _time = time ?? TimeProvider.System;
         _contacts = contacts;
+        _device = device;
+        // A card or a contact added or changed is suggested at once.
         if (contacts is not null)
         {
-            // A card added or changed is suggested at once.
-            contacts.Changed += (_, _) =>
-            {
-                lock (_gate)
-                {
-                    _loaded = null;
-                }
-            };
+            contacts.Changed += OnContactsChanged;
+        }
+
+        if (device is not null)
+        {
+            device.Changed += OnContactsChanged;
+        }
+    }
+
+    /// <summary>The name an address is saved under in the contacts of the device, to show it (never to send it), or null.</summary>
+    public string? SavedNameOf(string address) => _device?.NameOf(address);
+
+    private void OnContactsChanged(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            _loaded = null;
         }
     }
 
@@ -100,6 +113,18 @@ public sealed class RecipientSuggestions
     {
         var own = (await _accounts.ListAsync(cancellationToken).ConfigureAwait(false)).Select(a => a.EmailAddress.Trim().ToLowerInvariant()).ToHashSet();
         var correspondents = await _store.GetCorrespondentsAsync(MaxCorrespondents, cancellationToken).ConfigureAwait(false);
+        var saved = _device?.All;
+        if (saved is { Count: > 0 })
+        {
+            // Those written to or heard from the most first, then the others by name.
+            var known = correspondents.DistinctBy(c => c.Address.Address.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(c => c.Address.Address.Trim(), StringComparer.OrdinalIgnoreCase);
+            var people = saved
+                .Select(p => (Name: p.Value, Person: known.GetValueOrDefault(p.Key) ?? new Correspondent(new MailboxAddress(null, p.Key), 0)))
+                .OrderByDescending(p => p.Person.Score).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(p => p.Person);
+            correspondents = [.. people, .. correspondents.Where(c => !saved.ContainsKey(c.Address.Address.Trim()))];
+        }
+
         if (_contacts is not null)
         {
             var cards = (await _contacts.ListAsync(cancellationToken).ConfigureAwait(false))
@@ -113,8 +138,9 @@ public sealed class RecipientSuggestions
             .Where(c => Domain.Accounts.EmailAddress.TryParse(c.Address.Address, out _) && !own.Contains(c.Address.Address.ToLowerInvariant()))
             .Select(c =>
             {
-                var name = Fold(c.Address.Name ?? string.Empty);
-                string[] words = [name, .. name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)];
+                string[] words = [.. new[] { c.Address.Name, saved?.GetValueOrDefault(c.Address.Address.Trim()) }
+                    .OfType<string>().Select(Fold)
+                    .SelectMany(name => name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).Prepend(name))];
                 return (c, Fold(c.Address.Address), words);
             })];
     }

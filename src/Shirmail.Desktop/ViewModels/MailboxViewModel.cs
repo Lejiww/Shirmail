@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shirmail.Application.Compose;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
@@ -42,6 +43,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     private readonly TimeZoneInfo _calendarZone;
     private CancellationTokenSource? _searchCts;
     private readonly Localizer _localizer;
+    private readonly ContactNames? _contactNames;
     private readonly TimeProvider _time;
     private readonly FolderExpansion _expansion;
     private readonly ManageFolders? _manageFolders;
@@ -77,6 +79,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
         _meetings = services.Calendar?.Meetings;
         _calendarZone = services.CalendarZone ?? services.Time.LocalTimeZone;
         _localizer = services.Localizer;
+        _contactNames = services.ContactNames;
         _time = services.Time;
         _downloads = services.Downloads;
         _files = services.Files;
@@ -273,7 +276,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>A reading pane of its own, for a message opened in a separate window.</summary>
-    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone, Rules = _rules, Smime = _smime, SmimeKeys = _smimeKeys, FolderRoleOf = RoleOf };
+    internal ReadingViewModel CreateReading() => new(Account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer) { ContactNames = _contactNames, Headers = _headers, PreferencesStore = _preferencesStore, WebView = _webView, Meetings = _meetings, CalendarZone = _calendarZone, Rules = _rules, Smime = _smime, SmimeKeys = _smimeKeys, FolderRoleOf = RoleOf };
 
     /// <summary>The kind of folder a message is in, when this mailbox knows it.</summary>
     private SpecialFolder? RoleOf(MessageSummary summary) =>
@@ -350,12 +353,12 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
     public string Title => IsFlaggedView ? _localizer["nav.flaggedEverywhere"] : IsSearchActive ? _localizer["search.title"] : IsUnified ? _localizer[UnifiedTitleKey(UnifiedRole)] : SelectedFolder?.Name ?? string.Empty;
 
     /// <summary>
-    /// Under the title, in small: the mailbox the list belongs to (the account's address, or the addresses of every
-    /// account of a unified view), so that the inbox of one account is never taken for another's.
+    /// Under the title, in small: the mailbox the list belongs to (the name given to the account, else its address;
+    /// those of every account in a unified view), so that the inbox of one account is never taken for another's.
     /// </summary>
     public string Subtitle => IsUnified
-        ? DisplayText.List(_localizer, _unifiedAccounts.Select(a => a.EmailAddress))
-        : Account.EmailAddress;
+        ? DisplayText.List(_localizer, _unifiedAccounts.Select(a => a.NameOrAddress))
+        : Account.NameOrAddress;
 
     /// <summary>The name of a unified view, in the navigation and above its list.</summary>
     public static string UnifiedTitleKey(SpecialFolder role) => role == SpecialFolder.Inbox ? "nav.allInboxes" : $"nav.unified.{role}";
@@ -382,7 +385,7 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
 
     private async Task RefreshFolderCountersAsync()
     {
-        ShowFolders(await _queries.GetFoldersAsync(Account.Id, CancellationToken.None));
+        await ReadFoldersAsync(CancellationToken.None);
         if (IsUnified)
         {
             await UnifiedInboxesAsync(CancellationToken.None);
@@ -390,6 +393,19 @@ public sealed partial class MailboxViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(UnreadText));
         OnPropertyChanged(nameof(MoveTargets));
+    }
+
+    private readonly ReadOrder _folderReads = new();
+
+    /// <summary>Reads the folders and shows them, unless a read started later is already on screen.</summary>
+    private async Task ReadFoldersAsync(CancellationToken cancellationToken)
+    {
+        var read = _folderReads.Start();
+        var folders = await _queries.GetFoldersAsync(Account.Id, cancellationToken);
+        if (_folderReads.Shows(read))
+        {
+            ShowFolders(folders);
+        }
     }
 
     /// <summary>Updates the folder rows in place: only folders whose name or counters changed are rebuilt.</summary>

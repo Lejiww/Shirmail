@@ -230,6 +230,13 @@ public interface IMailStore
     /// <summary>Marks every cached message of a folder read and clears its unread counter; returns how many changed.</summary>
     Task<int> MarkFolderReadLocallyAsync(FolderId folderId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// How many times this folder was changed on this device (read, unread, moved, deleted) since Shirmail started. A
+    /// synchronization reads it before it asks the server: another value at the end means that the server's answer may be
+    /// older than what the user has just done.
+    /// </summary>
+    long LocalChangesOf(FolderId folderId) => 0;
+
     /// <summary>Updates the badge counters of folders identified by path.</summary>
     Task UpdateCountsAsync(AccountId accountId, IReadOnlyDictionary<string, FolderCounts> counts, CancellationToken cancellationToken);
 
@@ -436,6 +443,13 @@ public sealed record FolderSyncBatch(
 
     /// <summary>The flags of the whole window are known as of this modification sequence (see <see cref="FolderSyncState.FlagsModSeq"/>).</summary>
     public ulong? FlagsModSeq { get; init; }
+
+    /// <summary>
+    /// The value of <see cref="IMailStore.LocalChangesOf"/> from before the server was asked. When the folder was changed
+    /// on this device since, only the new messages are added: flags, removals, counters and <see cref="FlagsModSeq"/> are
+    /// left to the next pass. Null: not checked.
+    /// </summary>
+    public long? LocalChanges { get; init; }
 }
 
 public sealed record KnownWindow(uint FromUid, IReadOnlyDictionary<uint, MessageMarks> Flags)

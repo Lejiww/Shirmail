@@ -16,6 +16,7 @@
              xmlns:mail="clr-namespace:Shirmail.Domain.Mail;assembly=Shirmail.Domain"
              xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
              xmlns:m="clr-namespace:Shirmail.Mobile.Views"
+             xmlns:mc="clr-namespace:Shirmail.Mobile.Controls"
              x:Class="Shirmail.Mobile.Views.PhoneShellView"
              x:DataType="vm:ShellViewModel"
              Background="{DynamicResource Brush.Surface.App}"
@@ -360,9 +361,6 @@
     </Style>
 
     <!-- Rows of the lists name themselves for screen readers (otherwise the item type would be read) -->
-    <Style Selector="ListBox#MessageList ListBoxItem" x:DataType="vm:MessageItemViewModel">
-      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-    </Style>
     <Style Selector="ListBox#UnsentList ListBoxItem" x:DataType="vm:UnsentItemViewModel">
       <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
     </Style>
@@ -397,19 +395,10 @@
     <Style Selector="ListBox.messages ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Brush.Row.Pressed}" />
     </Style>
-    <Style Selector="ListBox.messages ListBoxItem Border.accentBar">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
-    <Style Selector="ListBox.messages ListBoxItem:selected Border.accentBar">
-      <Setter Property="IsVisible" Value="True" />
-    </Style>
     <!-- Read messages stay discreet; unread ones stand out -->
     <Style Selector="TextBlock.sender">
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    </Style>
-    <Style Selector="TextBlock.sender.unread">
-      <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.subject">
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
@@ -421,37 +410,10 @@
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
-    <Style Selector="ListBox.messages ListBoxItem:selected TextBlock.time">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
-    <Style Selector="StackPanel.rowMeta TextBlock.icon">
-      <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Small}" />
-    </Style>
     <Style Selector="ContentControl.emptyIcon TextBlock.icon">
       <Setter Property="FontSize" Value="{DynamicResource Size.Icon.Large}" />
     </Style>
-    <Style Selector="TextBlock.subject.unread">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-      <Setter Property="FontWeight" Value="Medium" />
-    </Style>
 
-    <Style Selector="ListBox#MessageList TextBlock.subject">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
-    </Style>
-    <Style Selector="ListBox#MessageList TextBlock.subject.unread">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-    </Style>
-    <Style Selector="ListBox#MessageList ListBoxItem:selected TextBlock.time, ListBox#MessageList ListBoxItem TextBlock.time.unread">
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Selection.Accent}" />
-    </Style>
-    <!-- The star appears on hover, on the selected row, or when it is set -->
-    <Style Selector="ListBox#MessageList Button#StarButton">
-      <Setter Property="Opacity" Value="0" />
-    </Style>
-    <Style Selector="ListBox#MessageList ListBoxItem:pointerover Button#StarButton, ListBox#MessageList ListBoxItem:selected Button#StarButton, ListBox#MessageList ListBoxItem:focus-within Button#StarButton, ListBox#MessageList Button#StarButton.flagged">
-      <Setter Property="Opacity" Value="1" />
-    </Style>
     <Style Selector="TextBlock.preview">
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
       <Setter Property="FontSize" Value="{DynamicResource FontSize.Secondary}" />
@@ -468,37 +430,6 @@
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.rowCheck">
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-    </Style>
-    <Style Selector="Button.rowCheck /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.rowCheck Border.checkCircle">
-      <Setter Property="IsVisible" Value="False" />
-      <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Secondary}" />
-      <Setter Property="BorderThickness" Value="2" />
-    </Style>
-    <Style Selector="Button.rowCheck ContentControl.checkMark">
-      <Setter Property="IsVisible" Value="False" />
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
-    </Style>
-    <!-- A finger has no hover: the circles show once a row is ticked -->
-    <Style Selector="Button.rowCheck.checking Border.checkCircle">
-      <Setter Property="IsVisible" Value="True" />
-    </Style>
-    <Style Selector="Button.rowCheck.checking.checked Border.checkCircle">
-      <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
-    </Style>
-    <Style Selector="Button.rowCheck.checking.checked ContentControl.checkMark">
-      <Setter Property="IsVisible" Value="True" />
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Primary.Foreground}" />
     </Style>
     <Style Selector="Border.badge.neutral">
       <Setter Property="Background" Value="{DynamicResource Brush.Badge.Neutral}" />
@@ -905,75 +836,15 @@
                     </ItemsControl>
                   </Grid>
                 </Border>
-                <ListBox Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
-                         SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
-                         AutomationProperties.Name="{l:Tr list.name}">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:MessageItemViewModel">
-                      <DockPanel>
-                      <!-- A heading when this row starts a group (a period, a sender, a size, unread or read) -->
-                      <TextBlock DockPanel.Dock="Top" Classes="section" Text="{Binding GroupHeader}" IsVisible="{Binding HasGroupHeader}" Margin="0,8,0,6" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Secondary}" />
-                      <Grid Background="Transparent" ContextMenu="{StaticResource MessageMenu}">
-                        <!-- All inboxes: a stripe in the colour of the account that received the message -->
-                        <Border Name="AccountStripe" Width="3" HorizontalAlignment="Left" Margin="-10,4,0,4" CornerRadius="2"
-                                c:ThemeBrush.Background="{Binding AccountBrushKey}" IsVisible="{Binding ShowAccount}" />
-                        <Border Classes="accentBar" Width="3" HorizontalAlignment="Left" Margin="0,10" CornerRadius="2" Background="{DynamicResource Brush.Accent.Gradient}" />
-                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,9,8,9">
-                          <!-- The round avatar ticks the row: hovered, it turns into a check circle; once several rows are
-                               ticked, every row shows its circle (ticked or not) -->
-                          <Button Name="RowCheck" Classes="rowCheck" VerticalAlignment="Top" Margin="0,1,11,0" Focusable="False"
-                                  Command="{Binding $parent[ListBox].((vm:ShellViewModel)DataContext).Mailbox.TogglePickCommand, FallbackValue={x:Null}}"
-                                  CommandParameter="{Binding}"
-                                  Classes.checking="{Binding $parent[ListBox].((vm:ShellViewModel)DataContext).Mailbox.IsPicking, FallbackValue=False}"
-                                  Classes.checked="{Binding IsPicked}"
-                                  AutomationProperties.Name="{l:Tr list.row.select}" ToolTip.Tip="{l:Tr list.row.select}" ToolTip.ShowDelay="600">
-                            <Panel>
-                              <Border Classes="avatar" c:ThemeBrush.Background="{Binding AvatarBrushKey}">
-                                <TextBlock Text="{Binding Initial}" c:ThemeBrush.Foreground="{Binding AvatarBrushKey, StringFormat='{}{0}.Foreground'}" />
-                              </Border>
-                              <Border Classes="avatar checkCircle">
-                                <ContentControl Classes="checkMark" Content="{ui:Icon Check, SizeKey=Size.Icon.Small}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                              </Border>
-                            </Panel>
-                          </Button>
-                          <StackPanel Grid.Column="1" Spacing="1">
-                            <!-- A left-aligned grid (not a StackPanel): the name is bounded by the column, so it is
-                                 trimmed instead of running under the time, and the dot stays right after it -->
-                            <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
-                              <TextBlock Classes="sender" Classes.unread="{Binding IsUnread}">
-                                <Run Text="{Binding Sender}" />
-                                <Run Text="{Binding CountSuffix}" FontWeight="Normal" Foreground="{DynamicResource Brush.Text.Secondary}" />
-                              </TextBlock>
-                              <!-- Unread: a small dot in the colours of the logo -->
-                              <Ellipse Grid.Column="1" Name="UnreadDot" Width="7" Height="7" Margin="6,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent.Gradient}" IsVisible="{Binding IsUnread}" />
-                            </Grid>
-                            <TextBlock Classes="subject" Classes.unread="{Binding IsUnread}" Text="{Binding Subject}" />
-                          </StackPanel>
-                          <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="10,0,0,0">
-                            <TextBlock Classes="time" Classes.unread="{Binding IsUnread}" Text="{Binding TimeText}" Margin="0,1,2,0" />
-                            <StackPanel Grid.Row="1" Classes="rowMeta" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                              <!-- Unified inbox: which account received the message (same colour as its avatar) -->
-                              <Border Name="AccountDot" Width="8" Height="8" CornerRadius="4" Margin="0,0,4,0" VerticalAlignment="Center"
-                                      c:ThemeBrush.Background="{Binding AccountBrushKey}" IsVisible="{Binding ShowAccount}"
-                                      ToolTip.Tip="{Binding AccountLabel}" />
-                              <ContentControl Content="{ui:Icon Attachment}" Foreground="{DynamicResource Brush.Icon}" IsVisible="{Binding HasAttachments}" VerticalAlignment="Center" />
-                              <Button Classes="icon small" Name="StarButton" Classes.flagged="{Binding IsFlagged}"
-                                      Command="{Binding $parent[TopLevel].((vm:ShellViewModel)DataContext).Mailbox.ToggleStarCommand, FallbackValue={x:Null}}"
-                                      CommandParameter="{Binding}"
-                                      AutomationProperties.Name="{l:Tr action.toggleStar}" ToolTip.Tip="{l:Tr action.toggleStar}">
-                                <Panel>
-                                  <ContentControl Content="{ui:Icon StarOutline}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding !IsFlagged}" />
-                                  <ContentControl Content="{ui:Icon Star}" Foreground="{DynamicResource Brush.Star}" IsVisible="{Binding IsFlagged}" />
-                                </Panel>
-                              </Button>
-                            </StackPanel>
-                          </Grid>
-                        </Grid>
-                      </Grid>
-                      </DockPanel>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
+                <!-- Rows drawn as one piece (PhoneMessageRow): the list keeps up with the finger -->
+                <mc:PhoneMessageList Name="MessageList" Classes="messages" ItemsSource="{Binding Mailbox.Messages}"
+                                     SelectedItem="{Binding Mailbox.SelectedMessage}" SelectionMode="Multiple"
+                                     IsPicking="{Binding Mailbox.IsPicking, FallbackValue=False}"
+                                     PickCommand="{Binding Mailbox.TogglePickCommand, FallbackValue={x:Null}}"
+                                     StarCommand="{Binding Mailbox.ToggleStarCommand, FallbackValue={x:Null}}"
+                                     LoadMoreCommand="{Binding Mailbox.LoadMoreCommand, FallbackValue={x:Null}}"
+                                     RowMenu="{StaticResource MessageMenu}"
+                                     AutomationProperties.Name="{l:Tr list.name}" />
                 </DockPanel>
                 <TextBlock Name="EmptyFolderText" Classes="secondary" Text="{l:Tr list.empty}" HorizontalAlignment="Center" Margin="0,48,0,0">
                   <TextBlock.IsVisible>

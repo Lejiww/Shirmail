@@ -198,9 +198,17 @@ public static partial class ComposeRules
                 break;
             }
 
-            if (!line.StartsWith('>') && AttachmentWords().IsMatch(line))
+            try
             {
-                return true;
+                if (!line.StartsWith('>') && AttachmentWords().IsMatch(line))
+                {
+                    return true;
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A slow device: the reminder is lost, not the message being sent.
+                return false;
             }
         }
 

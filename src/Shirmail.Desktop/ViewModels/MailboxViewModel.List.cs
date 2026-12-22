@@ -182,6 +182,22 @@ public sealed partial class MailboxViewModel
         }
     }
 
+    /// <summary>The contacts of the device changed: the senders shown are named again, in place.</summary>
+    public void RefreshSenders()
+    {
+        foreach (var item in Messages)
+        {
+            item.RefreshSender();
+        }
+
+        if (Order == MessageOrder.Sender)
+        {
+            RefreshGroups();
+        }
+
+        Reading.RefreshNames();
+    }
+
     private string Heading(MessageItemViewModel item, DateTimeOffset now)
     {
         var date = item.Summary.Date.ToLocalTime();
@@ -243,9 +259,7 @@ public sealed partial class MailboxViewModel
 
         var selectedPath = SelectedFolder?.Folder.Path;
         var selectedKey = SelectedMessage?.Key;
-        var folders = await _queries.GetFoldersAsync(Account.Id, cancellationToken);
-
-        ShowFolders(folders);
+        await ReadFoldersAsync(cancellationToken);
         OnPropertyChanged(nameof(MoveTargets));
         if (IsUnified)
         {
@@ -335,7 +349,7 @@ public sealed partial class MailboxViewModel
                     page,
                     m => m.Key,
                     s => s.Key,
-                    s => IsUnified ? UnifiedItem(s, now) : new MessageItemViewModel(s, _localizer, now),
+                    s => IsUnified ? UnifiedItem(s, now) : new MessageItemViewModel(s, _localizer, now, _contactNames),
                     (m, s) =>
                     {
                         m.Refresh(s, now);
@@ -352,7 +366,7 @@ public sealed partial class MailboxViewModel
                     Messages.Clear();
                     foreach (var summary in page)
                     {
-                        Messages.Add(IsUnified ? UnifiedItem(summary, now) : new MessageItemViewModel(summary, _localizer, now));
+                        Messages.Add(IsUnified ? UnifiedItem(summary, now) : new MessageItemViewModel(summary, _localizer, now, _contactNames));
                     }
                 });
 
@@ -454,7 +468,7 @@ public sealed partial class MailboxViewModel
             {
                 foreach (var summary in page.Where(s => !known.Contains(s.Key) && !_hidden.Contains(s.Key)))
                 {
-                    Messages.Add(new MessageItemViewModel(summary, _localizer, now));
+                    Messages.Add(new MessageItemViewModel(summary, _localizer, now, _contactNames));
                 }
             });
 

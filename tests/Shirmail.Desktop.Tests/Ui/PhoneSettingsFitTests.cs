@@ -34,6 +34,8 @@ public sealed class PhoneSettingsFitTests
         DeviceTraits.IsPhone = true;
         UiHarness.Run(() => harness.AddAccountAsync(ShowcaseScreenshotTests.Persona, ShowcaseScreenshotTests.PersonaAddress));
         UiHarness.Run(() => harness.AddAccountAsync(LongName, "camille.bertrand-lefevre@mail.example.org"));
+        // As they are on a new phone: one of each state.
+        harness.Permissions = new TestPermissions { [DevicePermission.Contacts] = DevicePermissionState.Granted, [DevicePermission.Background] = DevicePermissionState.Granted, [DevicePermission.ExactAlarms] = DevicePermissionState.Included };
         var shell = harness.CreateShell();
         harness.Appearance.Apply(new UserPreferences { TextScale = textScale });
         var window = new Window { Content = new PhoneShellView { DataContext = shell }, Width = PhoneWidth, Height = PhoneHeight };
@@ -103,6 +105,14 @@ public sealed class PhoneSettingsFitTests
             }
 
             Check(window, $"phone-fit-{name}-settings-{section.ToString().ToLowerInvariant()}", problems);
+            if (section == SettingsSection.Permissions)
+            {
+                harness.Permissions!.Opens = false;
+                settings.PermissionItems[0].IsOn = false;
+                settings.PermissionItems[^1].IsOn = true;
+                Check(window, $"phone-fit-{name}-settings-permissions-kept", problems);
+            }
+
             if (section == SettingsSection.Notifications)
             {
                 settings.SelectedNotificationScope = settings.NotificationScopes[^1];

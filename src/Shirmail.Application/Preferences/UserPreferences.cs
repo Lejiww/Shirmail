@@ -183,6 +183,12 @@ public sealed record UserPreferences
 
     public bool NotificationsEnabled { get; init; } = true;
 
+    /// <summary>
+    /// The names saved in the contacts of the device are shown in place of the senders' own, as long as the device lets
+    /// Shirmail read them (a phone). Turned off, the contacts are not read, whatever the device allows.
+    /// </summary>
+    public bool DeviceContactNames { get; init; } = true;
+
     /// <summary>Show sender and subject in notifications (off by default: lock screens, screen sharing).</summary>
     public bool NotificationsShowContent { get; init; }
 

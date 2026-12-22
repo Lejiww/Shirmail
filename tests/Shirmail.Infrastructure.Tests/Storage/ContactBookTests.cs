@@ -69,4 +69,31 @@ public sealed class ContactBookTests : IAsyncDisposable
         Assert.Equal("anna.mk@acme.example", (await suggestions.SuggestAsync("acme", [], Ct))[0].Address);
         Assert.Empty(await suggestions.SuggestAsync("anna", ["ANNA.MK@acme.example"], Ct));
     }
+
+    [Fact]
+    public async Task Contacts_of_the_device_are_suggested_by_their_saved_name_which_stays_on_the_device()
+    {
+        await _db.Accounts.AddAsync(TempDatabase.NewAccount(), Ct);
+        var book = new ContactBook(new SqliteContactStore(_db.Database));
+        using var names = new ContactNames(
+            new FixedContacts(new("mum@example.org", "Maman"), new("Anna.MK@acme.example", "Anna bureau"), new("aunt@example.org", "Marraine")),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ContactNames>.Instance) { IsWanted = true };
+        await names.WhenLoadedAsync(Ct);
+        var suggestions = new RecipientSuggestions(_db.Mail, _db.Accounts, contacts: book, device: names);
+
+        var found = await suggestions.SuggestAsync("ma", [], Ct);
+        Assert.Equal(["mum@example.org", "aunt@example.org"], found.Select(a => a.Address));
+        Assert.All(found, a => Assert.Null(a.Name));
+        Assert.Equal("Maman", suggestions.SavedNameOf("MUM@example.org"));
+
+        // A card of Shirmail comes first, under its own name, found by the saved name as well.
+        await book.SaveAsync(Card("anna.mk@acme.example", Anna), Ct);
+        Assert.Equal(Anna, Assert.Single(await suggestions.SuggestAsync("bureau", [], Ct)).Name);
+        Assert.Equal(Anna, Assert.Single(await suggestions.SuggestAsync("muller", [], Ct)).Name);
+
+        // Turned off: nobody is suggested by a contact any more.
+        names.IsWanted = false;
+        Assert.Empty(await suggestions.SuggestAsync("maman", [], Ct));
+        Assert.Null(suggestions.SavedNameOf("mum@example.org"));
+    }
 }

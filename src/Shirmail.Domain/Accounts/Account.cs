@@ -97,7 +97,7 @@ public sealed record Account(
 
     /// <summary>
     /// Name of the account, chosen by the user, in the navigation, the account lists (empty: the display name,
-    /// else the address) and its notifications (<see cref="NotificationName"/>). Never sent: the sender name is
+    /// else the address) and its notifications (<see cref="NameOrAddress"/>). Never sent: the sender name is
     /// <see cref="DisplayName"/>.
     /// </summary>
     public string MenuName { get; init; } = string.Empty;
@@ -127,7 +127,7 @@ public sealed record Account(
     /// What tells the account apart in a notification: the name chosen for it, else its address. Never the sender
     /// name, often the same for several accounts.
     /// </summary>
-    public string NotificationName => string.IsNullOrWhiteSpace(MenuName) ? EmailAddress : MenuName;
+    public string NameOrAddress => string.IsNullOrWhiteSpace(MenuName) ? EmailAddress : MenuName;
 
     public ManualAccountSettings ToSettings() => new(DisplayName, EmailAddress, UserName, Incoming, Outgoing);
 }

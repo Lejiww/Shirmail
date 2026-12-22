@@ -177,6 +177,20 @@
       <Setter Property="Margin" Value="4,6,0,8" />
     </Style>
 
+    <!-- Permissions: the state in words, under the name, as the switch shows it -->
+    <Style Selector="ItemsControl.rows > ContentPresenter:nth-child(1) Border.rowDivider">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="TextBlock.permissionState">
+      <Setter Property="FontSize" Value="{DynamicResource FontSize.Caption}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+      <Setter Property="Margin" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="TextBlock.permissionState.on">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+    </Style>
+
     <!-- Theme tiles and the density segments: a list that looks like a choice of cards -->
     <Style Selector="ListBox.tiles">
       <Setter Property="Background" Value="Transparent" />
@@ -292,11 +306,11 @@
     <Style Selector=":is(UserControl).paged ListBox.segments ListBoxItem">
       <Setter Property="Padding" Value="8,6" />
     </Style>
-    <Style Selector="ui|IconView.sectionChevron">
+    <Style Selector="TextBlock.sectionChevron">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     </Style>
-    <Style Selector=":is(UserControl).paged ui|IconView.sectionChevron">
+    <Style Selector=":is(UserControl).paged TextBlock.sectionChevron">
       <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="ListBox.sections.paged ListBoxItem">
@@ -1103,6 +1117,63 @@
                               AutomationProperties.Name="{l:Tr settings.notifications.try.tip}" />
                     </Grid>
                   </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Permissions: what the phone lets Shirmail use, given or taken back one by one -->
+            <StackPanel Name="PermissionsPage" Classes="page" Spacing="18" IsVisible="{Binding IsPermissions}">
+              <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
+              <TextBlock Name="PermissionProblem" Classes="secondary danger" Margin="4,0,0,0" TextWrapping="Wrap" Text="{Binding PermissionProblem}" IsVisible="{Binding HasPermissionProblem}"
+                         AutomationProperties.LiveSetting="Polite" />
+              <Border Classes="group">
+                <ItemsControl Name="PermissionList" Classes="rows" ItemsSource="{Binding PermissionItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PermissionItemViewModel">
+                      <StackPanel>
+                        <Border Classes="rowDivider" />
+                        <Grid Classes="row" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                          <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon}" Width="24" Margin="0,2,14,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Classes="rowTitle" Text="{Binding Title}" />
+                            <TextBlock Classes="permissionState" Classes.on="{Binding IsOn}" Text="{Binding StateText}" />
+                          </StackPanel>
+                          <ToggleSwitch Grid.Column="2" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                        AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Text}" />
+                          <!-- Under the switch too: a narrow screen keeps its width for the text -->
+                          <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,2,0,0">
+                            <TextBlock Classes="rowText" Text="{Binding Text}" />
+                            <TextBlock Classes="rowText" Margin="0,8,0,0" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+                            <Button Classes="outline" Margin="0,8,0,0" HorizontalAlignment="Left" Content="{l:Tr settings.permissions.kept.open}" Command="{Binding OpenSettingsCommand}"
+                                    IsVisible="{Binding IsKeptByPhone}" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <TextBlock Classes="caption" Margin="4,-8,0,0" TextWrapping="Wrap" Text="{l:Tr settings.permissions.hint}" />
+              <!-- Given with the installation: to know, nothing to change -->
+              <StackPanel Spacing="8">
+                <TextBlock Classes="groupTitle" Text="{l:Tr settings.permissions.granted}" />
+                <Border Classes="group">
+                  <ItemsControl Name="InstallPermissionList" Classes="rows" ItemsSource="{Binding InstallPermissions}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:InstallPermissionItem">
+                        <StackPanel>
+                          <Border Classes="rowDivider" />
+                          <Grid Classes="row" ColumnDefinitions="Auto,*">
+                            <ui:IconView Kind="{Binding Icon}" FontSize="{DynamicResource Size.Icon}" Width="24" Margin="0,2,14,0" VerticalAlignment="Top" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                              <TextBlock Classes="rowTitle" Text="{Binding Title}" />
+                              <TextBlock Classes="rowText" Text="{Binding Text}" />
+                            </StackPanel>
+                          </Grid>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </Border>
               </StackPanel>
             </StackPanel>

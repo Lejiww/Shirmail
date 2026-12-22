@@ -5,6 +5,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
@@ -56,6 +57,28 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     /// <summary>Rules, to say why a message is in the folder a rule put it in (none when not provided).</summary>
     public MailRules? Rules { get; init; }
+
+    /// <summary>The names saved in the contacts of the device, shown in place of those of the messages (null: none).</summary>
+    public ContactNames? ContactNames { get; init; }
+
+    /// <summary>The contacts changed: the people of the message shown, and of its conversation, are named again.</summary>
+    public void RefreshNames()
+    {
+        if (Message is not { } message)
+        {
+            return;
+        }
+
+        // The message shown may have left the list since: it is named again here too.
+        message.RefreshSender();
+        foreach (var entry in Earlier.Concat(Later))
+        {
+            entry.RefreshSender();
+        }
+
+        ShowRecipientNames(message.Summary);
+        RaiseThreadChanged();
+    }
 
     /// <summary>Reads signed and encrypted messages (null: shown as received).</summary>
     public Application.Smime.ISmimeReader? Smime { get; init; }
@@ -886,12 +909,12 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(FullDateText));
     }
 
+    private void ShowRecipientNames(Domain.Mail.MessageSummary summary) =>
+        RecipientsText = ThreadPage.Recipients(summary, _account, _localizer, ContactNames);
+
     private void ShowRecipients(Domain.Mail.MessageSummary summary)
     {
-        var toMe = summary.To.Any(a => a.Address.Equals(_account.EmailAddress, StringComparison.OrdinalIgnoreCase));
-        RecipientsText = toMe || summary.To.Count == 0
-            ? _localizer["reading.toMe"]
-            : _localizer.Format("reading.to", ("recipients", DisplayText.List(_localizer, summary.To.Select(a => a.Label))));
+        ShowRecipientNames(summary);
         DetailsText = _localizer.Format("reading.details.to", ("recipients", DisplayText.List(_localizer, summary.To.Select(a => a.Address))));
     }
 
@@ -1018,7 +1041,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         foreach (var summary in thread.Where(m => !ReferenceEquals(m, shown)))
         {
             var entry = new ConversationEntryViewModel(
-                new MessageItemViewModel(summary, _localizer, now) { Owner = _account },
+                new MessageItemViewModel(summary, _localizer, now, ContactNames) { Owner = _account },
                 DisplayFormat.FullDate(summary.Date, _localizer),
                 CreateEntryReading);
             entry.PropertyChanged += OnEntryChanged;
@@ -1044,6 +1067,7 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         var reading = new ReadingViewModel(_account, _queries, _downloads, _images, _preferences, _files, _feedback, _localizer)
         {
             IsConversationEntry = true,
+            ContactNames = ContactNames,
             Headers = Headers,
             PreferencesStore = PreferencesStore,
             Meetings = Meetings,

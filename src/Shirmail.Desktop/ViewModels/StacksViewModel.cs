@@ -5,6 +5,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Icons;
@@ -79,6 +80,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly SenderLists? _senders;
+    private readonly ContactNames? _contacts;
     private IReadOnlyList<MessageStack> _stacks = [];
     private IReadOnlyList<MailFolder> _folders = [];
     private StackQuery? _query;
@@ -88,9 +90,10 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
     private bool _applying;
 
     public StacksViewModel(IStacksHost host, MailQueries mail, MessageActions actions, SynchronizeAccount sync, PreferencesSession preferences,
-        IPreferencesStore? store, Localizer localizer, TimeProvider time, SenderLists? senders = null)
+        IPreferencesStore? store, Localizer localizer, TimeProvider time, SenderLists? senders = null, ContactNames? contacts = null)
     {
         _senders = senders;
+        _contacts = contacts;
         _host = host;
         _mail = mail;
         _actions = actions;
@@ -338,6 +341,15 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         _ => folder.Role is not (SpecialFolder.Sent or SpecialFolder.Drafts or SpecialFolder.Trash or SpecialFolder.Junk),
     };
 
+    /// <summary>The contacts of the device changed: the stacks shown are named again.</summary>
+    public void RefreshNames()
+    {
+        if (_stacks.Count > 0)
+        {
+            Show();
+        }
+    }
+
     /// <summary>Lists the stacks read, keeping the stack shown when it is still there.</summary>
     private void Show()
     {
@@ -349,7 +361,7 @@ public sealed partial class StacksViewModel : ObservableObject, IDisposable
         Stacks.Clear();
         foreach (var stack in _stacks)
         {
-            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names, SelectedOrder?.Value ?? StackOrder.Count));
+            Stacks.Add(new StackItemViewModel(stack, _localizer, now, names, SelectedOrder?.Value ?? StackOrder.Count, _contacts));
         }
 
         SelectedStack = Stacks.FirstOrDefault(s => s.Stack.PinKey == selectedKey);
@@ -956,13 +968,15 @@ public sealed class StackItemViewModel : ObservableObject
     public const int SendersShown = 50;
 
     private readonly Localizer _localizer;
+    private readonly ContactNames? _contacts;
     private readonly DateTimeOffset _now;
     private int _senderCount;
 
-    public StackItemViewModel(MessageStack stack, Localizer localizer, DateTimeOffset now, IReadOnlyDictionary<AccountId, string> accountNames, StackOrder order = StackOrder.Latest)
+    public StackItemViewModel(MessageStack stack, Localizer localizer, DateTimeOffset now, IReadOnlyDictionary<AccountId, string> accountNames, StackOrder order = StackOrder.Latest, ContactNames? contacts = null)
     {
         Stack = stack;
         _localizer = localizer;
+        _contacts = contacts;
         _now = now;
         var latest = stack.Latest.Message;
         Title = stack.Grouping switch
@@ -971,6 +985,7 @@ public sealed class StackItemViewModel : ObservableObject
             StackGrouping.Address when stack.Address is null => localizer["stacks.address.other"],
             StackGrouping.Address => stack.Address,
             StackGrouping.Account => stack.AccountId is { } id && accountNames.TryGetValue(id, out var name) ? name : stack.Address ?? string.Empty,
+            StackGrouping.Sender or StackGrouping.Attachments when contacts?.NameOf(stack.Address) is { } saved => saved,
             _ => stack.Name ?? stack.Address ?? stack.Key,
         };
         IsSender = stack.Grouping is StackGrouping.Sender or StackGrouping.Attachments;
@@ -1000,7 +1015,7 @@ public sealed class StackItemViewModel : ObservableObject
         Subject = latest.Subject;
         Preview = IsSender || stack.Grouping == StackGrouping.MailingList
             ? latest.Preview
-            : localizer.Format("stacks.latestFrom", ("sender", latest.From?.Label ?? string.Empty), ("subject", latest.Subject));
+            : localizer.Format("stacks.latestFrom", ("sender", latest.From is { } from ? contacts.LabelOf(from) : string.Empty), ("subject", latest.Subject));
         Exposure = stack.Exposure;
         AccessibleName = localizer.Format("stacks.row.accessible", ("stack", Title), ("count", CountText), ("time", TimeText), ("subject", Subject));
     }
@@ -1147,8 +1162,8 @@ public sealed class StackItemViewModel : ObservableObject
     public void Show(StackDetails details, bool allMessages = false, bool allSenders = false)
     {
         ArgumentNullException.ThrowIfNull(details);
-        Messages = [.. details.Messages.Select(m => new StackMessageItem(m, _localizer, _now))];
-        Senders = [.. details.Senders.Select(s => new StackSenderItem(s, _localizer, _now))];
+        Messages = [.. details.Messages.Select(m => new StackMessageItem(m, _localizer, _now, _contacts))];
+        Senders = [.. details.Senders.Select(s => new StackSenderItem(s, _localizer, _now, _contacts))];
         _senderCount = details.SenderCount;
         ShowsAllMessages = allMessages;
         ShowsAllSenders = allSenders;
@@ -1186,7 +1201,7 @@ public sealed record StackMoveAccount(string Header, IReadOnlyList<StackMoveTarg
 public sealed record StackAccountItem(AccountId Id, string Address, System.Windows.Input.ICommand CreateRule, System.Windows.Input.ICommand OpenCleanup);
 
 /// <summary>A message on a stack's card.</summary>
-public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTimeOffset now)
+public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTimeOffset now, ContactNames? contacts = null)
 {
     public StackRow Row { get; } = row;
 
@@ -1194,7 +1209,7 @@ public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTime
 
     public string Preview { get; } = row.Message.Preview;
 
-    public string Sender { get; } = row.Message.From?.Label ?? string.Empty;
+    public string Sender { get; } = row.Message.From is { } from ? contacts.LabelOf(from) : string.Empty;
 
     public string TimeText { get; } = DisplayFormat.ListTime(row.Message.Date, now, localizer);
 
@@ -1204,15 +1219,15 @@ public sealed class StackMessageItem(StackRow row, Localizer localizer, DateTime
 }
 
 /// <summary>A sender on the card of a stack that gathers several.</summary>
-public sealed class StackSenderItem(StackSender sender, Localizer localizer, DateTimeOffset now)
+public sealed class StackSenderItem(StackSender sender, Localizer localizer, DateTimeOffset now, ContactNames? contacts = null)
 {
     public StackSender Sender { get; } = sender;
 
-    public string Name => Sender.DisplayName;
+    public string Name { get; } = contacts?.NameOf(sender.Address) ?? sender.DisplayName;
 
     public string Address => Sender.Address;
 
-    public string Initial { get; } = DisplayFormat.Initial(sender.DisplayName, localizer.Culture);
+    public string Initial { get; } = DisplayFormat.Initial(contacts?.NameOf(sender.Address) ?? sender.DisplayName, localizer.Culture);
 
     public string AvatarBrushKey { get; } = DisplayFormat.AvatarBrushKey(sender.Address);
 

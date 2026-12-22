@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using Shirmail.Desktop.Services;
 using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Mail;
 
@@ -17,6 +18,7 @@ public sealed partial class MailboxViewModel
     private IReadOnlyList<Account> _unifiedAccounts = [];
     private Dictionary<FolderId, Account> _unifiedInboxes = [];
     private int _unifiedUnread;
+    private readonly ReadOrder _unifiedReads = new();
 
     /// <summary>The INBOX of every account, merged by date (shown when there are several accounts).</summary>
     [ObservableProperty]
@@ -57,6 +59,7 @@ public sealed partial class MailboxViewModel
     /// <summary>Finds the folder of the unified role in each account and the total of their unread messages.</summary>
     private async Task<IReadOnlyList<FolderId>> UnifiedInboxesAsync(CancellationToken cancellationToken)
     {
+        var read = _unifiedReads.Start();
         var inboxes = new Dictionary<FolderId, Account>();
         var unread = 0;
         foreach (var account in _unifiedAccounts)
@@ -68,12 +71,16 @@ public sealed partial class MailboxViewModel
             }
         }
 
-        _unifiedInboxes = inboxes;
-        _unifiedUnread = unread;
-        OnPropertyChanged(nameof(UnreadText));
+        if (_unifiedReads.Shows(read))
+        {
+            _unifiedInboxes = inboxes;
+            _unifiedUnread = unread;
+            OnPropertyChanged(nameof(UnreadText));
+        }
+
         return [.. inboxes.Keys];
     }
 
     private MessageItemViewModel UnifiedItem(MessageSummary summary, DateTimeOffset now) =>
-        new(summary, _localizer, now) { Owner = _unifiedInboxes.GetValueOrDefault(summary.FolderId) ?? Account };
+        new(summary, _localizer, now, _contactNames) { Owner = _unifiedInboxes.GetValueOrDefault(summary.FolderId) ?? Account };
 }

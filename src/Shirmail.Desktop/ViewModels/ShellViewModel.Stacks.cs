@@ -29,7 +29,7 @@ public sealed partial class ShellViewModel : IStacksHost
         }
 
         StacksPage ??= new StacksViewModel(this, _services.Mail, _services.Actions, _services.Sync, _services.Preferences,
-            _services.PreferencesStore, _services.Localizer, _services.Time, _services.Senders);
+            _services.PreferencesStore, _services.Localizer, _services.Time, _services.Senders, _services.ContactNames);
         IsCalendarShown = false;
         IsStacksShown = true;
         if (Overlay is not null)

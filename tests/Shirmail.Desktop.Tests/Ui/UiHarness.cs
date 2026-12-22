@@ -37,7 +37,7 @@ internal sealed class UiHarness : IDisposable
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "shirmail-ui-" + Guid.NewGuid().ToString("N"));
 
-    public UiHarness(string language = "en", AppTheme theme = AppTheme.Light, IMailServerProbe? probe = null, TestMailServer? server = null)
+    public UiHarness(string language = "en", AppTheme theme = AppTheme.Light, IMailServerProbe? probe = null, TestMailServer? server = null, TestDeviceContacts? deviceContacts = null, Func<IMailStore, IMailStore>? readThrough = null)
     {
         Localizer = TestLanguages.CreateLocalizer(language);
         Localizer.Current = Localizer;
@@ -65,7 +65,7 @@ internal sealed class UiHarness : IDisposable
         // S/MIME keys live in the test folder; certificates are checked against the real clock (they are issued now).
         SmimeKeys = new Shirmail.Infrastructure.Mail.Smime.FileSmimeKeyStore(Path.Combine(_directory, "smime"), Vault);
         Smime = new Shirmail.Infrastructure.Mail.Smime.MimeKitSmime(SmimeKeys);
-        Queries = new MailQueries(mailStore, access, smime: Smime);
+        Queries = new MailQueries(readThrough?.Invoke(mailStore) ?? mailStore, access, smime: Smime);
         Actions = new MessageActions(mailStore, Operations, processor);
         Smtp = new TestSmtp();
         Files = new TestFileDialogs();
@@ -78,6 +78,14 @@ internal sealed class UiHarness : IDisposable
         CalendarEvents = new ManageEvents(CalendarStore, recurrence, Time, NullLogger<ManageEvents>.Instance);
         Senders = new SenderLists(new SqliteSenderListStore(database), mailStore, Actions, Time, NullLogger<SenderLists>.Instance);
         Contacts = new Shirmail.Application.Contacts.ContactBook(new SqliteContactStore(database), Time);
+        if (deviceContacts is not null)
+        {
+            // As the composition of the application does it: the names follow the setting.
+            var names = new Shirmail.Application.Contacts.ContactNames(deviceContacts, NullLogger<Shirmail.Application.Contacts.ContactNames>.Instance) { IsWanted = Session.Current.DeviceContactNames };
+            Session.Changed += (_, _) => names.IsWanted = Session.Current.DeviceContactNames;
+            ContactNames = names;
+        }
+
         Cleanup = new MailboxCleanup(access, mailStore, Time, NullLogger<MailboxCleanup>.Instance);
         Snooze = new SnoozeMessages(mailStore, Actions, Time, NullLogger<SnoozeMessages>.Instance);
         Folders = new ManageFolders(access, mailStore, NullLogger<ManageFolders>.Instance);
@@ -87,7 +95,7 @@ internal sealed class UiHarness : IDisposable
         {
             Reminders = new EventReminders(new CalendarQueries(CalendarStore, recurrence), CalendarStore, Time),
             Meetings = new MeetingInvitations(CalendarStore, new Shirmail.Infrastructure.Calendar.IcalCalendarCodec(), CalendarEvents, Send, Accounts, Time, NullLogger<MeetingInvitations>.Instance, MailStore, Composer),
-            Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts),
+            Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts, ContactNames),
             Files = new CalendarFiles(CalendarStore, new Shirmail.Infrastructure.Calendar.IcalCalendarCodec(), CalendarEvents, Time, NullLogger<CalendarFiles>.Instance),
         };
         Unsubscriber = new Unsubscriber(OneClick, Composer, Send, NullLogger<Unsubscriber>.Instance);
@@ -101,7 +109,7 @@ internal sealed class UiHarness : IDisposable
         Rules = new MailRules(new SqliteMailRuleStore(database), mailStore, Actions, Cleanup, Time, NullLogger<MailRules>.Instance, Queries, Headers, new Shirmail.Infrastructure.Scripting.JintRuleScriptEngine(), RuleMail, Snooze, Accounts);
         Images = new TestImageFetcher();
         MessageImages = new MessageImages(new Shirmail.Infrastructure.Mail.RemoteImageLoader(Images));
-        Search = new SearchMessages(new SqliteMessageSearch(database, mailStore));
+        Search = new SearchMessages(new SqliteMessageSearch(database, mailStore), ContactNames);
         Notifier = new TestNotifier();
         Network = new TestNetwork();
         var test = new TestAccountConnection(Probe, NullLogger<TestAccountConnection>.Instance);
@@ -176,6 +184,12 @@ internal sealed class UiHarness : IDisposable
     public SenderLists Senders { get; }
 
     public Shirmail.Application.Contacts.ContactBook Contacts { get; }
+
+    /// <summary>The names saved in the contacts of the device (null: a computer, which has none).</summary>
+    public Shirmail.Application.Contacts.ContactNames? ContactNames { get; }
+
+    /// <summary>The permissions of a phone (null: a computer, which has none). Set before the shell is made.</summary>
+    public TestPermissions? Permissions { get; set; }
 
     public SqliteCalendarStore CalendarStore { get; }
 
@@ -300,6 +314,7 @@ internal sealed class UiHarness : IDisposable
             AssistantActivity = AssistantActivity,
             AssistantProgram = AssistantProgram,
             LanguageCatalog = LanguageCatalog,
+            Permissions = Permissions,
         };
 
     /// <summary>The user's languages folder of this test (created on demand).</summary>
@@ -319,7 +334,7 @@ internal sealed class UiHarness : IDisposable
     }
 
     private ShellViewModel NewShell() =>
-        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts), Contacts = Contacts, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store, SmimeKeys = SmimeKeys, SmimeProtector = Smime, SmimeReader = Smime });
+        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts, ContactNames), Contacts = Contacts, ContactNames = ContactNames, Permissions = Permissions, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store, SmimeKeys = SmimeKeys, SmimeProtector = Smime, SmimeReader = Smime });
 
     /// <summary>Registers the test account (settings in SQLite, password in the fake vault).</summary>
     public Task<Account> AddAccountAsync() => AddAccountAsync("Hélène", "helene@example.org");

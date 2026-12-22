@@ -243,7 +243,7 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
 
         var chosen = Attendees.Select(a => a.Attendee.Email).Concat(Original.Organizer is { } organizer ? [organizer.Email] : []).ToList();
         var found = await Recipients.SuggestAsync(typed, chosen, cancellationToken);
-        return [.. found.Select(a => new RecipientSuggestionItem(a))];
+        return [.. found.Select(a => new RecipientSuggestionItem(a, Recipients.SavedNameOf(a.Address)))];
     }
 
     /// <summary>
@@ -631,26 +631,25 @@ public sealed partial class EventEditorViewModel : ObservableObject, IOverlayPag
 public sealed partial class AttendeeItemViewModel : ObservableObject
 {
     private readonly EventEditorViewModel _owner;
+    private readonly Localizer _localizer;
 
     public AttendeeItemViewModel(Attendee attendee, Localizer localizer, EventEditorViewModel owner)
     {
         ArgumentNullException.ThrowIfNull(attendee);
         ArgumentNullException.ThrowIfNull(localizer);
         _owner = owner;
+        _localizer = localizer;
         Attendee = attendee;
-        Label = string.IsNullOrWhiteSpace(attendee.Name) ? attendee.Email : attendee.Name;
-        Address = string.IsNullOrWhiteSpace(attendee.Name) ? string.Empty : attendee.Email;
         StatusText = localizer[$"event.attendee.status.{attendee.Status}"];
-        Initial = Services.DisplayFormat.Initial(Label, localizer.Culture);
         AvatarBrushKey = Services.DisplayFormat.AvatarBrushKey(attendee.Email);
-        RemoveLabel = localizer.Format("event.attendee.remove", ("name", Label));
     }
 
     public Attendee Attendee { get; }
 
-    public string Label { get; }
+    /// <summary>The name saved in the contacts of the device (shown only: the invitation leaves without it), else the one of the event, else the address.</summary>
+    public string Label => _owner.Recipients?.SavedNameOf(Attendee.Email) ?? (string.IsNullOrWhiteSpace(Attendee.Name) ? Attendee.Email : Attendee.Name);
 
-    public string Address { get; }
+    public string Address => Label == Attendee.Email ? string.Empty : Attendee.Email;
 
     public bool HasAddress => Address.Length > 0;
 
@@ -662,11 +661,11 @@ public sealed partial class AttendeeItemViewModel : ObservableObject
 
     public bool IsTentative => Attendee.Status == ParticipationStatus.Tentative;
 
-    public string Initial { get; }
+    public string Initial => Services.DisplayFormat.Initial(Label, _localizer.Culture);
 
     public string AvatarBrushKey { get; }
 
-    public string RemoveLabel { get; }
+    public string RemoveLabel => _localizer.Format("event.attendee.remove", ("name", Label));
 
     public bool CanRemove => _owner.CanEditAttendees;
 

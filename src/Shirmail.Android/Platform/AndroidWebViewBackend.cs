@@ -457,8 +457,20 @@ internal sealed class AndroidWebViewBackend : INativeWebViewBackend, INativeWebV
     /// leaves it there for the whole gesture: a page that loses the focus under the finger drops the text being
     /// selected (no highlight, no handles, no menu to copy or share).
     /// </summary>
-    private sealed class TouchFrame(Context context) : FrameLayout(context)
+    private sealed class TouchFrame : FrameLayout
     {
+        public TouchFrame(Context context) : base(context)
+        {
+        }
+
+        /// <summary>
+        /// The same frame, met again after its first object was released (the page closes: the host lets go of the
+        /// frame before the web view leaves it). Without it, closing the page stops half-way with an error.
+        /// </summary>
+        public TouchFrame(IntPtr handle, JniHandleOwnership transfer) : base(handle, transfer)
+        {
+        }
+
         public override bool DispatchTouchEvent(MotionEvent? e)
         {
             if (e?.ActionMasked == MotionEventActions.Down)

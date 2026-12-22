@@ -173,7 +173,12 @@ public static class ShirmailComposition
         services.AddSingleton<SendMessage>();
         services.AddSingleton<OutboxActions>();
         services.AddSingleton(sp => new ContactBook(sp.GetRequiredService<IContactStore>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton(sp => new RecipientSuggestions(sp.GetRequiredService<IMailStore>(), sp.GetRequiredService<IAccountRepository>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ContactBook>()));
+        services.AddSingleton(sp => new RecipientSuggestions(sp.GetRequiredService<IMailStore>(), sp.GetRequiredService<IAccountRepository>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ContactBook>(), sp.GetService<ContactNames>()));
+        // A platform with contacts of its own (a phone) registers how to read them first.
+        if (services.Any(d => d.ServiceType == typeof(IDeviceContacts)))
+        {
+            services.AddSingleton<ContactNames>();
+        }
 
         // Presentation
         services.AddSingleton(sp => new LanguageCatalog(
@@ -202,6 +207,13 @@ public static class ShirmailComposition
         var session = new PreferencesSession(preferences with { Language = localizer.CurrentLanguage });
         services.GetRequiredService<LocalizedQuoteTexts>().Localizer = localizer;
         var appearance = services.GetRequiredService<AppearanceService>();
+        var names = services.GetService<ContactNames>();
+        if (names is not null)
+        {
+            // Read now, while the window is being made; dropped or read again as soon as the setting changes.
+            names.IsWanted = session.Current.DeviceContactNames;
+            session.Changed += (_, _) => names.IsWanted = session.Current.DeviceContactNames;
+        }
 
         var updates = new UpdateViewModel(services.GetRequiredService<AppUpdates>(), session, localizer, UpdateViewModel.AppVersion(), services.GetRequiredService<TimeProvider>());
 
@@ -227,6 +239,7 @@ public static class ShirmailComposition
             LanguageCatalog = services.GetRequiredService<LanguageCatalog>(),
             AssistantActivity = assistants.Activity,
             AssistantProgram = AssistantProgram(),
+            Permissions = services.GetService<IDevicePermissions>(),
         };
 
         var shellServices = new ShellServices(
@@ -257,6 +270,8 @@ public static class ShirmailComposition
             ShowsWelcome = true,
             Recipients = services.GetRequiredService<RecipientSuggestions>(),
             Contacts = services.GetRequiredService<ContactBook>(),
+            ContactNames = names,
+            Permissions = services.GetService<IDevicePermissions>(),
             Templates = services.GetRequiredService<MessageTemplates>(),
             Calendar = new CalendarServices(services.GetRequiredService<CalendarQueries>(), services.GetRequiredService<ManageEvents>(), services.GetRequiredService<CalendarSetup>()) { Reminders = services.GetRequiredService<EventReminders>(), Meetings = services.GetRequiredService<MeetingInvitations>(), Sync = services.GetRequiredService<CalendarSync>(), Recipients = services.GetRequiredService<RecipientSuggestions>(), Files = services.GetRequiredService<CalendarFiles>() },
             Senders = services.GetRequiredService<SenderLists>(),

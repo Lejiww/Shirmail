@@ -15,6 +15,7 @@ public enum SettingsSection
     General,
     Appearance,
     Notifications,
+    Permissions,
     Reading,
     Writing,
     Shortcuts,

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -33,6 +34,12 @@ public sealed partial class SqliteMailStore : IMailStore
 
     private readonly SqliteDatabase _database;
     private readonly TimeProvider _time;
+
+    /// <summary>
+    /// Changes made on this device, by folder. Counted inside the transaction, so that a synchronization saved after it
+    /// sees them, and once more after it, for one that started to read while the transaction was being written.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, long> _localChanges = new();
 
     public SqliteMailStore(SqliteDatabase database, TimeProvider? time = null)
     {
@@ -117,13 +124,25 @@ public sealed partial class SqliteMailStore : IMailStore
         return (IReadOnlyList<Application.Compose.Correspondent>)result;
     }, cancellationToken);
 
+    public long LocalChangesOf(FolderId folderId) => _localChanges.GetValueOrDefault(folderId.Value);
+
+    private void CountLocalChange(IEnumerable<long> folders)
+    {
+        foreach (var folder in folders)
+        {
+            _localChanges.AddOrUpdate(folder, 1, static (_, count) => count + 1);
+        }
+    }
+
     public Task<int> MarkFolderReadLocallyAsync(FolderId folderId, CancellationToken cancellationToken) => Task.Run(async () =>
     {
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         var changed = await ExecuteAsync(connection, transaction, "UPDATE messages SET flags = flags | 1 WHERE folder_id = $folder AND (flags & 1) = 0;", cancellationToken, ("$folder", folderId.Value));
         await ExecuteAsync(connection, transaction, "UPDATE folders SET unread_count = 0 WHERE id = $folder;", cancellationToken, ("$folder", folderId.Value));
+        CountLocalChange([folderId.Value]);
         await transaction.CommitAsync(cancellationToken);
+        CountLocalChange([folderId.Value]);
         return changed;
     }, cancellationToken);
 
@@ -155,7 +174,10 @@ public sealed partial class SqliteMailStore : IMailStore
             await RunAsync(counter, cancellationToken, delta, folder);
         }
 
+        var touched = changed.Select(m => m.FolderId.Value).ToHashSet();
+        CountLocalChange(touched);
         await transaction.CommitAsync(cancellationToken);
+        CountLocalChange(touched);
         return (IReadOnlyList<MessageSummary>)changed;
     }, cancellationToken);
 
@@ -178,7 +200,10 @@ public sealed partial class SqliteMailStore : IMailStore
             await RunAsync(counter, cancellationToken, folder.Count(), folder.Count(m => m.IsUnread), folder.Key);
         }
 
+        var touched = messages.Select(m => m.FolderId.Value).ToHashSet();
+        CountLocalChange(touched);
         await transaction.CommitAsync(cancellationToken);
+        CountLocalChange(touched);
     }, cancellationToken);
 
     public Task<IReadOnlyList<MailFolder>> SaveFoldersAsync(AccountId accountId, IReadOnlyList<RemoteFolder> folders, CancellationToken cancellationToken) => Task.Run(async () =>
@@ -335,7 +360,12 @@ public sealed partial class SqliteMailStore : IMailStore
         // UIDVALIDITY change: every cached UID is meaningless now; drop the folder cache.
         await ExecuteAsync(connection, transaction, "DELETE FROM messages WHERE folder_id = $f AND uid_validity <> $v;", cancellationToken, ("$f", folder), ("$v", validity));
 
-        if (batch.KnownWindow is { } window)
+        // Changed on this device since the server was asked: what it answered may be older. Read inside the transaction,
+        // so that no local change can slip in between.
+        var outdated = batch.LocalChanges is { } known && known != LocalChangesOf(batch.FolderId);
+        var unreadChange = batch.KnownWindow is null ? 0 : batch.NewMessages.Count(m => !m.Flags.HasFlag(MessageMarks.Seen));
+        var totalChange = batch.KnownWindow is null ? 0 : batch.NewMessages.Count;
+        if (batch.KnownWindow is { } window && !outdated)
         {
             var cached = new List<(long Id, long Uid, long Flags)>();
             await using (var select = connection.CreateCommand())
@@ -367,11 +397,14 @@ public sealed partial class SqliteMailStore : IMailStore
                     if (window.Present?.Contains((uint)uid) != true)
                     {
                         removed.Add(id);
+                        totalChange--;
+                        unreadChange -= Unread(flags);
                     }
                 }
                 else if ((long)serverFlags != flags)
                 {
                     await RunAsync(update, cancellationToken, (long)serverFlags, id);
+                    unreadChange += Unread((long)serverFlags) - Unread(flags);
                 }
             }
 
@@ -442,6 +475,27 @@ public sealed partial class SqliteMailStore : IMailStore
             return;
         }
 
+        // The server's counters do not know what this device has changed and not sent, or has just changed: the counters
+        // on screen then only follow what this batch brings.
+        if (outdated || batch.KnownWindow is { Pending.Count: > 0 })
+        {
+            await ExecuteAsync(
+                connection,
+                transaction,
+                """
+                UPDATE folders SET highest_modseq = CASE WHEN uid_validity = $v THEN highest_modseq ELSE 0 END, uid_validity = $v, uid_next = $next,
+                    total_count = MAX(0, total_count + $total), unread_count = MAX(0, unread_count + $unread) WHERE id = $f;
+                """,
+                cancellationToken,
+                ("$v", validity),
+                ("$next", (long)batch.Status.UidNext),
+                ("$total", totalChange),
+                ("$unread", unreadChange),
+                ("$f", folder));
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
         await ExecuteAsync(
             connection,
             transaction,
@@ -459,6 +513,8 @@ public sealed partial class SqliteMailStore : IMailStore
 
         await transaction.CommitAsync(cancellationToken);
     }, cancellationToken);
+
+    private static int Unread(long flags) => (flags & (long)MessageMarks.Seen) == 0 ? 1 : 0;
 
     /// <summary>The ORDER BY of a message list (the id breaks ties so pages never overlap).</summary>
     private static string OrderBy(MessageOrder order) => order switch

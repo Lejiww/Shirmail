@@ -14,6 +14,9 @@ public enum ActionStatus
     NothingToDo,
     TargetFolderMissing,
     ConfirmationRequired,
+
+    /// <summary>The folder was never downloaded: what it holds must be read first (nothing was changed).</summary>
+    FolderNotDownloaded,
 }
 
 /// <summary>What the server refused per account when a group of actions began (see <see cref="MessageActions.WatchServer"/>).</summary>
@@ -210,15 +213,22 @@ public sealed class MessageActions
         }
 
         var state = await _store.GetSyncStateAsync(folderId, cancellationToken).ConfigureAwait(false);
-        var changed = await _store.MarkFolderReadLocallyAsync(folderId, cancellationToken).ConfigureAwait(false);
-        if (state.MaxUid == 0 || (changed == 0 && folder.UnreadCount == 0))
+        if (state.MaxUid == 0 && folder.UnreadCount > 0)
+        {
+            return new ActionResult(ActionStatus.FolderNotDownloaded);
+        }
+
+        if (state.MaxUid == 0
+            || (folder.UnreadCount == 0 && (await _store.GetMessagesAsync(folderId, 0, 1, unreadOnly: true, cancellationToken).ConfigureAwait(false)).Count == 0))
         {
             return new ActionResult(ActionStatus.NothingToDo);
         }
 
+        // Queued first, like every change (see SetFlagsAsync).
         await _queue.EnqueueAsync(
             new PendingOperation(0, accountId, OperationKind.MarkFolderRead, folder.Path, state.UidValidity, [state.MaxUid], MessageMarks.Seen, MessageMarks.None, null, null, 0),
             cancellationToken).ConfigureAwait(false);
+        await _store.MarkFolderReadLocallyAsync(folderId, CancellationToken.None).ConfigureAwait(false);
         return SendInBackground(accountId);
     }
 

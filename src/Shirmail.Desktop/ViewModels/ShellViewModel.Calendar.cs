@@ -291,7 +291,7 @@ public sealed partial class ShellViewModel : ICalendarHost
             return;
         }
 
-        var (heading, body) = ReminderNotification.Compose(account?.NotificationName, title, when, item.Location, item.Description, preferences.ReminderDetail, _services.Localizer);
+        var (heading, body) = ReminderNotification.Compose(account?.NameOrAddress, title, when, item.Location, item.Description, preferences.ReminderDetail, _services.Localizer);
         ShowNotification(NotificationKind.Reminder, heading, body, () => UiTasks.Observe(OpenEventAsync(due.Occurrence)), account: account);
     }
 
@@ -364,7 +364,7 @@ public sealed partial class ShellViewModel : ICalendarHost
         MessageItemViewModel? message = null;
         if (calendar.Meetings is { } meetings && Mailbox is { } mailbox && await meetings.FindOriginalAsync(occurrence.Event, CancellationToken.None) is { } found)
         {
-            message = new MessageItemViewModel(found.Message, _services.Localizer, _services.Time.GetUtcNow())
+            message = new MessageItemViewModel(found.Message, _services.Localizer, _services.Time.GetUtcNow(), _services.ContactNames)
             {
                 Owner = Accounts.FirstOrDefault(a => a.Account.Id == found.Account)?.Account,
             };

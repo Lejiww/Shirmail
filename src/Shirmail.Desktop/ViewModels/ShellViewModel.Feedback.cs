@@ -5,6 +5,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Shirmail.Application.Compose;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
@@ -134,7 +135,7 @@ public sealed partial class ShellViewModel
         var localizer = _services.Localizer;
         ShowToast(new ToastViewModel(
             localizer[delivered ? "send.toast.sent" : "send.toast.queued"],
-            delivered ? SentToText(localizer, recipients) : localizer["compose.queued"],
+            delivered ? SentToText(localizer, recipients, _services.ContactNames) : localizer["compose.queued"],
             IsSuccess: delivered)
         {
             Caption = string.IsNullOrWhiteSpace(subject) ? localizer["message.subject.empty"] : subject.Trim(),
@@ -142,10 +143,10 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>"To Ada, Bob and 2 others": the first names of the recipients.</summary>
-    internal static string SentToText(Localization.Localizer localizer, string recipients)
+    internal static string SentToText(Localization.Localizer localizer, string recipients, ContactNames? contacts = null)
     {
         const int Shown = 2;
-        var labels = Domain.Mail.ComposeRules.ParseRecipients(recipients).Addresses.Select(a => a.Label).ToList();
+        var labels = Domain.Mail.ComposeRules.ParseRecipients(recipients).Addresses.Select(a => contacts.LabelOf(a)).ToList();
         if (labels.Count == 0)
         {
             return string.Empty;
@@ -399,14 +400,14 @@ public sealed partial class ShellViewModel
         foreach (var notice in notices)
         {
             var target = NewMailNotification.TargetOf(notice, inbox?.Id);
-            ShowNotification(NotificationKind.Rule, account.NotificationName, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id), account: account);
+            ShowNotification(NotificationKind.Rule, account.NameOrAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id), account: account);
         }
     }
 
     internal async Task NotifyNewMessagesAsync(Account account, int count, IReadOnlyList<RulePlacement> placed, CancellationToken cancellationToken)
     {
         if (IsWindowActive
-            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, placed, _services.Preferences.Current, _services.Localizer, cancellationToken) is not { } alert)
+            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, placed, _services.Preferences.Current, _services.Localizer, cancellationToken, _services.ContactNames) is not { } alert)
         {
             return;
         }
@@ -566,7 +567,7 @@ public sealed partial class ShellViewModel
             }
             else
             {
-                OpenMessageWindow(new MessageItemViewModel(summary, _services.Localizer, _services.Time.GetUtcNow()));
+                OpenMessageWindow(new MessageItemViewModel(summary, _services.Localizer, _services.Time.GetUtcNow(), _services.ContactNames));
             }
         }
         else if (target is { Key: null, MessageId: { } messageId, Folder: { } moved } && Mailbox is { } sorted && sorted.Account.Id == accountId)

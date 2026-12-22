@@ -116,7 +116,7 @@ public sealed partial class SynchronizeAccount
             var target = folderId is { } id
                 ? folders.FirstOrDefault(f => f.Id == id)
                 : folders.FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
-            var others = folders.Where(f => f.IsSelectable && f.Id != target?.Id).Select(f => f.Path).ToList();
+            var others = folders.Where(f => f.IsSelectable && f.Id != target?.Id).ToList();
 
             var added = 0;
             var passes = new List<Task<SyncReport>>();
@@ -134,7 +134,7 @@ public sealed partial class SynchronizeAccount
             {
                 passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
                 {
-                    await _store.UpdateCountsAsync(accountId, await session.GetCountsAsync(others, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                    await UpdateCountsAsync(session, accountId, others, ct).ConfigureAwait(false);
                     return new SyncReport(SyncStatus.Success);
                 }, cancellationToken));
             }
@@ -302,6 +302,22 @@ public sealed partial class SynchronizeAccount
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The counters of the folders not shown, as the server has them. A folder changed on this device meanwhile, or with a
+    /// change still to be sent, keeps its own: the server's would take the user back to before what they have just done.
+    /// </summary>
+    private async Task UpdateCountsAsync(IImapSession session, AccountId accountId, IReadOnlyList<MailFolder> folders, CancellationToken cancellationToken)
+    {
+        var before = folders.ToDictionary(f => f.Path, f => (f.Id, Changes: _store.LocalChangesOf(f.Id)));
+        var waiting = (await _operations.PendingAsync(accountId, cancellationToken).ConfigureAwait(false)).Select(o => o.FolderPath).ToHashSet();
+        var counts = await session.GetCountsAsync([.. before.Keys], cancellationToken).ConfigureAwait(false);
+        await _store.UpdateCountsAsync(
+            accountId,
+            counts.Where(c => !waiting.Contains(c.Key) && before.TryGetValue(c.Key, out var known) && _store.LocalChangesOf(known.Id) == known.Changes)
+                .ToDictionary(c => c.Key, c => c.Value),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     internal async Task<int> SyncFolderAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
     {
         // A folder downloaded at once (opened) and by a pass at the same time: one after the other,
@@ -320,6 +336,10 @@ public sealed partial class SynchronizeAccount
 
     private async Task<int> SyncFolderLockedAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
     {
+        // What this device changes from now on, then the queue, both before the server: a change made or sent while the
+        // server answers is recognized, never reverted.
+        var localChanges = _store.LocalChangesOf(folder.Id);
+        var waiting = await _operations.PendingAsync(folder.AccountId, cancellationToken).ConfigureAwait(false);
         var state = await _store.GetSyncStateAsync(folder.Id, cancellationToken).ConfigureAwait(false);
         var status = await session.OpenFolderAsync(folder.Path, cancellationToken).ConfigureAwait(false);
         var continuing = state.CachedCount > 0 && state.UidValidity == status.UidValidity;
@@ -330,8 +350,6 @@ public sealed partial class SynchronizeAccount
         var incremental = false;
         if (continuing)
         {
-            // The queue before the server: a change sent in between is skipped once, never reverted.
-            var waiting = await _operations.PendingAsync(folder.AccountId, cancellationToken).ConfigureAwait(false);
             incremental = ReadsChangesOnly(folder.Id, state, status);
             IReadOnlyDictionary<uint, MessageMarks> flags;
             IReadOnlySet<uint>? present = null;
@@ -373,7 +391,8 @@ public sealed partial class SynchronizeAccount
             foreach (var page in pages.DefaultIfEmpty([]))
             {
                 var fetched = page.Length == 0 ? [] : await session.FetchMessagesAsync(page, cancellationToken).ConfigureAwait(false);
-                await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, fetched, null), cancellationToken).ConfigureAwait(false);
+                // Once the first page is on screen, its messages can be read or removed while the others arrive.
+                await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, fetched, null) { LocalChanges = saved == 0 ? null : localChanges }, cancellationToken).ConfigureAwait(false);
                 saved += page.Length;
                 progress?.Report(new SyncProgress(SyncStep.MessagesSaved, folder.Id, saved, newUids.Count));
             }
@@ -382,7 +401,7 @@ public sealed partial class SynchronizeAccount
         }
 
         var messages = await FetchInPagesAsync(session, newUids, cancellationToken).ConfigureAwait(false);
-        await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq }, cancellationToken).ConfigureAwait(false);
+        await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq, LocalChanges = localChanges }, cancellationToken).ConfigureAwait(false);
         CountPass(folder.Id, incremental, flagsModSeq is not null);
         return continuing ? messages.Count : 0;
     }

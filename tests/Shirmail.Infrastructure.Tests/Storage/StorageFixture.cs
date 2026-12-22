@@ -105,6 +105,20 @@ internal sealed class FakeMailbox : IImapSessionFactory
     /// <summary>When set, opening a folder for writing waits until it completes (nothing reaches the server before).</summary>
     public TaskCompletionSource? WriteGate { get; set; }
 
+    /// <summary>What happens on this device once the server has answered (flags or counters), before the answer is used. Runs once.</summary>
+    public Func<Task>? WhileAnswering { get; set; }
+
+    private async Task<T> AnswerAsync<T>(T answer)
+    {
+        if (WhileAnswering is { } meanwhile)
+        {
+            WhileAnswering = null;
+            await meanwhile();
+        }
+
+        return answer;
+    }
+
     /// <summary>Commands received, in order (operations may run in parallel: read it once they are done).</summary>
     public List<string> Commands { get; } = [];
 
@@ -192,7 +206,7 @@ internal sealed class FakeMailbox : IImapSessionFactory
             Task.FromResult<IReadOnlyList<RemoteFolder>>([.. mailbox._folders.Values.Select(f => new RemoteFolder(f.Path, f.Path, '/', f.Role, true))]);
 
         public Task<IReadOnlyDictionary<string, FolderCounts>> GetCountsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<string, FolderCounts>>(paths.Where(mailbox._folders.ContainsKey).ToDictionary(
+            mailbox.AnswerAsync<IReadOnlyDictionary<string, FolderCounts>>(paths.Where(mailbox._folders.ContainsKey).ToDictionary(
                 p => p,
                 p => new FolderCounts(mailbox._folders[p].Messages.Count, mailbox._folders[p].Messages.Values.Count(m => !m.Message.Flags.HasFlag(MessageMarks.Seen)))));
 
@@ -250,7 +264,7 @@ internal sealed class FakeMailbox : IImapSessionFactory
         public Task<IReadOnlyDictionary<uint, MessageMarks>> FetchFlagsAsync(uint fromUid, CancellationToken cancellationToken)
         {
             mailbox.Record($"FLAGS {fromUid}:*");
-            return Task.FromResult<IReadOnlyDictionary<uint, MessageMarks>>(_open!.Messages.Where(m => m.Key >= fromUid).ToDictionary(m => m.Key, m => m.Value.Message.Flags));
+            return mailbox.AnswerAsync<IReadOnlyDictionary<uint, MessageMarks>>(_open!.Messages.Where(m => m.Key >= fromUid).ToDictionary(m => m.Key, m => m.Value.Message.Flags));
         }
 
         public Task<IReadOnlyDictionary<uint, MessageMarks>> FetchFlagsChangedSinceAsync(uint fromUid, ulong modSeq, CancellationToken cancellationToken)

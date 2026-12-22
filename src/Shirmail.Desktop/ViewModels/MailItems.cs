@@ -4,6 +4,7 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Shirmail.Application.Contacts;
 using Shirmail.Desktop.Icons;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
@@ -155,17 +156,19 @@ public sealed partial class MessageItemViewModel : ObservableObject
 {
     private const int MaxSpokenPreview = 120;
     private readonly Localizer _localizer;
+    private readonly ContactNames? _contacts;
 
     /// <summary>The language the row is shown in.</summary>
     internal Localizer Localizer => _localizer;
 
-    public MessageItemViewModel(MessageSummary summary, Localizer localizer, DateTimeOffset now)
+    public MessageItemViewModel(MessageSummary summary, Localizer localizer, DateTimeOffset now, ContactNames? contacts = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
+        _contacts = contacts;
         Summary = summary;
-        Sender = summary.From?.Label ?? localizer["message.sender.unknown"];
+        Sender = SenderName();
         Subject = string.IsNullOrWhiteSpace(summary.Subject) ? localizer["message.subject.empty"] : summary.Subject;
         Preview = summary.Preview;
         TimeText = DisplayFormat.ListTime(summary.Date, now, localizer);
@@ -196,7 +199,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     public MessageKey Key => Summary.Key;
 
-    public string Sender { get; }
+    /// <summary>The name its address is saved under in the contacts of the device, else the name the sender gives, else the address.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    public partial string Sender { get; private set; }
 
     public string Subject { get; }
 
@@ -217,9 +223,19 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
     public partial string TimeText { get; private set; }
 
-    public string Initial { get; }
+    [ObservableProperty]
+    public partial string Initial { get; private set; }
 
     public string AvatarBrushKey { get; }
+
+    /// <summary>The contacts of the device changed, or may no longer be read: the sender is named again.</summary>
+    public void RefreshSender()
+    {
+        Sender = SenderName();
+        Initial = DisplayFormat.Initial(Sender, _localizer.Culture);
+    }
+
+    private string SenderName() => Summary.From is { } from ? _contacts.LabelOf(from) : _localizer["message.sender.unknown"];
 
     /// <summary>
     /// Takes the newer state of the same message (flags, conversation counters, relative time) without

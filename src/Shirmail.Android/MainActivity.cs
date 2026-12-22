@@ -8,6 +8,7 @@ using Android.Content.PM;
 using Android.OS;
 using Avalonia.Android;
 using Shirmail.Android.Platform;
+using Shirmail.Desktop.Services;
 
 namespace Shirmail.Android;
 
@@ -29,7 +30,12 @@ public sealed class MainActivity : AvaloniaMainActivity
     /// <summary>The activity on screen: web views and the sign-in tab start from it.</summary>
     internal static MainActivity? Current { get; private set; }
 
-    private const int NotificationsRequest = 1;
+    /// <summary>The questions of the system being asked, by number: the answer goes to the activity on screen then.</summary>
+    private static readonly Dictionary<int, TaskCompletionSource<IReadOnlyDictionary<string, bool>>> Questions = [];
+    private static readonly SemaphoreSlim OneQuestion = new(1, 1);
+    private static int _lastQuestion;
+
+    private SmoothTouch? _smoothTouch;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -40,25 +46,73 @@ public sealed class MainActivity : AvaloniaMainActivity
         // New mail is heard while the phone sleeps: Shirmail stays alive behind a quiet notification.
         MailWatchService.Start(this);
 
-        // Android 13 and later show no notification (new mail, reminders) until the user allows them: the system
-        // asks once, and does not ask again after a refusal (the choice then stays in the phone's settings).
+        UiTasks.Observe(AskAtStartAsync());
+    }
+
+    /// <summary>
+    /// The questions of the first start, one after the other. Notifications: Android 13 and later show none (new mail,
+    /// reminders) until the user allows them; the system asks no more after a refusal. Contacts: asked once by Shirmail,
+    /// whatever the answer. Every choice can be changed in Settings, Permissions.
+    /// </summary>
+    private async Task AskAtStartAsync()
+    {
+        const string ContactsAsked = "contacts.asked";
+        var settings = GetSharedPreferences("shirmail", FileCreationMode.Private);
+        var wanted = new List<string>();
         if (OperatingSystem.IsAndroidVersionAtLeast(33)
             && CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
         {
-            RequestPermissions([global::Android.Manifest.Permission.PostNotifications], NotificationsRequest);
+            wanted.Add(global::Android.Manifest.Permission.PostNotifications);
         }
-        else
+
+        if (AndroidComposition.Startup?.Preferences.Current.DeviceContactNames == true
+            && settings?.GetBoolean(ContactsAsked, false) == false
+            && CheckSelfPermission(global::Android.Manifest.Permission.ReadContacts) != Permission.Granted)
         {
-            AskBatteryExemption();
+            wanted.Add(global::Android.Manifest.Permission.ReadContacts);
+        }
+
+        if (wanted.Count > 0)
+        {
+            var answers = await AskAsync([.. wanted]);
+            // No answer (Shirmail left while the question was shown): asked again at the next start.
+            if (answers.ContainsKey(global::Android.Manifest.Permission.ReadContacts))
+            {
+                settings?.Edit()?.PutBoolean(ContactsAsked, true)?.Apply();
+            }
+        }
+
+        AskBatteryExemption();
+    }
+
+    /// <summary>
+    /// Shows the questions of the system for <paramref name="permissions"/>; the answers given, by permission (empty when
+    /// the question was interrupted). One set at a time, as Android requires.
+    /// </summary>
+    internal async Task<IReadOnlyDictionary<string, bool>> AskAsync(string[] permissions)
+    {
+        await OneQuestion.WaitAsync();
+        try
+        {
+            var question = ++_lastQuestion;
+            var answer = new TaskCompletionSource<IReadOnlyDictionary<string, bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Questions[question] = answer;
+            RequestPermissions(permissions, question);
+            return await answer.Task;
+        }
+        finally
+        {
+            OneQuestion.Release();
         }
     }
 
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == NotificationsRequest)
+        AndroidComposition.Permissions?.ReadAgain();
+        if (Questions.Remove(requestCode, out var answer))
         {
-            AskBatteryExemption();
+            answer.TrySetResult(permissions.Zip(grantResults).ToDictionary(p => p.First, p => p.Second == Permission.Granted, StringComparer.Ordinal));
         }
     }
 
@@ -91,18 +145,27 @@ public sealed class MainActivity : AvaloniaMainActivity
         }
     }
 
-    // Out of sight, new mail is notified again (in sight, the list shows it).
+    // Out of sight, new mail is notified again (in sight, the list shows it). Back on screen, perhaps from the settings
+    // of the phone: what was allowed or taken back there takes effect at once.
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidComposition.Permissions?.ReadAgain();
         if (AndroidComposition.Shell is { } shell)
         {
             shell.IsWindowActive = true;
         }
     }
 
+    public override bool DispatchTouchEvent(global::Android.Views.MotionEvent? ev)
+    {
+        (_smoothTouch ??= new SmoothTouch(this)).OnTouch(ev);
+        return base.DispatchTouchEvent(ev);
+    }
+
     protected override void OnPause()
     {
+        _smoothTouch?.Stop();
         if (AndroidComposition.Shell is { } shell)
         {
             shell.IsWindowActive = false;
@@ -118,6 +181,8 @@ public sealed class MainActivity : AvaloniaMainActivity
             Current = null;
         }
 
+        _smoothTouch?.Dispose();
+        _smoothTouch = null;
         base.OnDestroy();
     }
 

@@ -310,8 +310,11 @@ public sealed partial class ShellViewModel
         await SyncNowCommand.ExecuteAsync(null);
     }
 
+    private readonly ReadOrder _counterReads = new();
+
     private async Task RefreshAccountCountersAsync(CancellationToken cancellationToken)
     {
+        var read = _counterReads.Start();
         var current = 0;
         var all = 0;
         var drafts = 0;
@@ -320,6 +323,11 @@ public sealed partial class ShellViewModel
         // Every account's folders in one query; a copy of the accounts, which can be reloaded while it runs.
         var accounts = Accounts.ToList();
         var byAccount = (await _services.Mail.GetAllFoldersAsync(cancellationToken)).GroupBy(f => f.AccountId).ToDictionary(g => g.Key, g => g.ToList());
+        if (!_counterReads.Shows(read))
+        {
+            return;
+        }
+
         foreach (var item in accounts)
         {
             IReadOnlyList<Domain.Mail.MailFolder> folders = byAccount.GetValueOrDefault(item.Account.Id) ?? [];

@@ -5,6 +5,7 @@
 using Microsoft.Extensions.Logging;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Compose;
+using Shirmail.Application.Contacts;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
@@ -29,6 +30,7 @@ public sealed partial class BackgroundMailCheck
     private readonly PreferencesSession _preferences;
     private readonly Localizer _localizer;
     private readonly IDesktopNotifier _notifier;
+    private readonly ContactNames? _names;
     private readonly ILogger<BackgroundMailCheck> _logger;
 
     public BackgroundMailCheck(
@@ -39,7 +41,8 @@ public sealed partial class BackgroundMailCheck
         PreferencesSession preferences,
         Localizer localizer,
         IDesktopNotifier notifier,
-        ILogger<BackgroundMailCheck> logger)
+        ILogger<BackgroundMailCheck> logger,
+        ContactNames? names = null)
     {
         _accounts = accounts;
         _mail = mail;
@@ -49,6 +52,7 @@ public sealed partial class BackgroundMailCheck
         _localizer = localizer;
         _notifier = notifier;
         _logger = logger;
+        _names = names;
     }
 
     /// <summary>Checks every account once; returns the number of accounts that could not be checked.</summary>
@@ -62,7 +66,7 @@ public sealed partial class BackgroundMailCheck
                 await _outbox.SendPendingAsync(account.Id, cancellationToken).ConfigureAwait(false);
                 var sorted = await _sync.ExecuteAsync(account.Id, cancellationToken).ConfigureAwait(false);
                 await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken).ConfigureAwait(false);
-                if (await NewMailNotification.PrepareAsync(_mail, account, sorted.NewMessagesToNotify, sorted.Rules.Placements, _preferences.Current, _localizer, cancellationToken).ConfigureAwait(false) is { } alert)
+                if (await NewMailNotification.PrepareAsync(_mail, account, sorted.NewMessagesToNotify, sorted.Rules.Placements, _preferences.Current, _localizer, cancellationToken, _names).ConfigureAwait(false) is { } alert)
                 {
                     // No window exists to act on a press: the notification names what it opens, and the
                     // application started by the press reads it.
@@ -96,7 +100,7 @@ public sealed partial class BackgroundMailCheck
         var inbox = (await _mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
         foreach (var notice in notices)
         {
-            _notifier.Show(account.NotificationName, notice.Text, NotificationSource.Of(account), NewMailNotification.TargetOf(notice, inbox?.Id).ToRoute(account.Id), null);
+            _notifier.Show(account.NameOrAddress, notice.Text, NotificationSource.Of(account), NewMailNotification.TargetOf(notice, inbox?.Id).ToRoute(account.Id), null);
         }
     }
 

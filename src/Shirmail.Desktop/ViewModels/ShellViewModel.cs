@@ -49,6 +49,12 @@ public sealed record ShellServices(
     /// <summary>Contact cards on this computer, created from a recipient of a message.</summary>
     public Application.Contacts.ContactBook? Contacts { get; init; }
 
+    /// <summary>The names saved in the contacts of the device, shown in place of those of the messages (none on a computer).</summary>
+    public Application.Contacts.ContactNames? ContactNames { get; init; }
+
+    /// <summary>The permissions of the phone (none on a computer).</summary>
+    public IDevicePermissions? Permissions { get; init; }
+
     /// <summary>Ready-made replies (none when not provided: the editor then offers no templates).</summary>
     public MessageTemplates? Templates { get; init; }
 
@@ -165,6 +171,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         {
             worker.JobChanged += OnUnsubscribeJobChanged;
             worker.BatchCompleted += OnUnsubscribeBatchCompleted;
+        }
+
+        if (_services.ContactNames is { } names)
+        {
+            names.Changed += OnContactNamesChanged;
+        }
+
+        if (_services.Permissions is { } permissions)
+        {
+            permissions.Changed += OnPermissionChanged;
         }
 
         ApplyDownloadSettings();
@@ -716,6 +732,16 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         _services.Network.NetworkAvailable -= OnNetworkAvailable;
         _services.Preferences.Changed -= OnPreferencesChanged;
         _services.Actions.ServerReplied -= OnServerReplied;
+        if (_services.ContactNames is { } names)
+        {
+            names.Changed -= OnContactNamesChanged;
+        }
+
+        if (_services.Permissions is { } permissions)
+        {
+            permissions.Changed -= OnPermissionChanged;
+        }
+
         if (_services.UnsubscribeWorker is { } worker)
         {
             worker.JobChanged -= OnUnsubscribeJobChanged;

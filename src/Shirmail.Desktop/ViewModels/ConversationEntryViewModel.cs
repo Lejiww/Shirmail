@@ -38,6 +38,16 @@ public sealed partial class ConversationEntryViewModel : ObservableObject, IDisp
 
     public string AccessibleName => DisplayText.List(Item.Localizer, Sender, DateText, Preview);
 
+    /// <summary>The contacts of the device changed: the sender is named again, and the recipients once unfolded.</summary>
+    public void RefreshSender()
+    {
+        Item.RefreshSender();
+        OnPropertyChanged(nameof(Sender));
+        OnPropertyChanged(nameof(Initial));
+        OnPropertyChanged(nameof(AccessibleName));
+        Reading?.RefreshNames();
+    }
+
     [ObservableProperty]
     public partial bool IsExpanded { get; set; }
 

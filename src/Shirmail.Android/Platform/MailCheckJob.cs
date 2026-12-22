@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using System.Runtime.Versioning;
 using Android.App;
 using Android.App.Job;
 using Android.Content;
@@ -89,6 +90,12 @@ public sealed class MailCheckJob : JobService
         }
 
         return true;
+    }
+
+    /// <summary>From Wi-Fi to mobile data during the check: its connections are made again as they fail, nothing more to do.</summary>
+    [SupportedOSPlatform("android34.0")]
+    public override void OnNetworkChanged(JobParameters @params)
+    {
     }
 
     internal static async Task CheckAsync(CancellationToken cancellationToken)

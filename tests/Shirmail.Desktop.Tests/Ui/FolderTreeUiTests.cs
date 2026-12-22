@@ -121,6 +121,9 @@ public sealed class FolderTreeUiTests
         acmeOwner.ContextMenu.Close();
         UiHarness.Run(() => shell.MarkFolderReadCommand.ExecuteAsync(acme));
         UiHarness.WaitUntil(() => !Row(mailbox, "Clients/Acme").HasUnread, "Acme read");
+        // The server is told, although the folder was never opened here: nothing comes back as unread at the next check.
+        harness.WaitForServer();
+        Assert.All(harness.Server["Clients/Acme"].Messages.Values, m => Assert.True(m.Message.Flags.HasFlag(MessageMarks.Seen)));
         Assert.Same(opened, mailbox.SelectedFolder);
         window.Close();
     }

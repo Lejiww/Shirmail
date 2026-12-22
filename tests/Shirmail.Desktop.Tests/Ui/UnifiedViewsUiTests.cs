@@ -146,6 +146,22 @@ public sealed class UnifiedViewsUiTests
     }
 
     [AvaloniaFact]
+    public void The_name_given_to_an_account_is_shown_above_its_messages()
+    {
+        var harness = new UiHarness();
+        using var _ = harness;
+        UiHarness.Run(harness.AddAccountAsync);
+        var account = UiHarness.Run(() => harness.Accounts.ListAsync(CancellationToken.None)).Single();
+        UiHarness.Run(() => harness.Accounts.UpdateAsync(account with { MenuName = "Work" }, CancellationToken.None));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.Pump();
+        Assert.Equal("Work", UiHarness.Find<TextBlock>(window, "ListSubtitle").Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_refresh_button_spins_and_the_list_shows_a_bar_while_the_folder_is_read_again()
     {
         var (harness, shell, window, _) = Open();

@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Mobile.Controls;
 
 namespace Shirmail.Mobile.Views;
 
@@ -166,6 +167,7 @@ internal static class PhonePages
         // A touch focuses what it lands on; scrolling the page to it then would move the target from under the
         // finger and cancel the tap. The page scrolls with the finger, and to the field typed in (keyboard).
         scroller.BringIntoViewOnFocusChange = false;
+        SmoothGlide.Attach(scroller);
 
         if (IsCardOrInCard(scroller))
         {

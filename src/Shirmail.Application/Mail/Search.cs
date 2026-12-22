@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Application.Contacts;
 using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Mail;
 
@@ -22,6 +23,14 @@ public sealed record SearchQuery(
 
     /// <summary>The terms typed (see <see cref="SearchSyntax"/>), every one required.</summary>
     public IReadOnlyList<SearchTerm> Terms => SearchSyntax.Parse(Text);
+
+    private static readonly IReadOnlyDictionary<SearchTerm, IReadOnlyList<string>> NoContacts = new Dictionary<SearchTerm, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// The addresses of the contacts whose saved name a term finds: the lists show that name, which the messages do not
+    /// hold, so the term finds the messages of these addresses too.
+    /// </summary>
+    public IReadOnlyDictionary<SearchTerm, IReadOnlyList<string>> ContactAddresses { get; init; } = NoContacts;
 }
 
 /// <summary>Where a search term looks.</summary>
@@ -161,11 +170,17 @@ public static class SearchSyntax
     }
 }
 
-/// <summary>Use case: search the local cache (works offline).</summary>
-public sealed class SearchMessages(IMessageSearch search)
+/// <summary>
+/// Use case: search the local cache (works offline). A person is found by the name saved in the contacts of the device
+/// (<paramref name="contacts"/>, none on a computer) as by the name in the messages.
+/// </summary>
+public sealed class SearchMessages(IMessageSearch search, ContactNames? contacts = null)
 {
-    public Task<IReadOnlyList<MessageSummary>> ExecuteAsync(SearchQuery query, CancellationToken cancellationToken) =>
-        search.SearchAsync(query, cancellationToken);
+    public Task<IReadOnlyList<MessageSummary>> ExecuteAsync(SearchQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return search.SearchAsync(contacts is { All.Count: > 0 } ? query with { ContactAddresses = ContactSearch.Find(contacts.All, query.Terms) } : query, cancellationToken);
+    }
 }
 
 /// <summary>Port of the local full-text index.</summary>

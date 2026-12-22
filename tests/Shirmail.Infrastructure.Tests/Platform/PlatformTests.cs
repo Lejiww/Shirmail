@@ -92,6 +92,14 @@ public sealed class PlatformTests : IDisposable
         Assert.Equal(expected, LogRedactor.Redact(input));
 
     [Fact]
+    public void A_line_not_checked_in_time_is_left_out_and_never_stops_Shirmail()
+    {
+        var written = LogRedactor.Checked("login for ada@example.org failed", m => throw new System.Text.RegularExpressions.RegexMatchTimeoutException(m, "pattern", TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(LogRedactor.Withheld, written);
+        Assert.DoesNotContain("ada", written, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void File_logger_writes_redacted_lines_without_exception_messages()
     {
         var logs = Path.Combine(_root, "logs");
