@@ -93,8 +93,8 @@ public sealed record NewMailAlert(string Title, string Body, NotifiedMail Target
 }
 
 /// <summary>
-/// The text of a new-mail notification: the address of the account that received the mail is its title, and the
-/// level of detail chosen in the settings says what its body adds (the same text for the examples of the settings).
+/// The text of a new-mail notification: the account that received the mail (<see cref="Account.NotificationName"/>)
+/// is its title, and the level of detail chosen in the settings says what its body adds (the same text for the examples of the settings).
 /// A message a rule moved says where it went, and pressing its notification opens it there.
 /// </summary>
 public static class NewMailNotification
@@ -144,7 +144,7 @@ public static class NewMailNotification
             Folder = n.Placement is { } p ? FolderName(p.Folder) : null,
             Rule = n.Placement?.Rule,
         }).ToList();
-        var (title, body) = Compose(account.EmailAddress, count, samples, detail, localizer, Math.Min(moved.Count, count));
+        var (title, body) = Compose(account.NotificationName, count, samples, detail, localizer, Math.Min(moved.Count, count));
         NotifiedMail target = count == 1 && newest.Count == 1
             ? newest[0].Placement is { } only
                 ? new NotifiedMail(only.Folder, null, only.Message.MessageIdHeader)
@@ -166,7 +166,7 @@ public static class NewMailNotification
     /// The title and body of a notification of <paramref name="count"/> new messages, <paramref name="sorted"/> of
     /// them moved out of the inbox by the rules.
     /// </summary>
-    public static (string Title, string Body) Compose(string address, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer, int sorted = 0)
+    public static (string Title, string Body) Compose(string account, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer, int sorted = 0)
     {
         ArgumentNullException.ThrowIfNull(newest);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -175,7 +175,7 @@ public static class NewMailNotification
         string WithSorted(string text) => sorted > 0 ? text + "\n" + localizer.Plural("notify.sorted", Math.Min(sorted, total)) : text;
         if (detail == NotificationDetail.Account || newest.Count == 0)
         {
-            return (address, WithSorted(counted));
+            return (account, WithSorted(counted));
         }
 
         var unknown = localizer["message.sender.unknown"];
@@ -193,12 +193,12 @@ public static class NewMailNotification
             if (total == 1)
             {
                 var from = localizer.Format("notify.from", ("sender", senders[0]));
-                return (address, MovedTo(newest[0]) is { } line ? from + "\n" + line : from);
+                return (account, MovedTo(newest[0]) is { } line ? from + "\n" + line : from);
             }
 
             var named = DisplayText.List(localizer, senders.Take(Named));
             var others = Math.Max(0, total - Math.Min(Named, newest.Count));
-            return (address, WithSorted(others > 0
+            return (account, WithSorted(others > 0
                 ? localizer.Plural("notify.countFromMore", others, ("messages", counted), ("senders", named))
                 : localizer.Format("notify.countFrom", ("messages", counted), ("senders", named))));
         }
@@ -218,7 +218,7 @@ public static class NewMailNotification
                 lines.Add(DisplayText.Shorten(localizer, preview, PreviewLength));
             }
 
-            return (address, string.Join('\n', lines));
+            return (account, string.Join('\n', lines));
         }
 
         var body = new List<string> { counted };
@@ -230,7 +230,7 @@ public static class NewMailNotification
             body.Add(localizer.Plural("notify.andMore", total - Named));
         }
 
-        return (address, string.Join('\n', body));
+        return (account, string.Join('\n', body));
     }
 
     /// <summary>The text on one line, its runs of spaces and line breaks made single spaces.</summary>

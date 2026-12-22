@@ -21,7 +21,7 @@ internal static class PhoneScreenFit
     /// Every control of <paramref name="page"/> that is cut or runs out of the screen of <paramref name="window"/>, described.
     /// <paramref name="userTexts"/> are texts the user wrote (names): they may end with an ellipsis.
     /// </summary>
-    public static List<string> Problems(Window window, Visual page, params string[] userTexts)
+    public static List<string> Problems(TopLevel window, Visual page, params string[] userTexts)
     {
         var problems = new List<string>();
         var width = window.Bounds.Width;
@@ -73,7 +73,7 @@ internal static class PhoneScreenFit
     }
 
     /// <summary>Texts of <paramref name="page"/> drawn over one another, described.</summary>
-    public static List<string> Overlaps(Window window, Visual page)
+    public static List<string> Overlaps(TopLevel window, Visual page)
     {
         var texts = page.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.IsEffectivelyVisible && t.Bounds.Width > 0 && t.Bounds.Height > 0 && !string.IsNullOrWhiteSpace(t.Text) && !t.Classes.Contains("icon"))
@@ -135,7 +135,7 @@ internal static class PhoneScreenFit
     {
         foreach (var ancestor in control.GetVisualAncestors().OfType<Control>())
         {
-            if (ancestor is Window)
+            if (ancestor is TopLevel)
             {
                 break;
             }

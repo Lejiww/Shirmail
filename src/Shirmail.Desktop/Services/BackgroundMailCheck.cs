@@ -96,7 +96,7 @@ public sealed partial class BackgroundMailCheck
         var inbox = (await _mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
         foreach (var notice in notices)
         {
-            _notifier.Show(account.EmailAddress, notice.Text, NotificationSource.Of(account), NewMailNotification.TargetOf(notice, inbox?.Id).ToRoute(account.Id), null);
+            _notifier.Show(account.NotificationName, notice.Text, NotificationSource.Of(account), NewMailNotification.TargetOf(notice, inbox?.Id).ToRoute(account.Id), null);
         }
     }
 

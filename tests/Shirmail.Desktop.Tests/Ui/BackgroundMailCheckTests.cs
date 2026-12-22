@@ -75,6 +75,28 @@ public sealed class BackgroundMailCheckTests
         Assert.Equal(new NotificationSource(account.Id, "helene@example.org"), harness.Notifier.LastSource);
     }
 
+    [AvaloniaFact]
+    public void With_no_window_the_name_given_to_the_account_is_the_title_and_names_its_channel()
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        UiHarness.Run(() => harness.Accounts.UpdateAsync(account with { MenuName = "Work" }, CancellationToken.None));
+        var check = Check(harness);
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+        harness.Notifier.Shown.Clear();
+        UiHarness.Run(() => harness.ManageAccounts.SetNotificationsAsync(account.Id, true, new AccountNotifications { Rules = true }, CancellationToken.None));
+        var rule = MailRule.Simple(account.Id, "Bills", RuleField.Subject, "Facture 12", RuleAction.Flag, null) with { Actions = [new RuleStep(RuleAction.Notify, Value: "A bill arrived")] };
+        UiHarness.Run(() => harness.Rules.SaveAsync(rule, CancellationToken.None));
+
+        harness.Server["INBOX"].Add("EDF", "factures@edf.example.org", "Facture 12", "Votre facture.", UiHarness.Now.AddMinutes(5), messageId: "<f12@edf.example.org>");
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+
+        Assert.NotEmpty(harness.Notifier.Shown);
+        Assert.All(harness.Notifier.Shown, shown => Assert.Equal("Work", shown.Title));
+        Assert.Contains(harness.Notifier.Shown, shown => shown.Body == "A bill arrived");
+        Assert.Equal(new NotificationSource(account.Id, "Work"), harness.Notifier.LastSource);
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]

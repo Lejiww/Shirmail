@@ -399,7 +399,7 @@ public sealed partial class ShellViewModel
         foreach (var notice in notices)
         {
             var target = NewMailNotification.TargetOf(notice, inbox?.Id);
-            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id), account: account);
+            ShowNotification(NotificationKind.Rule, account.NotificationName, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id), account: account);
         }
     }
 

@@ -99,6 +99,11 @@ public sealed partial class MessageContentView : UserControl
         FormatToggle.IsVisible = false;
         MoveActionsUnder(ImagesNoticeRow, LoadImagesButton);
         MoveActionsUnder(TrackerNoticeRow, LoadTrackersButton, KeepTrackersBlockedButton);
+        // "Always load" keeps lines of its own, under the one "Load images" now takes: its text wraps.
+        ImagesNoticeRow.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Grid.SetRow(TrustImagesButton, 2);
+        TrustImagesButton.Bind(MinHeightProperty, TrustImagesButton.GetResourceObservable("Size.IconButton"));
+        TrustImagesButton.Height = double.NaN;
         PrivacyRow.Bind(IsVisibleProperty, new Binding(nameof(ReadingViewModel.HasPrivacyNotice)));
         foreach (var notice in new Control[] { ImagesNoticeRow, TrackerNotice })
         {
@@ -106,8 +111,8 @@ public sealed partial class MessageContentView : UserControl
             PrivacyPage.Children.Add(notice);
         }
 
-        // A choice made, the page closes on the message, which shows the result.
-        foreach (var choice in new[] { LoadImagesButton, LoadTrackersButton, KeepTrackersBlockedButton })
+        // A choice made, the page closes on the message, which shows the result (or the question asked first).
+        foreach (var choice in new[] { LoadImagesButton, TrustImagesButton, LoadTrackersButton, KeepTrackersBlockedButton })
         {
             choice.Click += (_, _) => PrivacyRow.Flyout?.Hide();
         }
@@ -116,7 +121,7 @@ public sealed partial class MessageContentView : UserControl
     /// <summary>On a narrow screen the text of a notice keeps the whole width; its actions go on a line below.</summary>
     private static void MoveActionsUnder(Grid row, params Button[] actions)
     {
-        var line = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Thickness(-6, 2, 0, 0) };
+        var line = new WrapPanel { ItemSpacing = 4, LineSpacing = 2, Margin = new Thickness(-6, 2, 0, 0) };
         Grid.SetRow(line, 1);
         Grid.SetColumn(line, 1);
         Grid.SetColumnSpan(line, 3);

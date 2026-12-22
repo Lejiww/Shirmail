@@ -33,7 +33,7 @@ public sealed partial class NotificationScope : ObservableObject
 
     /// <summary>The account with its notification settings in force; null for all accounts.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsApart), nameof(StateText), nameof(AccessibleName))]
+    [NotifyPropertyChangedFor(nameof(Label), nameof(IsApart), nameof(StateText), nameof(AccessibleName))]
     public partial Account? Account { get; internal set; }
 
     public AccountId? Id => Account?.Id;
@@ -43,8 +43,8 @@ public sealed partial class NotificationScope : ObservableObject
     /// <summary>The account does not follow the settings of all accounts: it has its own, or its new mail is silent.</summary>
     public bool IsApart => Account is { SharesNotificationSettings: false };
 
-    /// <summary>The address rather than the name: several accounts often carry the same name.</summary>
-    public string Label => Item?.Address ?? _localizer["settings.notifications.scope.all"];
+    /// <summary>The account as its notifications name it: the name chosen for it, else its address.</summary>
+    public string Label => Account?.NotificationName ?? _localizer["settings.notifications.scope.all"];
 
     /// <summary>What the account does with the settings of all accounts, in a few words.</summary>
     public string StateText => _localizer[Account switch

@@ -77,6 +77,26 @@ public sealed class NotificationsUiTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData("Work", "Work")]
+    [InlineData("", "helene@example.org")]
+    public void The_title_is_the_name_given_to_the_account_or_its_address_never_the_sender_name(string name, string expected)
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        UiHarness.Run(() => harness.Accounts.UpdateAsync(account with { MenuName = name, DisplayName = "Hélène Martin" }, CancellationToken.None));
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        shell.IsWindowActive = false;
+
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => shell.SyncNowCommand.ExecuteAsync(null));
+
+        Assert.Equal((expected, "1 new message"), Assert.Single(harness.Notifier.Shown));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void Several_new_messages_name_their_senders_and_count_the_others()
     {

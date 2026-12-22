@@ -15,7 +15,7 @@ public sealed record NotificationSource(AccountId Account, string Name)
 {
     /// <summary>The source of the notifications of <paramref name="account"/>; null when it shares the settings of all accounts.</summary>
     public static NotificationSource? Of(Account? account) =>
-        account is { Notifications: not null } ? new NotificationSource(account.Id, account.EmailAddress) : null;
+        account is { Notifications: not null } ? new NotificationSource(account.Id, account.NotificationName) : null;
 }
 
 /// <summary>

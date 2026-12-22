@@ -19,13 +19,13 @@ public static class ReminderNotification
     /// <summary>How much of the beginning of the description is shown.</summary>
     public const int DescriptionLength = 120;
 
-    /// <param name="address">The account's address, or null for a calendar of this computer only.</param>
+    /// <param name="account">The account's name in notifications, or null for a calendar of this computer only.</param>
     /// <param name="title">The event's title (already "(No title)" when it has none).</param>
     /// <param name="when">When it starts, as the reminders say it ("Today at 10:00 AM").</param>
-    public static (string Title, string Body) Compose(string? address, string title, string when, string? location, string? description, ReminderDetail detail, Localizer localizer)
+    public static (string Title, string Body) Compose(string? account, string title, string when, string? location, string? description, ReminderDetail detail, Localizer localizer)
     {
         ArgumentNullException.ThrowIfNull(localizer);
-        var heading = string.IsNullOrWhiteSpace(address) ? localizer["calendar.reminder.title"] : address;
+        var heading = string.IsNullOrWhiteSpace(account) ? localizer["calendar.reminder.title"] : account;
         if (detail == ReminderDetail.When)
         {
             return (heading, localizer.Format("notify.reminder.event", ("when", when)));

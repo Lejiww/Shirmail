@@ -4,6 +4,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -76,6 +77,84 @@ public sealed class PhoneReadingFitTests
         Assert.True(subject.TextLayout.TextLines.Count > 3);
         UiHarness.Capture(window, "phone-long-subject-whole");
         window.Close();
+    }
+
+    [AvaloniaTheory(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    [InlineData("en")]
+    [InlineData("fr")]
+    [InlineData("de")]
+    [InlineData("es")]
+    [InlineData("it")]
+    [InlineData("nl")]
+    [InlineData("pl")]
+    [InlineData("pt-BR")]
+    public void What_privacy_kept_out_and_its_details_fit_the_screen_and_nothing_overlaps(string language)
+    {
+        using var harness = new UiHarness(language, AppTheme.Light);
+        harness.Localizer.DeviceVariant = "phone";
+        harness.Localizer.HidesKeyboardShortcuts = true;
+        DeviceTraits.IsPhone = true;
+        const string Sender = "news@tech.example.org";
+        const string Proof = "mx.example.org; dmarc=pass header.from=tech.example.org";
+        harness.Server.HeaderSections["Les nouveautés de la semaine"] =
+        [
+            new HeaderField("From", Sender, "From: " + Sender),
+            new HeaderField("Authentication-Results", Proof, "Authentication-Results: " + Proof),
+        ];
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = new Window { Content = new PhoneShellView { DataContext = shell }, Width = PhoneWidth, Height = PhoneHeight };
+        window.Show();
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages.Single(m => m.Sender == "Newsletter Tech");
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded && mailbox.Reading.CanTrustImages, "newsletter loaded");
+        UiHarness.Settle(200);
+
+        var row = window.GetVisualDescendants().OfType<Button>().First(b => b.Name == "PrivacyRow" && b.IsEffectivelyVisible);
+        row.Flyout!.ShowAt(row);
+        UiHarness.Settle(200);
+        var notices = (Control)((Flyout)row.Flyout).Content!;
+        var problems = Unfit(notices, $"phone-privacy-{language}");
+        var trust = notices.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TrustImagesButton");
+        Assert.True(trust.IsEffectivelyVisible);
+
+        var info = notices.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TrackerInfo");
+        info.Flyout!.ShowAt(info);
+        UiHarness.Settle(200);
+        var details = (ScrollViewer)((Flyout)info.Flyout).Content!;
+        problems.AddRange(Unfit(details, $"phone-privacy-details-{language}"));
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+
+        // The details start under the title bar and use the width of the screen.
+        Assert.True(details.Bounds.Width > PhoneWidth - 40, $"the details have {details.Bounds.Width:0} of {PhoneWidth}");
+        var top = details.TranslatePoint(default, TopLevel.GetTopLevel(details)!)!.Value.Y;
+        Assert.True(top < 100, $"the details start at {top:0}");
+        info.Flyout.Hide();
+
+        // Trusting the sender asks first: the page gives way to the question.
+        trust.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        UiHarness.Settle(100);
+        Assert.False(row.Flyout.IsOpen);
+        window.Close();
+    }
+
+    /// <summary>What does not fit in the page showing <paramref name="content"/>, with a capture of that page.</summary>
+    private static List<string> Unfit(Control content, string name)
+    {
+        var host = TopLevel.GetTopLevel(content)!;
+        if (host is Window window)
+        {
+            UiHarness.Capture(window, name);
+        }
+        else
+        {
+#pragma warning disable CS0618 // PNG is the default encoder; the options overload adds nothing here.
+            host.CaptureRenderedFrame()?.Save(Path.Combine(UiHarness.ScreenshotDirectory, name + ".png"));
+#pragma warning restore CS0618
+        }
+
+        return [.. PhoneScreenFit.Problems(host, content, "tech.example.org").Concat(PhoneScreenFit.Overlaps(host, content)).Select(p => $"{name}: {p}")];
     }
 
     [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]

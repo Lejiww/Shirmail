@@ -785,6 +785,27 @@ public sealed partial class PhoneShellView : UserControl
         page.Height = _topLevel.Bounds.Height;
         page.MaxWidth = double.PositiveInfinity;
         page.MaxHeight = double.PositiveInfinity;
+        if (page is FlyoutPresenter { Content: Control content })
+        {
+            FillMenuPage(content, page.Width);
+            if (content is ScrollViewer { Content: Control scrolled } scroller)
+            {
+                scroller.MaxHeight = double.PositiveInfinity;
+                FillMenuPage(scrolled, page.Width);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a computer shows in a box of a fixed width, often wider than a phone: it takes the width of the page,
+    /// which scrolls it.
+    /// </summary>
+    private static void FillMenuPage(Control content, double pageWidth)
+    {
+        if (content.Width > pageWidth / 2)
+        {
+            content.Width = double.NaN;
+        }
     }
 
     /// <summary>

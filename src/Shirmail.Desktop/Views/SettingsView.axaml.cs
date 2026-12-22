@@ -21,6 +21,9 @@ public sealed partial class SettingsView : UserControl, IStepBack
     private bool _paged;
     private bool _sectionShown;
 
+    // A phone: the pages of the sections not opened yet, out of the view.
+    private readonly Dictionary<SettingsSection, Control> _waitingPages = [];
+
     // The theme tiles: as many as fit on a line in a window, all three sharing the width of a phone.
     private static readonly Avalonia.Controls.Templates.FuncTemplate<Panel?> ThemesWrapped = new(() => new WrapPanel());
     private static readonly Avalonia.Controls.Templates.FuncTemplate<Panel?> ThemesInOneRow = new(() => new Avalonia.Controls.Primitives.UniformGrid { Rows = 1 });
@@ -28,10 +31,40 @@ public sealed partial class SettingsView : UserControl, IStepBack
     public SettingsView()
     {
         InitializeComponent();
+        if (DeviceTraits.IsPhone)
+        {
+            HoldPages();
+        }
 
         // Recording a shortcut: the keys pressed are the shortcut, never an action nor typing (Escape cancels).
         AddHandler(KeyDownEvent, OnCaptureKeyDown, RoutingStrategies.Tunnel);
         AddHandler(TextInputEvent, OnCaptureText, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>
+    /// A phone opens on the list of the sections, then shows one at a time: each page joins the view when it is
+    /// first opened, so that the settings do not wait for all of them to be styled and bound.
+    /// </summary>
+    private void HoldPages()
+    {
+        foreach (var (section, page) in new (SettingsSection, Control)[]
+        {
+            (SettingsSection.General, GeneralPage),
+            (SettingsSection.Appearance, AppearancePage),
+            (SettingsSection.Notifications, NotificationsPage),
+            (SettingsSection.Reading, ReadingPage),
+            (SettingsSection.Writing, WritingPage),
+            (SettingsSection.Shortcuts, ShortcutsSection),
+            (SettingsSection.Organize, OrganizePage),
+            (SettingsSection.Downloads, DownloadsPage),
+            (SettingsSection.Accounts, AccountsPage),
+            (SettingsSection.Assistants, AssistantsPage),
+            (SettingsSection.About, AboutPage),
+        })
+        {
+            SectionBody.Children.Remove(page);
+            _waitingPages.Add(section, page);
+        }
     }
 
     private void OnCaptureKeyDown(object? sender, KeyEventArgs e)
@@ -64,6 +97,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
             _viewModel.OpenWebRequested -= OnOpenWeb;
             _viewModel.OpenFolderRequested -= OnOpenFolder;
             _viewModel.SectionRequested -= OnSectionRequested;
+            _viewModel.PropertyChanged -= OnViewModelChanged;
         }
 
         _viewModel = DataContext as SettingsViewModel;
@@ -72,6 +106,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
             _viewModel.OpenWebRequested += OnOpenWeb;
             _viewModel.OpenFolderRequested += OnOpenFolder;
             _viewModel.SectionRequested += OnSectionRequested;
+            _viewModel.PropertyChanged += OnViewModelChanged;
             _sectionShown = _viewModel.OpensOnSection;
             ShowStep();
         }
@@ -163,8 +198,21 @@ public sealed partial class SettingsView : UserControl, IStepBack
         ShowStep();
     }
 
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedSection))
+        {
+            ShowStep();
+        }
+    }
+
     private void ShowStep()
     {
+        if ((!_paged || _sectionShown) && _viewModel?.SelectedSection is { } chosen && _waitingPages.Remove(chosen.Section, out var page))
+        {
+            SectionBody.Children.Add(page);
+        }
+
         SectionsPane.IsVisible = !_paged || !_sectionShown;
         SectionPane.IsVisible = !_paged || _sectionShown;
     }

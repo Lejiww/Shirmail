@@ -96,8 +96,9 @@ public sealed record Account(
     public const int MaxMenuNameLength = 100;
 
     /// <summary>
-    /// Name shown for the account in the navigation and the account lists, chosen by the user
-    /// (empty: the display name, else the address). Never sent: the sender name is <see cref="DisplayName"/>.
+    /// Name of the account, chosen by the user, in the navigation, the account lists (empty: the display name,
+    /// else the address) and its notifications (<see cref="NotificationName"/>). Never sent: the sender name is
+    /// <see cref="DisplayName"/>.
     /// </summary>
     public string MenuName { get; init; } = string.Empty;
 
@@ -121,6 +122,12 @@ public sealed record Account(
     /// <summary>Name shown to the user: the name chosen for the navigation, the display name, or the address.</summary>
     public string Label => !string.IsNullOrWhiteSpace(MenuName) ? MenuName
         : string.IsNullOrWhiteSpace(DisplayName) ? EmailAddress : DisplayName;
+
+    /// <summary>
+    /// What tells the account apart in a notification: the name chosen for it, else its address. Never the sender
+    /// name, often the same for several accounts.
+    /// </summary>
+    public string NotificationName => string.IsNullOrWhiteSpace(MenuName) ? EmailAddress : MenuName;
 
     public ManualAccountSettings ToSettings() => new(DisplayName, EmailAddress, UserName, Incoming, Outgoing);
 }

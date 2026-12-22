@@ -291,7 +291,7 @@ public sealed partial class ShellViewModel : ICalendarHost
             return;
         }
 
-        var (heading, body) = ReminderNotification.Compose(account?.EmailAddress, title, when, item.Location, item.Description, preferences.ReminderDetail, _services.Localizer);
+        var (heading, body) = ReminderNotification.Compose(account?.NotificationName, title, when, item.Location, item.Description, preferences.ReminderDetail, _services.Localizer);
         ShowNotification(NotificationKind.Reminder, heading, body, () => UiTasks.Observe(OpenEventAsync(due.Occurrence)), account: account);
     }
 
