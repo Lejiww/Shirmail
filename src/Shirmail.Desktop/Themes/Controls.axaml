@@ -21,10 +21,14 @@
   <Style Selector="ListBoxItem:pressed:not(:selected) /template/ ContentPresenter#PART_ContentPresenter, ComboBoxItem:pressed:not(:selected) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.Pressed}" />
   </Style>
-  <!-- Selected item of plain lists (accounts, account switcher, folder places, move targets): our selection shade
+  <!-- Selected item of plain lists (accounts, account switcher, folder places, move targets, drop-down lists): our selection shade
        with the regular text colours, in both themes. The default accent fill (blue in the light theme, teal in the
        dark one) made the grey secondary text unreadable. Lists with their own selection restyle it later. -->
   <Style Selector="ListBox:not(.tiles) ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox:not(.tiles) ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox:not(.tiles) ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ComboBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Brush.Selection}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
   </Style>

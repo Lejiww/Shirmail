@@ -37,6 +37,27 @@ public sealed class ManageAccountsTests
         Assert.Equal("right", vault.Items[new SecretKey(Account.Id, SecretPurpose.Password)]);
     }
 
+    [Fact]
+    public async Task The_notification_settings_of_an_account_change_nothing_else_of_it()
+    {
+        var (manage, accounts, _) = Create(ProbeOutcome.Success);
+        var ct = TestContext.Current.CancellationToken;
+        var renamed = Account with { DisplayName = "Ada Lovelace", ColorIndex = 4 };
+        accounts.Items[0] = renamed;
+
+        var own = new AccountNotifications { NewMailDetail = NotificationDetail.SenderAndSubject, Reminders = false };
+        var saved = await manage.SetNotificationsAsync(Account.Id, false, own, ct);
+        Assert.Equal(renamed with { NotifyNewMail = false, Notifications = own }, saved);
+        Assert.Equal(saved, accounts.Items.Single());
+
+        // The other settings of the account, saved from its own dialog, leave them as they are.
+        var other = (await manage.SaveSettingsAsync(Account.Id, Settings(2, notify: false), ct)).Account;
+        Assert.Equal(own, other!.Notifications);
+
+        Assert.True((await manage.SetNotificationsAsync(Account.Id, true, null, ct))!.SharesNotificationSettings);
+        Assert.Null(await manage.SetNotificationsAsync(new AccountId(Guid.NewGuid()), true, own, ct));
+    }
+
     private static AccountSettingsChange Settings(int? color = null, bool notify = true, string name = "Ada", string signature = "", bool onReplies = true) =>
         new(name, true, signature, onReplies, color, notify, string.Empty, AccountPictureKind.AccountPhoto, false);
 

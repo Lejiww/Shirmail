@@ -40,6 +40,9 @@ public sealed record AccountBackupEntry
 
     public bool NotifyNewMail { get; init; } = true;
 
+    /// <summary>The notification settings of this account only (null: those shared by all accounts, or an older file).</summary>
+    public AccountNotifications? Notifications { get; init; }
+
     public string MenuName { get; init; } = string.Empty;
 
     public AccountPictureKind Picture { get; init; }

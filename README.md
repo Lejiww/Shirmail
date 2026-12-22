@@ -276,7 +276,7 @@ AI assistants reach Shirmail only if you turn them on (Settings → Assistants),
 
 **On Android:** a list and a message one at a time, the folders in a side menu, a week shown as a list of days, notifications for new mail and reminders, and the mail checked in the background.
 
-**Everywhere:** light and dark themes, colour palettes and an accent colour of your choice, adjustable text size, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance.
+**Everywhere:** light and dark themes, colour palettes and an accent colour of your choice, adjustable text size, notifications set for all accounts at once or for each one, full keyboard use, screen-reader labels, encrypted local cache, passwords kept in the system vault, notification-area icon, single instance.
 
 </details>
 

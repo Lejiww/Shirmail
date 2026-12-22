@@ -4,8 +4,8 @@
 
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Desktop.ViewModels;
 

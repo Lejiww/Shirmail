@@ -6,7 +6,9 @@ using Avalonia.Headless.XUnit;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shirmail.Application.Accounts;
 using Shirmail.Application.Mail;
+using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Desktop.Tests.Ui;
 
@@ -53,6 +55,52 @@ public sealed class BackgroundMailCheckTests
         UiHarness.Run(() => check.RunAsync(CancellationToken.None));
 
         Assert.Empty(harness.Notifier.Shown);
+    }
+
+    [AvaloniaFact]
+    public void With_no_window_the_settings_of_an_account_win_over_those_of_all_accounts()
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        var check = Check(harness);
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+        harness.Notifier.Shown.Clear();
+        harness.Session.Current = harness.Session.Current with { NotificationsEnabled = false };
+        UiHarness.Run(() => harness.ManageAccounts.SetNotificationsAsync(account.Id, true, new AccountNotifications { NewMailDetail = NotificationDetail.SenderAndSubject }, CancellationToken.None));
+
+        harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+
+        Assert.Equal(("helene@example.org", "Pierre: Rendez-vous demain"), Assert.Single(harness.Notifier.Shown));
+        Assert.Equal(new NotificationSource(account.Id, "helene@example.org"), harness.Notifier.LastSource);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void With_no_window_what_a_rule_asks_to_notify_is_shown_unless_the_account_turned_it_off(bool rules)
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        var check = Check(harness);
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+        harness.Notifier.Shown.Clear();
+        UiHarness.Run(() => harness.ManageAccounts.SetNotificationsAsync(account.Id, false, new AccountNotifications { Rules = rules }, CancellationToken.None));
+        var rule = MailRule.Simple(account.Id, "Bills", RuleField.Subject, "Facture 12", RuleAction.Flag, null) with { Actions = [new RuleStep(RuleAction.Notify, Value: "A bill arrived")] };
+        UiHarness.Run(() => harness.Rules.SaveAsync(rule, CancellationToken.None));
+
+        harness.Server["INBOX"].Add("EDF", "factures@edf.example.org", "Facture 12", "Votre facture.", UiHarness.Now.AddMinutes(5), messageId: "<f12@edf.example.org>");
+        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+
+        if (rules)
+        {
+            Assert.Equal(("helene@example.org", "A bill arrived"), Assert.Single(harness.Notifier.Shown));
+            Assert.NotNull(harness.Notifier.LastRoute);
+        }
+        else
+        {
+            Assert.Empty(harness.Notifier.Shown);
+        }
     }
 
     [AvaloniaFact]

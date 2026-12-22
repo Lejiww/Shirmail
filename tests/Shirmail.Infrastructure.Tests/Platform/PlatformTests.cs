@@ -5,6 +5,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shirmail.Application.Preferences;
+using Shirmail.Domain.Accounts;
 using Shirmail.Infrastructure.Platform;
 using Shirmail.Infrastructure.Platform.Logging;
 

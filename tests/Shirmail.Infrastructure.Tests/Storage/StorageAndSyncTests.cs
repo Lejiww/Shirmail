@@ -61,6 +61,24 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_notification_settings_of_an_account_are_kept_and_unreadable_ones_count_as_none()
+    {
+        Assert.Null((await _db.Accounts.GetAsync(_account.Id, Ct))!.Notifications);
+        var own = _account with { Notifications = new AccountNotifications { NewMailDetail = NotificationDetail.Everything, NewMailSeconds = 30, Reminders = false, ReminderDetail = ReminderDetail.When, ReminderSeconds = 20, Rules = false, RuleSeconds = 0 } };
+        await _db.Accounts.UpdateAsync(own, Ct);
+        Assert.Equal(own, await _db.Accounts.GetAsync(_account.Id, Ct));
+
+        await using var connection = await _db.Database.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT notifications FROM accounts;";
+        Assert.Contains("\"newMailDetail\":\"Everything\"", (string)(await command.ExecuteScalarAsync(Ct))!, StringComparison.Ordinal);
+
+        command.CommandText = "UPDATE accounts SET notifications = '{\"newMailDetail\":\"LevelOfALaterVersion\"}';";
+        await command.ExecuteNonQueryAsync(Ct);
+        Assert.Equal(_account, await _db.Accounts.GetAsync(_account.Id, Ct));
+    }
+
+    [Fact]
     public async Task First_sync_lists_folders_and_caches_newest_messages_first()
     {
         for (var i = 0; i < 30; i++)

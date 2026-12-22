@@ -774,9 +774,71 @@
             <!-- Notifications -->
             <StackPanel Name="NotificationsPage" Classes="page" Spacing="18" IsVisible="{Binding IsNotifications}">
               <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
-              <!-- How notifications show: Shirmail's own (their duration can be set) or the system's. A phone has the system's only. -->
-              <StackPanel Spacing="8" IsVisible="{Binding HasWindows}">
+              <!-- Whose notifications: all accounts, or one with settings of its own -->
+              <StackPanel Name="NotificationScopeGroup" Spacing="8" IsVisible="{Binding HasNotificationScopes}">
                 <Border Classes="group">
+                  <StackPanel>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.scope}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.scope.text}" />
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" Name="NotificationScopeBox" Classes="field" ItemsSource="{Binding NotificationScopes}" SelectedItem="{Binding SelectedNotificationScope}"
+                                AutomationProperties.Name="{l:Tr settings.notifications.scope}">
+                        <ComboBox.SelectionBoxItemTemplate>
+                          <DataTemplate x:DataType="vm:NotificationScope">
+                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                          </DataTemplate>
+                        </ComboBox.SelectionBoxItemTemplate>
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:NotificationScope">
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,4" AutomationProperties.Name="{Binding AccessibleName}">
+                              <Panel Width="28" Height="28" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <ContentControl Content="{ui:Icon AllInboxes, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsAll}"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <c:AccountAvatar Width="28" Height="28" IsVisible="{Binding !IsAll}" BrushKey="{Binding Item.BrushKey, FallbackValue='Brush.Avatar.0'}"
+                                                 Initial="{Binding Item.Initial, FallbackValue=''}" Picture="{Binding Item.Picture, FallbackValue={x:Null}}" IsLogo="{Binding Item.PictureIsLogo, FallbackValue=False}" />
+                              </Panel>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="caption" Text="{Binding StateText}" TextTrimming="CharacterEllipsis" />
+                              </StackPanel>
+                            </Grid>
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
+                    <!-- One account: the settings of all accounts, or its own -->
+                    <StackPanel Name="ShareNotificationsRow" IsVisible="{Binding IsNotificationAccount}">
+                      <Border Classes="rowDivider" />
+                      <Grid Classes="row" ColumnDefinitions="*,Auto">
+                        <StackPanel Classes="rowLabel">
+                          <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.scope.share.title}" />
+                          <TextBlock Classes="rowText" Text="{l:Tr settings.notifications.scope.share.text}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" Name="ShareNotificationsBox" IsChecked="{Binding SharesNotifications}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                      AutomationProperties.Name="{l:Tr settings.notifications.scope.share.title}" />
+                      </Grid>
+                    </StackPanel>
+                    <!-- All accounts: those left out, and the way to bring them back -->
+                    <StackPanel Name="AccountsApartRow" IsVisible="{Binding ShowsAccountsApart}">
+                      <Border Classes="rowDivider" />
+                      <Grid Classes="row" ColumnDefinitions="*,Auto">
+                        <StackPanel Classes="rowLabel">
+                          <TextBlock Name="AccountsApartNote" Classes="rowText" Text="{Binding AccountsApartText}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Name="ShareWithEveryAccountButton" Classes="outline" VerticalAlignment="Center"
+                                Command="{Binding ShareNotificationsWithEveryAccountCommand}" Content="{l:Tr settings.notifications.apart.share}"
+                                ToolTip.Tip="{l:Tr settings.notifications.apart.share.tip}" />
+                      </Grid>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- How notifications show: Shirmail's own (their duration can be set) or the system's. A phone has the system's only. -->
+              <StackPanel Spacing="8" IsVisible="{Binding ShowsNotificationDisplay}">
+                <Border Classes="group" IsVisible="{Binding ShowsNotificationStyle}">
                   <Grid Classes="row" ColumnDefinitions="*,Auto">
                     <StackPanel Classes="rowLabel">
                       <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.style}" />
@@ -799,13 +861,27 @@
                            IsVisible="{Binding !UsesOwnNotifications}" />
               </StackPanel>
 
+              <!-- What only the system sets: sound, vibration, banner -->
+              <Border Name="SystemNotificationGroup" Classes="group" IsVisible="{Binding ShowsSystemNotificationSettings}">
+                <Grid Classes="row" ColumnDefinitions="*,Auto">
+                  <StackPanel Classes="rowLabel">
+                    <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.system.title}" />
+                    <TextBlock Classes="rowText" Text="{Binding SystemNotificationText}" />
+                    <TextBlock Name="SystemNotificationFailure" Classes="rowText" Foreground="{DynamicResource Brush.Error}" Text="{Binding SystemNotificationStatus}"
+                               IsVisible="{Binding SystemNotificationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Name="SystemNotificationButton" Classes="outline" VerticalAlignment="Center" Command="{Binding OpenSystemNotificationsCommand}"
+                          Content="{l:Tr settings.open}" AutomationProperties.Name="{l:Tr settings.notifications.system.open}" ToolTip.Tip="{l:Tr settings.notifications.system.open}" />
+                </Grid>
+              </Border>
+
               <!-- New mail -->
-              <StackPanel Spacing="8">
+              <StackPanel Name="NewMailNotificationGroup" Spacing="8" IsVisible="{Binding ShowsNotificationChoices}">
                 <TextBlock Classes="groupTitle" Text="{l:Tr settings.notifications.newMail}" />
                 <Border Classes="group">
                   <StackPanel>
-                    <!-- How often the mail is checked -->
-                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                    <!-- How often the mail is checked: every account at once -->
+                    <Grid Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsNotificationAccount}">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.mailCheck.title}" />
                         <TextBlock Classes="rowText" Text="{l:Tr settings.mailCheck.text}" />
@@ -819,7 +895,7 @@
                         </ComboBox.ItemTemplate>
                       </ComboBox>
                     </Grid>
-                    <Border Classes="rowDivider" />
+                    <Border Classes="rowDivider" IsVisible="{Binding !IsNotificationAccount}" />
                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.enabled.title}" />
@@ -899,11 +975,10 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <TextBlock Classes="caption" TextWrapping="Wrap" Margin="4,0,0,0" Text="{l:Tr settings.notifications.perAccount}" />
               </StackPanel>
 
               <!-- Calendar reminders -->
-              <StackPanel Spacing="8">
+              <StackPanel Name="ReminderNotificationGroup" Spacing="8" IsVisible="{Binding ShowsNotificationChoices}">
                 <TextBlock Classes="groupTitle" Text="{l:Tr settings.reminders.title}" />
                 <Border Classes="group">
                   <StackPanel>
@@ -989,7 +1064,7 @@
               </StackPanel>
 
               <!-- Notifications asked for by rules -->
-              <StackPanel Spacing="8">
+              <StackPanel Name="RuleNotificationGroup" Spacing="8" IsVisible="{Binding ShowsNotificationChoices}">
                 <TextBlock Classes="groupTitle" Text="{l:Tr settings.ruleNotices.title}" />
                 <Border Classes="group">
                   <StackPanel>

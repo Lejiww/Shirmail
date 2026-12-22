@@ -102,6 +102,9 @@ internal sealed class FakeMailbox : IImapSessionFactory
     /// <summary>Time the server takes to open a folder for writing (a slow server).</summary>
     public TimeSpan WriteDelay { get; set; }
 
+    /// <summary>When set, opening a folder for writing waits until it completes (nothing reaches the server before).</summary>
+    public TaskCompletionSource? WriteGate { get; set; }
+
     /// <summary>Commands received, in order (operations may run in parallel: read it once they are done).</summary>
     public List<string> Commands { get; } = [];
 
@@ -325,6 +328,11 @@ internal sealed class FakeMailbox : IImapSessionFactory
             if (mailbox.Offline)
             {
                 throw new MailServerException(Application.Accounts.ProbeOutcome.Unreachable);
+            }
+
+            if (mailbox.WriteGate is { } gate)
+            {
+                await gate.Task.WaitAsync(cancellationToken);
             }
 
             if (mailbox.WriteDelay > TimeSpan.Zero)

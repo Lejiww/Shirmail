@@ -13,7 +13,7 @@ namespace Shirmail.Infrastructure.Storage;
 public sealed class SqliteAccountRepository : IAccountRepository
 {
     private const string Columns =
-        "id, display_name, email, user_name, imap_host, imap_port, imap_security, imap_pin, smtp_host, smtp_port, smtp_security, smtp_pin, created_at, save_sent_copy, oauth_provider, signature, signature_on_replies, color, sort_order, notify, menu_name, picture, gravatar, signature_html";
+        "id, display_name, email, user_name, imap_host, imap_port, imap_security, imap_pin, smtp_host, smtp_port, smtp_security, smtp_pin, created_at, save_sent_copy, oauth_provider, signature, signature_on_replies, color, sort_order, notify, menu_name, picture, gravatar, signature_html, notifications";
 
     private readonly SqliteDatabase _database;
 
@@ -64,13 +64,14 @@ public sealed class SqliteAccountRepository : IAccountRepository
         await using var connection = await _database.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = insert
-            ? $"INSERT INTO accounts ({Columns}) VALUES ($id, $name, $email, $user, $ih, $ip, $is, $ipin, $sh, $sp, $ss, $spin, $created, $sent, $oauth, $signature, $signatureOnReplies, $color, $sortOrder, $notify, $menuName, $picture, $gravatar, $signatureHtml);"
+            ? $"INSERT INTO accounts ({Columns}) VALUES ($id, $name, $email, $user, $ih, $ip, $is, $ipin, $sh, $sp, $ss, $spin, $created, $sent, $oauth, $signature, $signatureOnReplies, $color, $sortOrder, $notify, $menuName, $picture, $gravatar, $signatureHtml, $notifications);"
             : """
               UPDATE accounts SET display_name = $name, email = $email, user_name = $user,
                   imap_host = $ih, imap_port = $ip, imap_security = $is, imap_pin = $ipin,
                   smtp_host = $sh, smtp_port = $sp, smtp_security = $ss, smtp_pin = $spin, save_sent_copy = $sent,
                   oauth_provider = $oauth, signature = $signature, signature_on_replies = $signatureOnReplies,
-                  color = $color, sort_order = $sortOrder, notify = $notify, menu_name = $menuName, picture = $picture, gravatar = $gravatar, signature_html = $signatureHtml
+                  color = $color, sort_order = $sortOrder, notify = $notify, menu_name = $menuName, picture = $picture, gravatar = $gravatar, signature_html = $signatureHtml,
+                  notifications = $notifications
               WHERE id = $id;
               """;
         command.Parameters.AddWithValue("$id", account.Id.ToString());
@@ -97,6 +98,7 @@ public sealed class SqliteAccountRepository : IAccountRepository
         command.Parameters.AddWithValue("$picture", (int)account.Picture);
         command.Parameters.AddWithValue("$gravatar", account.UseGravatar ? 1 : 0);
         command.Parameters.AddWithValue("$signatureHtml", account.SignatureHtml);
+        command.Parameters.AddWithValue("$notifications", (object?)AccountNotificationsJson.Write(account.Notifications) ?? DBNull.Value);
         var rows = await command.ExecuteNonQueryAsync(cancellationToken);
         if (!insert && rows == 0)
         {
@@ -124,5 +126,6 @@ public sealed class SqliteAccountRepository : IAccountRepository
         Picture = Enum.IsDefined((AccountPictureKind)reader.GetInt32(21)) ? (AccountPictureKind)reader.GetInt32(21) : AccountPictureKind.AccountPhoto,
         UseGravatar = reader.GetInt32(22) != 0,
         SignatureHtml = reader.GetString(23),
+        Notifications = reader.IsDBNull(24) ? null : AccountNotificationsJson.Read(reader.GetString(24)),
     };
 }

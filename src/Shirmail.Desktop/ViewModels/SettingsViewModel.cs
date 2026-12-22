@@ -12,6 +12,7 @@ using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Icons;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Desktop.ViewModels;
 
@@ -86,17 +87,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         ShowAccent();
         Palette = new PaletteSettingsViewModel(_appearance, () => Preferences, Update, localizer,
             Avalonia.Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark);
-        NotificationsEnabled = Preferences.NotificationsEnabled;
         NotificationsShowContent = Preferences.NotificationsShowContent;
-        SelectedNotificationDetail = NotificationDetailOptions.First(o => o.Value == Preferences.NewMailDetail);
+        ShowNotificationChoices();
         SelectedNotificationStyle = NotificationStyleOptions.First(o => o.Value == Preferences.NotificationStyle);
-        ReminderNotificationsEnabled = Preferences.ReminderNotificationsEnabled;
-        SelectedReminderDetail = ReminderDetailOptions.First(o => o.Value == Preferences.ReminderDetail);
-        RuleNotificationsEnabled = Preferences.RuleNotificationsEnabled;
-        SelectedNewMailDuration = NewMailDurationOptions.First(o => o.Value == Preferences.NewMailNotificationSeconds);
         SelectedMailCheck = MailCheckOptions.FirstOrDefault(o => o.Value == Preferences.MailCheckMinutes) ?? MailCheckOptions.First(o => o.Value == UserPreferences.DefaultMailCheckMinutes);
-        SelectedReminderDuration = ReminderDurationOptions.First(o => o.Value == Preferences.ReminderNotificationSeconds);
-        SelectedRuleDuration = RuleDurationOptions.First(o => o.Value == Preferences.RuleNotificationSeconds);
         CloseToTray = Preferences.CloseToTray;
         UpdateCheckEnabled = Preferences.UpdateCheckEnabled;
         UpdateAutoDownload = Preferences.UpdateAutoDownload;
@@ -125,7 +119,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             new(SettingsSection.Notifications, IconKind.Bell, localizer, "settings.notifications.enabled.title", "settings.notifications.content.title",
                 "settings.notifications.detail.Account", "settings.notifications.detail.Sender", "settings.notifications.detail.SenderAndSubject", "settings.notifications.detail.Everything",
                 "settings.notifications.style", "settings.notifications.duration", "settings.reminders.title", "settings.reminders.enabled.title",
-                "settings.ruleNotices.title", "settings.notifications.try"),
+                "settings.ruleNotices.title", "settings.notifications.try", "settings.notifications.scope", "settings.notifications.scope.share.title", "settings.notifications.system.title"),
             new(SettingsSection.Reading, IconKind.Shield, localizer, "settings.conversations.title", "settings.privacy.remoteImages.title",
                 "settings.privacy.blockTrackers.title", "settings.privacy.warnTrackers.title"),
             new(SettingsSection.Writing, IconKind.Compose, localizer, "settings.sending.undo", "settings.signature.title", "settings.templates.title"),
@@ -578,7 +572,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [ObservableProperty]
     public partial bool NotificationsShowContent { get; set; }
 
-    partial void OnNotificationsEnabledChanged(bool value) => Update(p => p with { NotificationsEnabled = value });
+    partial void OnNotificationsEnabledChanged(bool value) => UpdateNotifications(p => p with { NotificationsEnabled = value });
 
     /// <summary>Content allowed or not, in one switch: sender and subject, or the address alone.</summary>
     partial void OnNotificationsShowContentChanged(bool value)
@@ -618,7 +612,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             _loading = loading;
         }
 
-        Update(p => p with { NotificationDetail = value.Value, NotificationsShowContent = showContent });
+        UpdateNotifications(p => p with { NotificationDetail = value.Value, NotificationsShowContent = showContent });
     }
 
     [RelayCommand]
@@ -636,7 +630,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public IReadOnlyList<OptionItem<NotificationStyle>> NotificationStyleOptions { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UsesOwnNotifications))]
+    [NotifyPropertyChangedFor(nameof(UsesOwnNotifications), nameof(ShowsNotificationDisplay), nameof(ShowsSystemNotificationSettings))]
     public partial OptionItem<NotificationStyle>? SelectedNotificationStyle { get; set; }
 
     partial void OnSelectedNotificationStyleChanged(OptionItem<NotificationStyle>? value) =>
@@ -665,19 +659,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     public partial OptionItem<int>? SelectedNewMailDuration { get; set; }
 
     partial void OnSelectedNewMailDurationChanged(OptionItem<int>? value) =>
-        Update(p => value is null ? p : p with { NewMailNotificationSeconds = value.Value });
+        UpdateNotifications(p => value is null ? p : p with { NewMailNotificationSeconds = value.Value });
 
     [ObservableProperty]
     public partial OptionItem<int>? SelectedReminderDuration { get; set; }
 
     partial void OnSelectedReminderDurationChanged(OptionItem<int>? value) =>
-        Update(p => value is null ? p : p with { ReminderNotificationSeconds = value.Value });
+        UpdateNotifications(p => value is null ? p : p with { ReminderNotificationSeconds = value.Value });
 
     [ObservableProperty]
     public partial OptionItem<int>? SelectedRuleDuration { get; set; }
 
     partial void OnSelectedRuleDurationChanged(OptionItem<int>? value) =>
-        Update(p => value is null ? p : p with { RuleNotificationSeconds = value.Value });
+        UpdateNotifications(p => value is null ? p : p with { RuleNotificationSeconds = value.Value });
 
     private static OptionItem<int>[] Durations(Localizer localizer) =>
         [.. UserPreferences.NotificationDurations.Select(n => new OptionItem<int>(n, "settings.notifications.duration", localizer, l =>
@@ -689,7 +683,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [ObservableProperty]
     public partial bool ReminderNotificationsEnabled { get; set; }
 
-    partial void OnReminderNotificationsEnabledChanged(bool value) => Update(p => p with { ReminderNotificationsEnabled = value });
+    partial void OnReminderNotificationsEnabledChanged(bool value) => UpdateNotifications(p => p with { ReminderNotificationsEnabled = value });
 
     /// <summary>What a reminder shows, each choice with an example of the notification it gives.</summary>
     public IReadOnlyList<ReminderDetailOption> ReminderDetailOptions { get; }
@@ -706,7 +700,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
         if (value is not null)
         {
-            Update(p => p with { ReminderDetail = value.Value });
+            UpdateNotifications(p => p with { ReminderDetail = value.Value });
         }
     }
 
@@ -723,12 +717,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     [ObservableProperty]
     public partial bool RuleNotificationsEnabled { get; set; }
 
-    partial void OnRuleNotificationsEnabledChanged(bool value) => Update(p => p with { RuleNotificationsEnabled = value });
+    partial void OnRuleNotificationsEnabledChanged(bool value) => UpdateNotifications(p => p with { RuleNotificationsEnabled = value });
 
-    /// <summary>Shows a notification (the example of the level chosen), to see how it looks and how long it stays.</summary>
+    /// <summary>
+    /// Shows a notification (the example of the level chosen) as the account given, or all accounts, would show it:
+    /// to see how it looks and how long it stays.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanTryNotifications))]
-    public partial Action<NotificationKind, string, string>? ShowExample { get; set; }
+    public partial Action<NotificationKind, string, string, Account?>? ShowExample { get; set; }
 
     public bool CanTryNotifications => ShowExample is not null;
 
@@ -742,7 +739,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             NotificationKind.Rule => (_localizer["settings.notifications.example.address"], _localizer["settings.ruleNotices.example"]),
             _ => (mail.PreviewTitle, mail.PreviewBody),
         };
-        ShowExample?.Invoke(kind, title, body);
+        var account = SelectedNotificationScope?.Account;
+        ShowExample?.Invoke(kind, account?.EmailAddress ?? title, body, account);
     }
 
     /// <summary>Closing the window keeps Shirmail running behind its notification-area icon.</summary>
@@ -1089,6 +1087,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         if (e.PropertyName == nameof(Localizer.CurrentLanguage))
         {
             RefreshAssistantTexts();
+            RefreshNotificationScopeTexts();
 
             // After the choice in the list has settled: the list itself is replaced.
             Avalonia.Threading.Dispatcher.UIThread.Post(RefreshLanguages);

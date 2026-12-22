@@ -279,9 +279,21 @@
                 </ItemsControl>
               </StackPanel>
 
-              <CheckBox Name="NotifyNewMailBox" IsChecked="{Binding NotifyNewMail}">
-                <TextBlock Text="{l:Tr settings.accounts.notify}" TextWrapping="Wrap" />
-              </CheckBox>
+              <Border Name="NotificationsGroup" Classes="group">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <ContentControl Content="{ui:Icon Bell, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Top" Margin="0,2,14,0" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Classes="groupTitle" Text="{l:Tr settings.notifications}" />
+                    <CheckBox Name="NotifyNewMailBox" IsChecked="{Binding NotifyNewMail}">
+                      <TextBlock Text="{l:Tr settings.accounts.notify}" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <TextBlock Classes="caption" Text="{l:Tr accountSettings.notifications.hint}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Name="AccountNotificationsButton" Classes="outline" Margin="12,0,0,0" VerticalAlignment="Center"
+                          Command="{Binding OpenNotificationsCommand}" Content="{l:Tr settings.open}"
+                          AutomationProperties.Name="{l:Tr accountSettings.notifications.open}" ToolTip.Tip="{l:Tr accountSettings.notifications.open}" />
+                </Grid>
+              </Border>
 
               <Border Name="MailingListsGroup" Classes="group" IsVisible="{Binding CanManageSubscriptions}">
                 <Grid ColumnDefinitions="Auto,*,Auto">

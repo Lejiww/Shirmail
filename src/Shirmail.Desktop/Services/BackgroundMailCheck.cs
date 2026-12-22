@@ -9,6 +9,8 @@ using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Domain.Accounts;
+using Shirmail.Domain.Mail;
 
 namespace Shirmail.Desktop.Services;
 
@@ -59,11 +61,12 @@ public sealed partial class BackgroundMailCheck
             {
                 await _outbox.SendPendingAsync(account.Id, cancellationToken).ConfigureAwait(false);
                 var sorted = await _sync.ExecuteAsync(account.Id, cancellationToken).ConfigureAwait(false);
+                await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken).ConfigureAwait(false);
                 if (await NewMailNotification.PrepareAsync(_mail, account, sorted.NewMessagesToNotify, sorted.Rules.Placements, _preferences.Current, _localizer, cancellationToken).ConfigureAwait(false) is { } alert)
                 {
                     // No window exists to act on a press: the notification names what it opens, and the
                     // application started by the press reads it.
-                    _notifier.Show(alert.Title, alert.Body, alert.Target.ToRoute(account.Id), null);
+                    _notifier.Show(alert.Title, alert.Body, NotificationSource.Of(account), alert.Target.ToRoute(account.Id), null);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -80,6 +83,21 @@ public sealed partial class BackgroundMailCheck
         }
 
         return failed;
+    }
+
+    /// <summary>The notifications rules asked for: this pass is the only one that hears of them, they are not kept for the window.</summary>
+    private async Task NotifyRuleNoticesAsync(Account account, IReadOnlyList<RuleNotice> notices, CancellationToken cancellationToken)
+    {
+        if (notices.Count == 0 || !_preferences.Current.ForAccount(account).Notifies(NotificationKind.Rule))
+        {
+            return;
+        }
+
+        var inbox = (await _mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
+        foreach (var notice in notices)
+        {
+            _notifier.Show(account.EmailAddress, notice.Text, NotificationSource.Of(account), NewMailNotification.TargetOf(notice, inbox?.Id).ToRoute(account.Id), null);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Background mail check of an account failed: {ExceptionType}")]

@@ -33,6 +33,7 @@ public sealed class AccountTransferTests
             ColorIndex = 3,
             SortOrder = 1,
             NotifyNewMail = false,
+            Notifications = new AccountNotifications { NewMailDetail = NotificationDetail.Everything, ReminderSeconds = 60, Rules = false },
             MenuName = "Work",
             Picture = AccountPictureKind.CustomImage,
             UseGravatar = true,

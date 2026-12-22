@@ -168,6 +168,7 @@ public sealed partial class AccountTransfer
         ColorIndex = account.ColorIndex,
         SortOrder = account.SortOrder,
         NotifyNewMail = account.NotifyNewMail,
+        Notifications = account.Notifications,
         MenuName = account.MenuName,
         // An image chosen on a device stays on it: the account's own picture is used on the other one.
         Picture = account.Picture == AccountPictureKind.CustomImage ? AccountPictureKind.AccountPhoto : account.Picture,
@@ -225,6 +226,7 @@ public sealed partial class AccountTransfer
             ColorIndex = entry.ColorIndex is >= 0 and < Account.ColorCount ? entry.ColorIndex : null,
             SortOrder = entry.SortOrder,
             NotifyNewMail = entry.NotifyNewMail,
+            Notifications = entry.Notifications,
             MenuName = menuName.Length <= Account.MaxMenuNameLength ? menuName : menuName[..Account.MaxMenuNameLength],
             Picture = entry.Picture is AccountPictureKind.AccountPhoto or AccountPictureKind.DomainIcon ? entry.Picture : AccountPictureKind.AccountPhoto,
             UseGravatar = entry.UseGravatar,

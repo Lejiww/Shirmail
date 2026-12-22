@@ -262,17 +262,23 @@ public sealed partial class AccountsSettingsViewModel : ObservableObject, IOverl
     /// <summary>Asks the shell to open the settings dialog of an account.</summary>
     public event EventHandler<AccountId>? ManageRequested;
 
+    /// <summary>Raised once the accounts were read again and <see cref="Items"/> holds them all.</summary>
+    public event EventHandler? ItemsLoaded;
+
     public async Task LoadAsync(CancellationToken cancellationToken, AccountId? select = null)
     {
+        // Read first, then shown in one go: two readings at the same time never mix their rows.
+        var accounts = await _queries.ListAsync(cancellationToken);
         var selected = select ?? SelectedItem?.Account.Id;
         Items.Clear();
-        foreach (var account in await _queries.ListAsync(cancellationToken))
+        foreach (var account in accounts)
         {
             var shown = _navigation?.Invoke(account.Id);
             Items.Add(new AccountSettingsItemViewModel(account, _localizer) { Picture = shown?.Picture, PictureIsLogo = shown?.PictureIsLogo ?? false });
         }
 
         SelectedItem = Items.FirstOrDefault(i => i.Account.Id == selected) ?? Items.FirstOrDefault();
+        ItemsLoaded?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]

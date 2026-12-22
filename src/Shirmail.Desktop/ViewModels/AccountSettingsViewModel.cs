@@ -190,6 +190,19 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
     [NotifyPropertyChangedFor(nameof(HasChanges))]
     public partial bool NotifyNewMail { get; set; }
 
+    /// <summary>Raised to show everything else about the notifications of this account, in the settings (handled by the shell).</summary>
+    public event EventHandler? NotificationsRequested;
+
+    /// <summary>What the notifications show, how long they stay, reminders and rules; with unsaved changes, asks first.</summary>
+    [RelayCommand]
+    private async Task OpenNotificationsAsync()
+    {
+        if (await CanLeaveAsync())
+        {
+            NotificationsRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     // ---- Picture ------------------------------------------------------------------
 
     /// <summary>Largest file accepted before cropping.</summary>
@@ -544,21 +557,25 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
     [RelayCommand]
     private async Task CloseAsync()
     {
+        if (await CanLeaveAsync())
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Stops what runs, then says whether the dialog can go: nothing is unsaved, or the user gives it up.</summary>
+    private async Task<bool> CanLeaveAsync()
+    {
         if (IsBusy)
         {
             CancelRunning();
         }
 
-        if (HasChanges && !await _feedback.ConfirmAsync(
-                _localizer["accountSettings.discard.title"],
-                _localizer["accountSettings.discard.message"],
-                _localizer["accountSettings.discard.confirm"],
-                destructive: true))
-        {
-            return;
-        }
-
-        CloseRequested?.Invoke(this, EventArgs.Empty);
+        return !HasChanges || await _feedback.ConfirmAsync(
+            _localizer["accountSettings.discard.title"],
+            _localizer["accountSettings.discard.message"],
+            _localizer["accountSettings.discard.confirm"],
+            destructive: true);
     }
 
     /// <summary>Tests the servers as they are typed (the stored password unless a new one is given).</summary>

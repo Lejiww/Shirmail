@@ -236,12 +236,13 @@ public sealed partial class ShellViewModel
     public NotificationPopupsViewModel Popups => _popups ??= new NotificationPopupsViewModel(_services.Localizer, _services.Time);
 
     /// <summary>
-    /// Shows a notification of <paramref name="kind"/>: Shirmail's own, for as long as the settings say for this
-    /// kind, or the system's when the user chose them (or when no window layer can show Shirmail's).
+    /// Shows a notification of <paramref name="kind"/>: Shirmail's own, for as long as the settings of
+    /// <paramref name="account"/> say for this kind, or the system's when the user chose them (or when no window
+    /// layer can show Shirmail's). Without an account, the settings of all accounts apply.
     /// </summary>
-    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked, IReadOnlyList<NotificationAction>? actions = null, string? route = null)
+    internal void ShowNotification(NotificationKind kind, string title, string body, Action clicked, IReadOnlyList<NotificationAction>? actions = null, string? route = null, Account? account = null)
     {
-        var preferences = _services.Preferences.Current;
+        var preferences = _services.Preferences.Current.ForAccount(account);
         if (preferences.NotificationStyle == NotificationStyle.Shirmail && Popups.HasHost)
         {
             Popups.Show(kind, title, body, () =>
@@ -252,18 +253,21 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        if (route is null)
-        {
-            _services.Notifier.Show(title, body, clicked);
-        }
-        else
-        {
-            _services.Notifier.Show(title, body, route, clicked);
-        }
+        _services.Notifier.Show(title, body, NotificationSource.Of(account), route, clicked);
     }
 
-    /// <summary>An example of a notification of <paramref name="kind"/>, as the settings would show it (the settings' "Try" button).</summary>
-    internal void ShowExampleNotification(NotificationKind kind, string title, string body) => ShowNotification(kind, title, body, () => { });
+    /// <summary>
+    /// An example of a notification of <paramref name="kind"/>, as the settings (of <paramref name="account"/>, or of
+    /// all accounts) would show it: the settings' "Try" button.
+    /// </summary>
+    internal void ShowExampleNotification(NotificationKind kind, string title, string body, Account? account = null) => ShowNotification(kind, title, body, () => { }, account: account);
+
+    /// <summary>
+    /// <paramref name="account"/> as it is saved now: the settings change its notifications without the navigation
+    /// being read again.
+    /// </summary>
+    private async Task<Account> AsSavedAsync(Account account, CancellationToken cancellationToken) =>
+        (await _services.Accounts.ListAsync(cancellationToken)).FirstOrDefault(a => a.Id == account.Id) ?? account;
 
     /// <summary>An action failed in an unexpected way (reported by the application, never with details).</summary>
     public void ReportUnexpectedError() => Notify(_services.Localizer["error.unexpected"]);
@@ -302,6 +306,12 @@ public sealed partial class ShellViewModel
     {
         ArgumentNullException.ThrowIfNull(sorted);
         ShowSortedByRules(account, sorted.Rules.Placements);
+        if (sorted.Rules.Notices.Count == 0 && sorted.NewMessagesToNotify <= 0)
+        {
+            return;
+        }
+
+        account = await AsSavedAsync(account, cancellationToken);
         await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken);
         await NotifyNewMessagesAsync(account, sorted.NewMessagesToNotify, sorted.Rules.Placements, cancellationToken);
     }
@@ -380,7 +390,7 @@ public sealed partial class ShellViewModel
     /// </summary>
     private async Task NotifyRuleNoticesAsync(Account account, IReadOnlyList<RuleNotice> notices, CancellationToken cancellationToken)
     {
-        if (notices.Count == 0 || !_services.Preferences.Current.Notifies(NotificationKind.Rule))
+        if (notices.Count == 0 || !_services.Preferences.Current.ForAccount(account).Notifies(NotificationKind.Rule))
         {
             return;
         }
@@ -389,7 +399,7 @@ public sealed partial class ShellViewModel
         foreach (var notice in notices)
         {
             var target = NewMailNotification.TargetOf(notice, inbox?.Id);
-            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id));
+            ShowNotification(NotificationKind.Rule, account.EmailAddress, notice.Text, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, target)), route: target.ToRoute(account.Id), account: account);
         }
     }
 
@@ -401,7 +411,7 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken), alert.Target.ToRoute(account.Id));
+        ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken), alert.Target.ToRoute(account.Id), account);
     }
 
     /// <summary>

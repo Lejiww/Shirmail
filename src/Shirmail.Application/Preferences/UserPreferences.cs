@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Shirmail.Domain.Accounts;
+
 namespace Shirmail.Application.Preferences;
 
 public enum AppTheme
@@ -52,41 +54,6 @@ public enum DownloadAheadScope
 
     /// <summary>INBOX, and every folder the user opens.</summary>
     InboxAndOpenedFolders,
-}
-
-/// <summary>
-/// What a new-mail notification shows. The address of the account that received the mail is always shown; each
-/// level adds to the one before it.
-/// </summary>
-public enum NotificationDetail
-{
-    /// <summary>The address of the account and how many messages arrived.</summary>
-    Account,
-
-    /// <summary>And who sent them.</summary>
-    Sender,
-
-    /// <summary>And their subjects.</summary>
-    SenderAndSubject,
-
-    /// <summary>And the beginning of the message.</summary>
-    Everything,
-}
-
-/// <summary>What a calendar reminder shows. The address of the account the calendar belongs to is always shown.</summary>
-public enum ReminderDetail
-{
-    /// <summary>When the event starts, without its title.</summary>
-    When,
-
-    /// <summary>And the event's title.</summary>
-    Title,
-
-    /// <summary>And where it takes place.</summary>
-    TitleAndPlace,
-
-    /// <summary>And the beginning of its description.</summary>
-    Everything,
 }
 
 /// <summary>The kinds of notification, each with its own settings (on or off, how long it stays).</summary>
@@ -229,8 +196,8 @@ public sealed record UserPreferences
     /// <summary>The level of <see cref="NotificationDetail"/> in force.</summary>
     public NotificationDetail NewMailDetail =>
         NotificationDetail is { } detail && Enum.IsDefined(detail) ? detail
-        : NotificationsShowContent ? Preferences.NotificationDetail.SenderAndSubject
-        : Preferences.NotificationDetail.Account;
+        : NotificationsShowContent ? Domain.Accounts.NotificationDetail.SenderAndSubject
+        : Domain.Accounts.NotificationDetail.Account;
 
     /// <summary>Shirmail's own notifications (their duration can be set) or the system's.</summary>
     public NotificationStyle NotificationStyle { get; init; } = NotificationStyle.Shirmail;
@@ -282,6 +249,48 @@ public sealed record UserPreferences
         NotificationKind.Rule => RuleNotificationSeconds,
         _ => NewMailNotificationSeconds,
     });
+
+    /// <summary>
+    /// These preferences as they apply to the notifications of <paramref name="account"/>: the settings of the
+    /// account take the place of the shared ones when it has some. Null (a calendar of this computer only): the
+    /// shared ones.
+    /// </summary>
+    public UserPreferences ForAccount(Account? account)
+    {
+        if (account is null || account.SharesNotificationSettings)
+        {
+            return this;
+        }
+
+        if (account.Notifications is not { } own)
+        {
+            return this with { NotificationsEnabled = false };
+        }
+
+        return this with
+        {
+            NotificationsEnabled = account.NotifyNewMail,
+            NotificationDetail = Enum.IsDefined(own.NewMailDetail) ? own.NewMailDetail : NewMailDetail,
+            NewMailNotificationSeconds = Duration(own.NewMailSeconds, NewMailNotificationSeconds),
+            ReminderNotificationsEnabled = own.Reminders,
+            ReminderDetail = Enum.IsDefined(own.ReminderDetail) ? own.ReminderDetail : ReminderDetail,
+            ReminderNotificationSeconds = Duration(own.ReminderSeconds, ReminderNotificationSeconds),
+            RuleNotificationsEnabled = own.Rules,
+            RuleNotificationSeconds = Duration(own.RuleSeconds, RuleNotificationSeconds),
+        };
+    }
+
+    /// <summary>The notification settings in these preferences, as an account keeps its own (see <see cref="ForAccount"/>).</summary>
+    public AccountNotifications ToAccountNotifications() => new()
+    {
+        NewMailDetail = NewMailDetail,
+        NewMailSeconds = NewMailNotificationSeconds,
+        Reminders = ReminderNotificationsEnabled,
+        ReminderDetail = ReminderDetail,
+        ReminderSeconds = ReminderNotificationSeconds,
+        Rules = RuleNotificationsEnabled,
+        RuleSeconds = RuleNotificationSeconds,
+    };
 
     private static int Duration(int seconds, int fallback) => NotificationDurations.Contains(seconds) ? seconds : fallback;
 
@@ -417,7 +426,7 @@ public sealed record UserPreferences
         CustomColors = CustomColors?.Normalize(),
         Palette = !Enum.IsDefined(Palette) || (Palette == ColorPalette.Custom && CustomColors?.Normalize() is null) ? ColorPalette.Original : Palette,
         NotificationDetail = NewMailDetail,
-        NotificationsShowContent = NewMailDetail >= Preferences.NotificationDetail.SenderAndSubject,
+        NotificationsShowContent = NewMailDetail >= Domain.Accounts.NotificationDetail.SenderAndSubject,
         NotificationStyle = Enum.IsDefined(NotificationStyle) ? NotificationStyle : NotificationStyle.Shirmail,
         ReminderDetail = Enum.IsDefined(ReminderDetail) ? ReminderDetail : ReminderDetail.When,
         NewMailNotificationSeconds = Duration(NewMailNotificationSeconds, 10),

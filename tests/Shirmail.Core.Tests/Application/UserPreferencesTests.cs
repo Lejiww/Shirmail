@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using Shirmail.Application.Preferences;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Core.Tests.Application;
 
@@ -80,5 +81,56 @@ public sealed class UserPreferencesTests
         Assert.Equal("#3366FF", normalized.AccentColor);
         Assert.Null(normalized.DialogOutlineColor);
         Assert.Equal("#E8710A", new UserPreferences { AccentColor = "#E8710A", DialogOutlineColor = "#3366FF" }.Normalize().AccentColor);
+    }
+
+    private static readonly Account Account = Account.Create(
+        new ManualAccountSettings("Ada", "ada@example.org", "ada", new ServerEndpoint("imap.example.org", 993, TransportSecurity.SslOnConnect), new ServerEndpoint("smtp.example.org", 465, TransportSecurity.SslOnConnect)),
+        DateTimeOffset.UnixEpoch);
+
+    [Fact]
+    public void An_account_without_settings_of_its_own_follows_those_of_all_accounts()
+    {
+        var shared = new UserPreferences { ReminderNotificationsEnabled = false, NewMailNotificationSeconds = 30 };
+        Assert.Same(shared, shared.ForAccount(null));
+        Assert.Same(shared, shared.ForAccount(Account));
+
+        // Silenced from its own dialog: its new mail only.
+        var silent = shared.ForAccount(Account with { NotifyNewMail = false });
+        Assert.Equal(shared with { NotificationsEnabled = false }, silent);
+        Assert.True(silent.Notifies(NotificationKind.Rule));
+    }
+
+    [Fact]
+    public void The_settings_of_an_account_take_the_place_of_those_of_all_accounts()
+    {
+        var shared = new UserPreferences { NotificationsEnabled = false, ReminderNotificationsEnabled = false, RuleNotificationsEnabled = false, NotificationStyle = NotificationStyle.System, Language = "fr" };
+        var own = new AccountNotifications
+        {
+            NewMailDetail = NotificationDetail.Everything,
+            NewMailSeconds = 60,
+            Reminders = true,
+            ReminderDetail = ReminderDetail.Title,
+            ReminderSeconds = 5,
+            Rules = true,
+            RuleSeconds = 0,
+        };
+        var applied = shared.ForAccount(Account with { Notifications = own });
+
+        Assert.All(Enum.GetValues<NotificationKind>(), kind => Assert.True(applied.Notifies(kind)));
+        Assert.Equal((NotificationDetail.Everything, ReminderDetail.Title), (applied.NewMailDetail, applied.ReminderDetail));
+        Assert.Equal(TimeSpan.FromSeconds(60), applied.NotificationDuration(NotificationKind.NewMail));
+        Assert.Equal(TimeSpan.FromSeconds(5), applied.NotificationDuration(NotificationKind.Reminder));
+        Assert.Equal(TimeSpan.Zero, applied.NotificationDuration(NotificationKind.Rule));
+        Assert.Equal((NotificationStyle.System, "fr"), (applied.NotificationStyle, applied.Language));
+        Assert.Equal(own, applied.ToAccountNotifications());
+        Assert.False(shared.ForAccount(Account with { Notifications = own, NotifyNewMail = false }).Notifies(NotificationKind.NewMail));
+    }
+
+    [Fact]
+    public void Values_an_account_cannot_have_are_replaced_by_those_of_all_accounts()
+    {
+        var shared = new UserPreferences { NewMailNotificationSeconds = 20, ReminderDetail = ReminderDetail.Title };
+        var applied = shared.ForAccount(Account with { Notifications = new AccountNotifications { NewMailSeconds = 7, NewMailDetail = (NotificationDetail)99, ReminderDetail = (ReminderDetail)(-1) } });
+        Assert.Equal((20, shared.NewMailDetail, ReminderDetail.Title), (applied.NewMailNotificationSeconds, applied.NewMailDetail, applied.ReminderDetail));
     }
 }

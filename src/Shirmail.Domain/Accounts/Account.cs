@@ -86,6 +86,12 @@ public sealed record Account(
     /// <summary>Whether new mail of this account is notified on the desktop.</summary>
     public bool NotifyNewMail { get; init; } = true;
 
+    /// <summary>The notification settings of this account only, or null: those shared by all accounts.</summary>
+    public AccountNotifications? Notifications { get; init; }
+
+    /// <summary>Nothing about the notifications of this account differs from the settings shared by all accounts.</summary>
+    public bool SharesNotificationSettings => NotifyNewMail && Notifications is null;
+
     /// <summary>Longest name in the navigation accepted, in characters.</summary>
     public const int MaxMenuNameLength = 100;
 

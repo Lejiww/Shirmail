@@ -23,10 +23,12 @@ public static class DesktopNotifierFactory
         if (OperatingSystem.IsMacOS())
         {
             return new ProcessNotifier("osascript", (title, body) =>
-                ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body]);
+                ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body],
+                SystemNotificationPage.MacOS);
         }
 
-        return new ProcessNotifier("notify-send", (title, body) => ["--app-name=Shirmail", "--", title, body]);
+        return new ProcessNotifier("notify-send", (title, body) => ["--app-name=Shirmail", "--", title, body],
+            SystemNotificationPage.ForLinux(Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP"), SystemNotificationPage.IsInstalled));
     }
 }
 
@@ -34,8 +36,13 @@ public static class DesktopNotifierFactory
 /// Linux (libnotify notify-send) and macOS (osascript): text passed as arguments, never through a shell. Their
 /// output is not redirected: nothing reads it, and a full pipe would hold the tool.
 /// </summary>
-internal sealed class ProcessNotifier(string tool, Func<string, string, IReadOnlyList<string>> arguments) : IDesktopNotifier
+internal sealed class ProcessNotifier(string tool, Func<string, string, IReadOnlyList<string>> arguments, SystemNotificationPage? settings = null) : IDesktopNotifier
 {
+    public bool HasSystemSettings => settings is not null;
+
+    // These systems set Shirmail's notifications as a whole: there is no page for one account.
+    public bool OpenSystemSettings(NotificationSource? source) => settings?.TryOpen() ?? false;
+
     // notify-send and osascript give nothing back when the notification is pressed: clicked is not called.
     public void Show(string title, string body, Action? clicked = null)
     {
@@ -111,6 +118,11 @@ internal sealed partial class WindowsTrayNotifier : IDesktopNotifier, ISystemTra
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate IntPtr WindowProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    public bool HasSystemSettings => true;
+
+    // Windows sets Shirmail's notifications as a whole: there is no page for one account.
+    public bool OpenSystemSettings(NotificationSource? source) => SystemNotificationPage.Windows.TryOpen();
 
     /// <summary>The notification pressed: Windows tells the icon's window, on the thread that made it (the UI thread).</summary>
     public void Show(string title, string body, Action? clicked = null)

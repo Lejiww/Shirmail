@@ -185,8 +185,28 @@ public sealed partial class ShellViewModel
             dialog.Dispose();
             UiTasks.Observe(OpenSubscriptionsAsync(Accounts.FirstOrDefault(a => a.Account.Id == id)));
         };
+        dialog.NotificationsRequested += (_, _) =>
+        {
+            dialog.Dispose();
+            UiTasks.Observe(OpenNotificationSettingsAsync(id, previous as SettingsViewModel));
+        };
         Overlay = dialog;
         await dialog.LoadPicturesAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// The notification settings of one account, in the settings: those the account dialog was opened over
+    /// (<paramref name="settings"/>), else their window or page.
+    /// </summary>
+    private async Task OpenNotificationSettingsAsync(AccountId id, SettingsViewModel? settings)
+    {
+        Overlay = settings;
+        if (settings is null)
+        {
+            await OpenSettingsAsync(SettingsSection.Notifications);
+        }
+
+        OpenedSettings?.ShowNotifications(id);
     }
 
     [RelayCommand]
@@ -216,7 +236,15 @@ public sealed partial class ShellViewModel
 
         OnPropertyChanged(nameof(HasSeveralAccounts));
         ArrangeAccountSections();
+        _services.Notifier.KeepSources([.. accounts.Where(a => a.Notifications is not null).Select(a => a.Id)]);
         await ShowAccountPicturesAsync(cancellationToken);
+
+        // Settings open meanwhile list the accounts too: one added or removed appears or goes there as well.
+        if (OpenedSettings?.AccountsSection is { } listed)
+        {
+            await listed.LoadAsync(cancellationToken);
+        }
+
         if (_autoSync is not null)
         {
             StartWatchers();

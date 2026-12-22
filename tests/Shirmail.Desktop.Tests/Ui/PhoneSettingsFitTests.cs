@@ -103,6 +103,17 @@ public sealed class PhoneSettingsFitTests
             }
 
             Check(window, $"phone-fit-{name}-settings-{section.ToString().ToLowerInvariant()}", problems);
+            if (section == SettingsSection.Notifications)
+            {
+                settings.SelectedNotificationScope = settings.NotificationScopes[^1];
+                Check(window, $"phone-fit-{name}-settings-notifications-shared", problems);
+                settings.SharesNotifications = false;
+                Check(window, $"phone-fit-{name}-settings-notifications-own", problems);
+                settings.SelectedNotificationScope = settings.NotificationScopes[0];
+                Check(window, $"phone-fit-{name}-settings-notifications-apart", problems);
+                UiHarness.Run(() => settings.PendingNotificationSave);
+            }
+
             shell.CloseOverlayCommand.Execute(null);
             UiHarness.Pump();
         }

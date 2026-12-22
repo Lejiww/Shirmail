@@ -273,10 +273,12 @@ public sealed class MessageActionsTests : IAsyncLifetime
             }
         };
         _server.RefuseWrites = true;
+        var gate = _server.WriteGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await Actions().MarkReadAsync(_account.Id, [read.Key], read: true, Ct);
         await Actions().ArchiveAsync(_account.Id, [moved.Key], Ct);
-        Assert.Single(await MessagesAsync(SpecialFolder.Inbox)); // archived at once
+        Assert.Single(await MessagesAsync(SpecialFolder.Inbox)); // archived at once, before the server has answered
+        gate.SetResult();
         await SentAsync();
 
         // Both are back as the server holds them: the archived message in INBOX, the other one unread.

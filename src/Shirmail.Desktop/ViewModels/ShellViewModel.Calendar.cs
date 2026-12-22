@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Shirmail.Application.Calendar;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Desktop.ViewModels;
 
@@ -269,26 +270,29 @@ public sealed partial class ShellViewModel : ICalendarHost
             Stays = true,
         });
 
-        var preferences = _services.Preferences.Current;
-        if (preferences.Notifies(NotificationKind.Reminder))
-        {
-            UiTasks.Observe(NotifyReminderAsync(due, title, when, preferences.ReminderDetail));
-        }
+        UiTasks.Observe(NotifyReminderAsync(due, title, when));
     }
 
-    // Titled by the address of the account the calendar belongs to; as detailed as the settings say.
-    private async Task NotifyReminderAsync(DueReminder due, string title, string when, ReminderDetail detail)
+    // Titled by the address of the account the calendar belongs to; shown and as detailed as the settings of that
+    // account say (a calendar of this computer only: the settings of all accounts).
+    private async Task NotifyReminderAsync(DueReminder due, string title, string when)
     {
         var item = due.Occurrence.Event;
-        string? address = null;
+        Account? account = null;
         if (_services.Calendar is { } calendar)
         {
             var owner = (await calendar.Queries.ListCalendarsAsync(CancellationToken.None)).FirstOrDefault(c => c.Id == item.CalendarId)?.AccountId;
-            address = Accounts.FirstOrDefault(a => a.Account.Id == owner)?.Account.EmailAddress;
+            account = Accounts.FirstOrDefault(a => a.Account.Id == owner)?.Account is { } known ? await AsSavedAsync(known, CancellationToken.None) : null;
         }
 
-        var (heading, body) = ReminderNotification.Compose(address, title, when, item.Location, item.Description, detail, _services.Localizer);
-        ShowNotification(NotificationKind.Reminder, heading, body, () => UiTasks.Observe(OpenEventAsync(due.Occurrence)));
+        var preferences = _services.Preferences.Current.ForAccount(account);
+        if (!preferences.Notifies(NotificationKind.Reminder))
+        {
+            return;
+        }
+
+        var (heading, body) = ReminderNotification.Compose(account?.EmailAddress, title, when, item.Location, item.Description, preferences.ReminderDetail, _services.Localizer);
+        ShowNotification(NotificationKind.Reminder, heading, body, () => UiTasks.Observe(OpenEventAsync(due.Occurrence)), account: account);
     }
 
     /// <summary>Asks the main window to come to the front (a system notification was pressed).</summary>

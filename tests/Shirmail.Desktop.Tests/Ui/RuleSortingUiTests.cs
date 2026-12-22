@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Domain.Accounts;
 
 namespace Shirmail.Desktop.Tests.Ui;
 

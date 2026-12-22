@@ -7,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.ViewModels;
 using Shirmail.Desktop.Views;
+using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Calendar;
 
 namespace Shirmail.Desktop.Tests.Ui;

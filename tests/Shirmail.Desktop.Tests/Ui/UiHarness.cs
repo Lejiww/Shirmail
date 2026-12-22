@@ -604,18 +604,39 @@ internal sealed class TestNotifier : IDesktopNotifier
     /// <summary>What the last notification names, where it names something (null: nothing).</summary>
     public string? LastRoute { get; private set; }
 
-    public void Show(string title, string body, Action? clicked = null)
+    /// <summary>The account with settings of its own the last notification is about (null: one that shares them).</summary>
+    public NotificationSource? LastSource { get; private set; }
+
+    /// <summary>The accounts the system keeps as sources of their own (null: never told).</summary>
+    public IReadOnlyCollection<AccountId>? KeptSources { get; private set; }
+
+    /// <summary>The pages of the system asked for, null for the one of all accounts.</summary>
+    public List<NotificationSource?> OpenedSystemSettings { get; } = [];
+
+    /// <summary>Whether the page of the system opens when asked for.</summary>
+    public bool SystemSettingsOpen { get; set; } = true;
+
+    public bool HasSystemSettings { get; set; } = true;
+
+    public void Show(string title, string body, Action? clicked = null) => Show(title, body, null, null, clicked);
+
+    public void Show(string title, string body, string route, Action? clicked) => Show(title, body, null, route, clicked);
+
+    public void Show(string title, string body, NotificationSource? source, string? route, Action? clicked)
     {
         Shown.Add((title, body));
         LastClicked = clicked;
-        LastRoute = null;
+        LastRoute = route;
+        LastSource = source;
     }
 
-    public void Show(string title, string body, string route, Action? clicked)
+    public bool OpenSystemSettings(NotificationSource? source)
     {
-        Show(title, body, clicked);
-        LastRoute = route;
+        OpenedSystemSettings.Add(source);
+        return SystemSettingsOpen;
     }
+
+    public void KeepSources(IReadOnlyCollection<AccountId> accounts) => KeptSources = accounts;
 }
 
 internal sealed class TestNetwork : INetworkMonitor

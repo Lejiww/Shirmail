@@ -153,18 +153,23 @@ public sealed partial class SettingsViewModel
     {
         if (oldValue is not null)
         {
-            oldValue.Items.CollectionChanged -= OnAssistantAccountsChanged;
+            oldValue.ItemsLoaded -= OnAccountsLoaded;
         }
 
         if (newValue is not null)
         {
-            newValue.Items.CollectionChanged += OnAssistantAccountsChanged;
+            newValue.ItemsLoaded += OnAccountsLoaded;
         }
 
-        RefreshAssistantAccounts();
+        OnAccountsLoaded(newValue, EventArgs.Empty);
     }
 
-    private void OnAssistantAccountsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RefreshAssistantAccounts();
+    private void OnAccountsLoaded(object? sender, EventArgs e)
+    {
+        RefreshAssistantAccounts();
+        RefreshNotificationScopes();
+        OnPropertyChanged(nameof(HasAccountsSection));
+    }
 
     /// <summary>The choices of an account: the general access, each access below it, and none.</summary>
     private void RefreshAssistantAccounts()

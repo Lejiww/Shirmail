@@ -94,6 +94,7 @@ public sealed partial class ShellViewModel
             BringForwardFrom(dialog);
             AddAccount();
         };
+        dialog.UseNotificationAccounts(_services.ManageAccounts, _services.Notifier);
         dialog.AccountsSection = accounts;
         var links = new HashSet<SettingsLink> { SettingsLink.AddAccount, SettingsLink.ManageAccounts };
         if (HasTemplates)

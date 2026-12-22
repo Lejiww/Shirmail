@@ -108,7 +108,7 @@ public static class NewMailNotification
     /// <summary>
     /// The notification of <paramref name="count"/> new messages of an account, read from the local copy just
     /// synchronized and from what the rules moved (<paramref name="placed"/>); null when none is due (notifications
-    /// off for the application or for the account).
+    /// off for the account, by its own settings or by those of all accounts).
     /// </summary>
     public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken)
     {
@@ -117,7 +117,8 @@ public static class NewMailNotification
         ArgumentNullException.ThrowIfNull(placed);
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(localizer);
-        if (count <= 0 || !preferences.NotificationsEnabled || !account.NotifyNewMail)
+        preferences = preferences.ForAccount(account);
+        if (count <= 0 || !preferences.Notifies(NotificationKind.NewMail))
         {
             return null;
         }
