@@ -236,9 +236,8 @@ public sealed partial class PhoneShellView : UserControl
     private readonly Dictionary<ScrollViewer, Thickness> _keyboardRoom = [];
 
     /// <summary>
-    /// Scrolls the page around the field so that it sits just above the keyboard. The page gets as much room at
-    /// its bottom as the keyboard is tall: a short page, whose content fits, can then scroll its last fields up as
-    /// well. Not BringIntoView: a scroll viewer with nothing to scroll takes that request and stops it there.
+    /// Scrolls the page around the field so that it sits just above the keyboard. Not BringIntoView: a scroll
+    /// viewer with nothing to scroll takes that request and stops it there.
     /// </summary>
     private void Reveal(TextBox field)
     {
@@ -260,14 +259,16 @@ public sealed partial class PhoneShellView : UserControl
             scroller.Viewport.Height,
             _topLevel.TranslatePoint(new Point(0, keyboardTop), scroller)?.Y ?? scroller.Viewport.Height);
 
-        if (!_keyboardRoom.ContainsKey(scroller))
-        {
-            _keyboardRoom[scroller] = scroller.Padding;
-            var keyboard = Math.Max(Root.Margin.Bottom, _topLevel.Bounds.Height - keyboardTop);
-            scroller.Padding = scroller.Padding + new Thickness(0, 0, 0, keyboard);
-            scroller.UpdateLayout();
-        }
+        ScrollTo(field, scroller, visibleBottom, _keyboardRoom);
+    }
 
+    /// <summary>
+    /// Scrolls until the field is above <paramref name="visibleBottom"/>. A short page, whose content fits, gets the
+    /// room it lacks at its bottom to scroll its last fields up, and no more: a scroll viewer as tall as its content
+    /// grows with that room, and would push what follows it (the text of a message, Send) under the keyboard.
+    /// </summary>
+    internal static void ScrollTo(TextBox field, ScrollViewer scroller, double visibleBottom, IDictionary<ScrollViewer, Thickness> rooms)
+    {
         if (field.TranslatePoint(default, scroller) is not { } at)
         {
             return;
@@ -279,6 +280,14 @@ public sealed partial class PhoneShellView : UserControl
             : 0;
         if (shift != 0)
         {
+            var missing = scroller.Offset.Y + shift - Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
+            if (missing > 0.5)
+            {
+                rooms.TryAdd(scroller, scroller.Padding);
+                scroller.Padding += new Thickness(0, 0, 0, missing);
+                scroller.UpdateLayout();
+            }
+
             var maximum = Math.Max(0, scroller.Extent.Height - scroller.Viewport.Height);
             scroller.Offset = new Vector(scroller.Offset.X, Math.Clamp(scroller.Offset.Y + shift, 0, maximum));
         }

@@ -150,7 +150,7 @@ public sealed class HtmlComposeTests
         Assert.DoesNotContain("(license text not shipped by the package)", licenses, StringComparison.Ordinal);
     }
 
-    private sealed class NoFeedback : IShellFeedback
+    internal sealed class NoFeedback : IShellFeedback
     {
         public Task<bool> ConfirmAsync(string title, string message, string confirmLabel, bool destructive) => Task.FromResult(true);
 

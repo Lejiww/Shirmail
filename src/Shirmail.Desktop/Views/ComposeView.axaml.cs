@@ -44,7 +44,29 @@ public sealed partial class ComposeView : UserControl
         if (_phonePage is not null)
         {
             Grid.SetRowSpan(_phonePage, Compose is { IsFormatted: true } ? 1 : 3);
+            LimitPhoneFields();
         }
+    }
+
+    /// <summary>The least height left to the formatted text on a phone, whatever the fields above it need.</summary>
+    internal const double PhoneTextRoom = 96;
+
+    /// <summary>
+    /// The fields above the formatted text are as tall as what they hold. With many recipients, or a keyboard open on
+    /// a small screen, they scroll instead of pushing the text and Send out of the page.
+    /// </summary>
+    private void LimitPhoneFields()
+    {
+        if (_phonePage is null)
+        {
+            return;
+        }
+
+        var others = ComposeGrid.Children.Where(c => c != _phonePage && c.IsVisible && Grid.GetRow(c) is not (1 or 2) && Grid.GetRowSpan(c) == 1)
+            .GroupBy(Grid.GetRow).Sum(row => row.Max(c => c.Bounds.Height + c.Margin.Top + c.Margin.Bottom));
+        _phonePage.MaxHeight = Compose is { IsFormatted: true } && ComposeGrid.Bounds.Height > 0
+            ? Math.Max(RecipientLine, ComposeGrid.Bounds.Height - others - PhoneTextRoom)
+            : double.PositiveInfinity;
     }
 
     /// <summary>
@@ -116,6 +138,12 @@ public sealed partial class ComposeView : UserControl
         SendAndArchiveLabel.IsVisible = false;
         SaveDraftButton.IsVisible = false;
         ComposeStatus.IsVisible = false;
+
+        ComposeGrid.SizeChanged += (_, _) => LimitPhoneFields();
+        foreach (var part in ComposeGrid.Children.Where(c => c != page && Grid.GetRow(c) is not (1 or 2)))
+        {
+            part.SizeChanged += (_, _) => LimitPhoneFields();
+        }
     }
 
     public ComposeView()
