@@ -141,6 +141,9 @@ public static class ShirmailComposition
         services.AddSingleton<AccountLocks>();
         services.AddSingleton<OperationProcessor>();
         services.AddSingleton<SynchronizeAccount>();
+        services.AddSingleton<InboxMarks>();
+        // A device that falls asleep (a phone) registers how to keep it awake first.
+        services.TryAddSingleton<IDeviceAwake>(AlwaysAwake.Instance);
         services.AddSingleton<WatchInbox>();
         services.AddSingleton<MessageActions>();
         services.AddSingleton<SearchMessages>();
@@ -278,6 +281,7 @@ public static class ShirmailComposition
             Cleanup = services.GetRequiredService<MailboxCleanup>(),
             Rules = services.GetRequiredService<MailRules>(),
             Snooze = services.GetRequiredService<SnoozeMessages>(),
+            Awake = services.GetRequiredService<IDeviceAwake>(),
             SyncAndSort = services.GetRequiredService<SynchronizeAndSort>(),
             Headers = services.GetRequiredService<MessageHeaders>(),
             SmimeReader = services.GetRequiredService<ISmimeReader>(),

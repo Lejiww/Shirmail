@@ -71,6 +71,18 @@ public sealed class PermissionsUiTests
     }
 
     [AvaloniaFact]
+    public void Exact_alarms_without_a_choice_are_told_with_what_is_given_at_installation()
+    {
+        var permissions = new TestPermissions { Offered = [.. Enum.GetValues<DevicePermission>().Where(p => p != DevicePermission.ExactAlarms)] };
+        var (harness, _, window, settings) = Open(permissions);
+        using var _ = harness;
+
+        Assert.DoesNotContain(settings.PermissionItems, p => p.Permission == DevicePermission.ExactAlarms);
+        Assert.Equal(["Internet", "Starting with the phone", "Running in the background", "Exact alarms"], settings.InstallPermissions.Select(p => p.Title));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Given_a_permission_is_shown_at_once_and_refused_its_switch_goes_back()
     {
         var permissions = new TestPermissions { Answer = DevicePermissionState.Granted };

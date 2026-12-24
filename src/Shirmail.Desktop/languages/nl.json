@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "Mailcontrole",
   "phone.watch.text": {
-    "one": "Elke minuut controleren op nieuwe mail",
-    "other": "Elke {count} minuten controleren op nieuwe mail"
+    "one": "Luistert naar nieuwe mail, met elke minuut een controle",
+    "other": "Luistert naar nieuwe mail, met elke {count} minuten een controle"
   },
   "settings.notifications.enabled.title": "Meldingen van nieuwe mail",
   "settings.notifications.enabled.text": "Een melding als er een bericht binnenkomt terwijl Shirmail op de achtergrond draait.",
@@ -741,7 +741,7 @@
   "schedule.error.past": "Dit tijdstip is al voorbij. Kies een later tijdstip.",
   "schedule.explain.wait": "Tot dan wacht het in Postvak UIT als gepland concept: je kunt het openen, wijzigen, meteen verzenden of verwijderen.",
   "schedule.explain.open": "Shirmail verzendt het vanaf deze computer, dus Shirmail moet op dat moment open zijn. Als het gesloten is, vertrekt het bericht zodra je Shirmail weer opent.",
-  "schedule.explain.open.phone": "Shirmail verzendt het vanaf deze telefoon, dus Shirmail moet op dat moment open zijn. Als het gesloten is, vertrekt het bericht zodra je Shirmail weer opent.",
+  "schedule.explain.open.phone": "Shirmail verzendt het vanaf deze telefoon, ook terwijl je een andere app gebruikt. Als de telefoon op dat moment uit staat of geen netwerk heeft, vertrekt het bericht zodra het kan.",
   "schedule.confirm": "Plannen",
   "compose.templates": "Sjablonen",
   "compose.templates.empty": "Nog geen sjabloon. Schrijf een bericht en kies “Opslaan als sjabloon”, of maak er een via “Sjablonen beheren”.",
@@ -1084,7 +1084,7 @@
   "snooze.summary": "Ze komen terug op {when}, ongelezen.",
   "snooze.explain.wait": "Tot dan verdwijnen ze uit de lijst. Ze komen ongelezen terug, zodat ze opvallen.",
   "snooze.explain.open": "Dit gebeurt op deze computer: in de webmail van je provider blijven ze zichtbaar. Als Shirmail op dat moment gesloten is, komen ze terug zodra je het opent.",
-  "snooze.explain.open.phone": "Dit gebeurt op deze telefoon: in de webmail van je provider blijven ze zichtbaar. Als Shirmail op dat moment gesloten is, komen ze terug zodra je het opent.",
+  "snooze.explain.open.phone": "Dit gebeurt op deze telefoon, ook terwijl je een andere app gebruikt: in de webmail van je provider blijven ze zichtbaar. Als de telefoon op dat moment uit staat, komen ze terug zodra die weer aan is.",
   "snooze.done": "Uitgesteld tot {when}.",
   "snooze.unlessReplied": "Alleen als niemand dan heeft geantwoord",
   "snooze.unlessReplied.text": "Als iemand anders vóór dat tijdstip in het gesprek schrijft, komen de berichten gewoon terug in hun lijst: geen herinnering.",

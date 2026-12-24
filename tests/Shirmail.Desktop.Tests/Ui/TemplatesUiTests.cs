@@ -25,7 +25,7 @@ public sealed class TemplatesUiTests
         return (harness, shell, window);
     }
 
-    private static MessageTemplate New(string name, string body, string subject = "") => new(new TemplateId(0), name, subject, body, 0, default);
+    internal static MessageTemplate New(string name, string body, string subject = "") => new(new TemplateId(0), name, subject, body, 0, default);
 
     [AvaloniaTheory]
     [InlineData(AppTheme.Light, "en")]

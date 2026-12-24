@@ -117,15 +117,19 @@ public sealed record RuleNotice(AccountId AccountId, MessageKey Message, string 
 /// folder it went to gives it another one once read), the folder it went to and the rule that sent it there.
 /// <paramref name="Silenced"/>: sent to the Trash or to Spam, or silenced by a rule: never notified.
 /// </summary>
-public sealed record RulePlacement(MessageSummary Message, FolderId Folder, string Rule, bool Silenced);
+public sealed record RulePlacement(MessageSummary Message, FolderId Folder, string Rule, bool Silenced)
+{
+    /// <summary>The user was not told about this message yet; a rule just made also moves older ones.</summary>
+    public bool IsNew { get; init; }
+}
 
 /// <summary>Where a rule put a message, as remembered on this computer: why the message is in that folder.</summary>
 public sealed record RulePlacementRecord(string MessageId, FolderId Folder, string Rule, DateTimeOffset At);
 
 /// <summary>What the rules did after a synchronization.</summary>
-public sealed record RulesPass(int Handled, int Silenced, IReadOnlyList<RuleNotice> Notices)
+public sealed record RulesPass(int Handled, IReadOnlyList<RuleNotice> Notices)
 {
-    public static RulesPass None { get; } = new(0, 0, []);
+    public static RulesPass None { get; } = new(0, []);
 
     /// <summary>The new messages the rules moved out of the inbox, in the order they arrived.</summary>
     public IReadOnlyList<RulePlacement> Placements { get; init; } = [];
@@ -690,10 +694,12 @@ public sealed partial class MailRules
         var moves = new Dictionary<RuleStep, List<MessageKey>>();
         var snoozes = new Dictionary<int, List<MessageKey>>();
         var notices = new List<RuleNotice>();
+        // Before the moves: a message gone from the inbox is no longer listed there.
+        var arrivals = (await _mail.GetArrivalsAsync(accountId, 0, cancellationToken).ConfigureAwait(false)).Keys.ToHashSet();
         var placed = new Dictionary<MessageKey, (MessageSummary Message, string Rule, bool Silenced)>();
         var journal = new List<RuleLogEntry>();
         var handled = 0;
-        var silenced = 0;
+        var silenced = new List<MessageKey>();
         foreach (var plan in plans)
         {
             var message = plan.Message;
@@ -777,9 +783,9 @@ public sealed partial class MailRules
                 done.Add(RuleAction.Snooze);
             }
 
-            if (sendMail && (done.Contains(RuleAction.Silence) || place?.Action is RuleAction.Trash or RuleAction.Spam))
+            if (done.Contains(RuleAction.Silence))
             {
-                silenced++;
+                silenced.Add(message.Key);
             }
 
             if (done.Count > 0)
@@ -809,6 +815,11 @@ public sealed partial class MailRules
                         break;
                 }
             }
+        }
+
+        if (silenced.Count > 0)
+        {
+            await _mail.ForgetArrivalsAsync(silenced, cancellationToken).ConfigureAwait(false);
         }
 
         if (markRead.Count > 0)
@@ -852,7 +863,7 @@ public sealed partial class MailRules
             }
             else if (TargetOf(step, context) is { } target)
             {
-                placements.AddRange(keys.Where(placed.ContainsKey).Select(k => new RulePlacement(placed[k].Message, target, placed[k].Rule, placed[k].Silenced)));
+                placements.AddRange(keys.Where(placed.ContainsKey).Select(k => new RulePlacement(placed[k].Message, target, placed[k].Rule, placed[k].Silenced) { IsNew = arrivals.Contains(k) }));
             }
         }
 
@@ -871,7 +882,7 @@ public sealed partial class MailRules
         // A notification of a message moved away follows it to its folder.
         placements.Sort((a, b) => a.Message.Uid.CompareTo(b.Message.Uid));
         var movedTo = placements.ToDictionary(p => p.Message.Key);
-        return new RulesPass(handled, silenced, [.. notices.Select(n => movedTo.TryGetValue(n.Message, out var p) ? n with { MovedTo = p } : n)]) { Placements = placements };
+        return new RulesPass(handled, [.. notices.Select(n => movedTo.TryGetValue(n.Message, out var p) ? n with { MovedTo = p } : n)]) { Placements = placements };
     }
 
     /// <summary>The folder a moving step sends messages to: its own, or the account's folder of that role.</summary>

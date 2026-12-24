@@ -49,7 +49,7 @@ public sealed class AttachmentPartsTests
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-        public Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 

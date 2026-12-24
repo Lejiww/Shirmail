@@ -41,8 +41,14 @@ public sealed partial class SnoozeMessages
     public Task<IReadOnlyList<(MessageSummary Message, DateTimeOffset Until)>> ListAsync(AccountId accountId, CancellationToken cancellationToken) =>
         _store.GetSnoozedAsync(accountId, cancellationToken);
 
+    /// <summary>When the next snoozed message comes back, of any account (null: none is snoozed).</summary>
+    public Task<DateTimeOffset?> NextAsync(CancellationToken cancellationToken) => _store.GetNextSnoozeAsync(cancellationToken);
+
     /// <summary>Brings messages back now, unread. Returns how many came back.</summary>
-    public async Task<int> BringBackAsync(AccountId accountId, IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken)
+    public async Task<int> BringBackAsync(AccountId accountId, IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken) =>
+        (await BringBackThoseAsync(accountId, keys, cancellationToken).ConfigureAwait(false)).Count;
+
+    private async Task<IReadOnlyList<MessageKey>> BringBackThoseAsync(AccountId accountId, IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken)
     {
         var back = await _store.UnsnoozeAsync(keys, cancellationToken).ConfigureAwait(false);
         if (back.Count > 0)
@@ -50,7 +56,7 @@ public sealed partial class SnoozeMessages
             await _actions.MarkReadAsync(accountId, back, false, cancellationToken).ConfigureAwait(false);
         }
 
-        return back.Count;
+        return back;
     }
 
     /// <summary>The snoozed messages whose time has come, every account: back in their list, unread.</summary>
@@ -62,12 +68,17 @@ public sealed partial class SnoozeMessages
     /// </summary>
     public async Task<SnoozeWake> WakeAsync(CancellationToken cancellationToken)
     {
-        var total = 0;
         var answered = 0;
+        var back = new List<(AccountId, IReadOnlyList<MessageKey>)>();
         var due = await _store.GetDueSnoozesAsync(_time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         foreach (var group in due.Where(d => !d.Answered).GroupBy(d => d.AccountId))
         {
-            total += await BringBackAsync(group.Key, [.. group.Select(d => d.Key)], cancellationToken).ConfigureAwait(false);
+            // Those that were still snoozed: another pass may have just brought some back, and told them.
+            var keys = await BringBackThoseAsync(group.Key, [.. group.Select(d => d.Key)], cancellationToken).ConfigureAwait(false);
+            if (keys.Count > 0)
+            {
+                back.Add((group.Key, keys));
+            }
         }
 
         if (due.Where(d => d.Answered).Select(d => d.Key).ToList() is { Count: > 0 } quiet)
@@ -75,17 +86,21 @@ public sealed partial class SnoozeMessages
             answered = (await _store.UnsnoozeAsync(quiet, cancellationToken).ConfigureAwait(false)).Count;
         }
 
-        if (total > 0 || answered > 0)
+        var woken = new SnoozeWake(back, answered);
+        if (woken.Back > 0 || answered > 0)
         {
-            LogWoken(total, answered);
+            LogWoken(woken.Back, answered);
         }
 
-        return new SnoozeWake(total, answered);
+        return woken;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Count} snoozed messages came back, {Answered} dropped because their conversation was answered")]
     private partial void LogWoken(int count, int answered);
 }
 
-/// <summary>What a wake-up did: messages back unread, and snoozes dropped because someone replied.</summary>
-public readonly record struct SnoozeWake(int Back, int Answered);
+/// <summary>What a wake-up did: messages back unread, by account, and snoozes dropped because someone replied.</summary>
+public sealed record SnoozeWake(IReadOnlyList<(AccountId Account, IReadOnlyList<MessageKey> Keys)> Messages, int Answered)
+{
+    public int Back => Messages.Sum(m => m.Keys.Count);
+}

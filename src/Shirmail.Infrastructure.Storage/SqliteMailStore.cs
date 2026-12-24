@@ -312,13 +312,14 @@ public sealed partial class SqliteMailStore : IMailStore
                    COALESCE((SELECT MAX(uid) FROM messages m WHERE m.folder_id = f.id AND m.uid_validity = f.uid_validity AND m.outside_window = 0), 0),
                    COALESCE((SELECT MIN(uid) FROM messages m WHERE m.folder_id = f.id AND m.uid_validity = f.uid_validity AND m.outside_window = 0), 0),
                    (SELECT COUNT(*) FROM messages m WHERE m.folder_id = f.id AND m.uid_validity = f.uid_validity AND m.outside_window = 0),
-                   f.highest_modseq
+                   f.highest_modseq,
+                   f.uid_next
             FROM folders f WHERE f.id = $id;
             """;
         command.Parameters.AddWithValue("$id", folderId.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new FolderSyncState((uint)reader.GetInt64(0), (uint)reader.GetInt64(1), (uint)reader.GetInt64(2), reader.GetInt32(3), (ulong)Math.Max(0, reader.GetInt64(4)))
+            ? new FolderSyncState((uint)reader.GetInt64(0), (uint)reader.GetInt64(1), (uint)reader.GetInt64(2), reader.GetInt32(3), (ulong)Math.Max(0, reader.GetInt64(4))) { ReadUpTo = (uint)reader.GetInt64(5) }
             : new FolderSyncState(0, 0, 0, 0);
     }, cancellationToken);
 
@@ -424,6 +425,11 @@ public sealed partial class SqliteMailStore : IMailStore
             RETURNING id, threaded;
             """,
             "$f", "$uid", "$v", "$mid", "$subject", "$fromName", "$fromAddress", "$to", "$date", "$preview", "$flags", "$attachments", "$size", "$outside", "$kind", "$list");
+        await using var arrived = Prepare(
+            connection,
+            transaction,
+            $"INSERT OR IGNORE INTO arrivals (message_id) SELECT m.id FROM messages m JOIN folders f ON f.id = m.folder_id WHERE m.id = $id AND f.role = {(int)SpecialFolder.Inbox};",
+            "$id");
         foreach (var message in batch.NewMessages)
         {
             Bind(
@@ -457,6 +463,11 @@ public sealed partial class SqliteMailStore : IMailStore
             {
                 await ThreadAsync(connection, transaction, owner, id, message, cancellationToken);
             }
+
+            if (batch.NewFrom is { } newFrom && message.Uid >= newFrom && !message.Flags.HasFlag(MessageMarks.Seen))
+            {
+                await RunAsync(arrived, cancellationToken, id);
+            }
         }
 
         // Messages found by a server search: only record their UIDVALIDITY; counters and window bounds belong to the synchronization.
@@ -467,13 +478,18 @@ public sealed partial class SqliteMailStore : IMailStore
             await ExecuteAsync(
                 connection,
                 transaction,
-                "UPDATE folders SET highest_modseq = CASE WHEN uid_validity = $v THEN highest_modseq ELSE 0 END, uid_validity = $v WHERE id = $f;",
+                """
+                UPDATE folders SET highest_modseq = CASE WHEN uid_validity = $v THEN highest_modseq ELSE 0 END,
+                    uid_next = CASE WHEN uid_validity = $v THEN uid_next ELSE 0 END, uid_validity = $v WHERE id = $f;
+                """,
                 cancellationToken,
                 ("$v", validity),
                 ("$f", folder));
             await transaction.CommitAsync(cancellationToken);
             return;
         }
+
+        var readUpTo = batch.ReadUpTo is { } upTo ? (object)(long)upTo : DBNull.Value;
 
         // The server's counters do not know what this device has changed and not sent, or has just changed: the counters
         // on screen then only follow what this batch brings.
@@ -483,12 +499,13 @@ public sealed partial class SqliteMailStore : IMailStore
                 connection,
                 transaction,
                 """
-                UPDATE folders SET highest_modseq = CASE WHEN uid_validity = $v THEN highest_modseq ELSE 0 END, uid_validity = $v, uid_next = $next,
+                UPDATE folders SET highest_modseq = CASE WHEN uid_validity = $v THEN highest_modseq ELSE 0 END, uid_validity = $v,
+                    uid_next = CASE WHEN $next IS NOT NULL THEN $next WHEN uid_validity = $v THEN uid_next ELSE 0 END,
                     total_count = MAX(0, total_count + $total), unread_count = MAX(0, unread_count + $unread) WHERE id = $f;
                 """,
                 cancellationToken,
                 ("$v", validity),
-                ("$next", (long)batch.Status.UidNext),
+                ("$next", readUpTo),
                 ("$total", totalChange),
                 ("$unread", unreadChange),
                 ("$f", folder));
@@ -501,15 +518,76 @@ public sealed partial class SqliteMailStore : IMailStore
             transaction,
             """
             UPDATE folders SET highest_modseq = CASE WHEN $modseq IS NOT NULL THEN $modseq WHEN uid_validity = $v THEN highest_modseq ELSE 0 END,
-                uid_validity = $v, uid_next = $next, total_count = $count, unread_count = $unread WHERE id = $f;
+                uid_validity = $v, uid_next = CASE WHEN $next IS NOT NULL THEN $next WHEN uid_validity = $v THEN uid_next ELSE 0 END, total_count = $count, unread_count = $unread WHERE id = $f;
             """,
             cancellationToken,
             ("$v", validity),
-            ("$next", (long)batch.Status.UidNext),
+            ("$next", readUpTo),
             ("$modseq", batch.FlagsModSeq is { } modSeq ? (object)(long)Math.Min(modSeq, long.MaxValue) : DBNull.Value),
             ("$count", batch.Status.Count),
             ("$unread", batch.Status.Unread),
             ("$f", folder));
+
+        await transaction.CommitAsync(cancellationToken);
+    }, cancellationToken);
+
+    public Task<Arrivals> GetArrivalsAsync(AccountId accountId, int limit, CancellationToken cancellationToken, IReadOnlyCollection<MessageKey>? among = null) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT m.id, (m.flags & 1) = 0 AND NOT EXISTS (SELECT 1 FROM snoozes z WHERE z.message_id = m.id)
+            FROM arrivals a JOIN messages m ON m.id = a.message_id JOIN folders f ON f.id = m.folder_id
+            WHERE f.account_id = $account
+            ORDER BY m.date_utc DESC, m.id DESC;
+            """;
+        command.Parameters.AddWithValue("$account", accountId.ToString());
+        var wanted = among?.ToHashSet();
+        var keys = new List<MessageKey>();
+        var toTell = new List<MessageKey>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var key = new MessageKey(reader.GetInt64(0));
+                if (wanted?.Contains(key) == false)
+                {
+                    continue;
+                }
+
+                keys.Add(key);
+                if (reader.GetInt64(1) != 0)
+                {
+                    toTell.Add(key);
+                }
+            }
+        }
+
+        if (keys.Count == 0)
+        {
+            return Arrivals.None;
+        }
+
+        var named = toTell.Take(limit).ToList();
+        var newest = named.Count == 0 ? [] : (await GetMessagesAsync(named, cancellationToken)).OrderBy(m => named.IndexOf(m.Key)).ToList();
+        return new Arrivals(toTell.Count, newest, keys);
+    }, cancellationToken);
+
+    public Task ForgetArrivalsAsync(IReadOnlyCollection<MessageKey> messages, CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using var forget = Prepare(connection, transaction, "DELETE FROM arrivals WHERE message_id = $id;", "$id");
+        foreach (var key in messages)
+        {
+            await RunAsync(forget, cancellationToken, key.Value);
+        }
 
         await transaction.CommitAsync(cancellationToken);
     }, cancellationToken);
@@ -694,6 +772,17 @@ public sealed partial class SqliteMailStore : IMailStore
 
         return result;
     }, cancellationToken);
+
+    public Task<DateTimeOffset?> GetNextSnoozeAsync(CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MIN(s.until) FROM snoozes s JOIN messages m ON m.id = s.message_id;";
+        return await command.ExecuteScalarAsync(cancellationToken) is string until
+            ? DateTimeOffset.Parse(until, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind)
+            : (DateTimeOffset?)null;
+    }, cancellationToken);
+
     public Task RemoveByUidsAsync(FolderId folderId, uint uidValidity, IReadOnlyList<uint> uids, CancellationToken cancellationToken) =>
         UpdateByUidsAsync("DELETE FROM messages", folderId, uidValidity, uids, cancellationToken);
 

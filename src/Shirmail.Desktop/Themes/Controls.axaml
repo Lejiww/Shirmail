@@ -170,8 +170,9 @@
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
   <!-- A dialog's card rises into place as it opens (its RenderTransform is a TranslateTransform). This is its only
-       entrance: a second animation of the same card would replay the fade once the first one ends. -->
-  <Style Selector="Border.dialogCard">
+       entrance: a second animation of the same card would replay the fade once the first one ends. A full-screen page
+       of a phone ("still") is there at once. -->
+  <Style Selector="Border.dialogCard:not(.still)">
     <Style.Animations>
       <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
         <KeyFrame Cue="0%">

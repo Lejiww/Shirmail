@@ -198,13 +198,16 @@ public sealed class AccountSettingsItemViewModel(Account account, Localizer loca
 
     public string BrushKey => DisplayFormat.AccountBrushKey(Account);
 
-    /// <summary>The picture shown in the navigation for this account (null: the letter).</summary>
-    public Avalonia.Media.IImage? Picture { get; init; }
-
-    public bool PictureIsLogo { get; init; }
+    /// <summary>
+    /// The account in the navigation, for its picture: read from there each time and never kept here, because an image is
+    /// destroyed as soon as another takes its place. Null: the letter.
+    /// </summary>
+    public AccountItemViewModel? Shown { get; init; }
 
     /// <summary>The address, under the name, only when the name is not the address itself.</summary>
     public bool ShowsAddress => !string.Equals(Label, Address, StringComparison.OrdinalIgnoreCase);
+
+    public string AccessibleName => DisplayText.List(localizer, Label, ShowsAddress ? Address : null);
 }
 
 /// <summary>A colour an account can take, as a swatch on its page.</summary>
@@ -273,8 +276,7 @@ public sealed partial class AccountsSettingsViewModel : ObservableObject, IOverl
         Items.Clear();
         foreach (var account in accounts)
         {
-            var shown = _navigation?.Invoke(account.Id);
-            Items.Add(new AccountSettingsItemViewModel(account, _localizer) { Picture = shown?.Picture, PictureIsLogo = shown?.PictureIsLogo ?? false });
+            Items.Add(new AccountSettingsItemViewModel(account, _localizer) { Shown = _navigation?.Invoke(account.Id) });
         }
 
         SelectedItem = Items.FirstOrDefault(i => i.Account.Id == selected) ?? Items.FirstOrDefault();

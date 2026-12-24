@@ -205,6 +205,10 @@ public sealed class SearchTests : IAsyncLifetime
         Assert.Equal(["paul", "martin", "webmail", "test"], SqliteMessageSearch.Words("Paul.Martin@WEBMAIL.test"));
         Assert.Equal(["*macon"], SqliteMessageSearch.Words("*Maçon"));
         Assert.Empty(SqliteMessageSearch.Words("*@*"));
+
+        // An emoji, whole or cut in half, separates words: it never stops the search.
+        Assert.Equal(["noel", "fete"], SqliteMessageSearch.Words("Noël \U0001F384 fête"));
+        Assert.Equal(["noel", "fete"], SqliteMessageSearch.Words("Noël \uD83C fête \uFFFF"));
         Assert.Equal("\"a\"\"b c\"*", SqliteMessageSearch.Phrase(["a\"b", "c"], prefix: true));
     }
 }

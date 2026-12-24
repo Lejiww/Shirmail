@@ -1,0 +1,35 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  The certificates that were refused: what each one says, its fingerprint, and the decision to trust exactly this one.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+             x:Class="Shirmail.Desktop.Views.CertificatePromptsView"
+             x:DataType="vm:CertificatePrompts">
+  <ItemsControl ItemsSource="{Binding}">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:CertificatePromptViewModel">
+        <Border BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
+                Padding="16,12" Margin="0,0,0,12">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*">
+              <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,0,10,0" />
+              <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Grid>
+            <SelectableTextBlock Classes="secondary" Text="{Binding Details}" TextWrapping="Wrap" />
+            <TextBlock Classes="caption" Text="{l:Tr account.cert.fingerprint}" />
+            <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" TextWrapping="Wrap" />
+            <TextBlock Classes="caption" Text="{l:Tr account.cert.warning}" TextWrapping="Wrap" />
+            <CheckBox IsChecked="{Binding IsTrusted}">
+              <TextBlock Text="{l:Tr account.cert.trust}" TextWrapping="Wrap" />
+            </CheckBox>
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

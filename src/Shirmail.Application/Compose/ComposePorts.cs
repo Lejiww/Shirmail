@@ -71,6 +71,9 @@ public interface IDraftStore
     /// <summary>The scheduled drafts of an account whose time has come (at or before <paramref name="now"/>), earliest first.</summary>
     Task<IReadOnlyList<Draft>> ListDueAsync(AccountId accountId, DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>When the next scheduled draft leaves, of any account (null: none is scheduled).</summary>
+    Task<DateTimeOffset?> GetNextScheduledAsync(CancellationToken cancellationToken);
+
     Task DeleteAsync(DraftId id, CancellationToken cancellationToken);
 }
 

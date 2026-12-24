@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "E-Mail-Prüfung",
   "phone.watch.text": {
-    "one": "Prüft jede Minute auf neue E-Mails",
-    "other": "Prüft alle {count} Minuten auf neue E-Mails"
+    "one": "Wartet auf neue E-Mails, mit einer Prüfung jede Minute",
+    "other": "Wartet auf neue E-Mails, mit einer Prüfung alle {count} Minuten"
   },
   "settings.notifications.enabled.title": "Benachrichtigungen bei neuen E-Mails",
   "settings.notifications.enabled.text": "Eine Benachrichtigung, wenn eine Nachricht eintrifft, während Shirmail im Hintergrund ist.",
@@ -741,7 +741,7 @@
   "schedule.error.past": "Dieser Zeitpunkt ist bereits vorbei. Wählen Sie einen späteren.",
   "schedule.explain.wait": "Bis dahin wartet sie als geplanter Entwurf im Postausgang: Sie können sie öffnen, ändern, sofort senden oder löschen.",
   "schedule.explain.open": "Shirmail sendet sie von diesem Computer aus, daher muss Shirmail zu diesem Zeitpunkt geöffnet sein. Ist es geschlossen, geht die Nachricht ab, sobald Sie Shirmail wieder öffnen.",
-  "schedule.explain.open.phone": "Shirmail sendet sie von diesem Telefon aus, daher muss Shirmail zu diesem Zeitpunkt geöffnet sein. Ist es geschlossen, geht die Nachricht ab, sobald Sie Shirmail wieder öffnen.",
+  "schedule.explain.open.phone": "Shirmail sendet sie von diesem Telefon aus, auch während Sie eine andere App benutzen. Ist das Telefon zu diesem Zeitpunkt ausgeschaltet oder ohne Netz, geht die Nachricht ab, sobald es möglich ist.",
   "schedule.confirm": "Planen",
   "compose.templates": "Vorlagen",
   "compose.templates.empty": "Noch keine Vorlage. Schreiben Sie eine Nachricht und wählen Sie dann „Als Vorlage speichern“, oder erstellen Sie eine unter „Vorlagen verwalten“.",
@@ -1084,7 +1084,7 @@
   "snooze.summary": "Sie kommen am {when} ungelesen zurück.",
   "snooze.explain.wait": "Bis dahin verschwinden sie aus der Liste. Sie kommen ungelesen zurück, damit sie auffallen.",
   "snooze.explain.open": "Das geschieht auf diesem Computer: Das Webmail Ihres Anbieters zeigt sie weiterhin an. Ist Shirmail zu diesem Zeitpunkt geschlossen, kommen sie zurück, sobald Sie es öffnen.",
-  "snooze.explain.open.phone": "Das geschieht auf diesem Telefon: Das Webmail Ihres Anbieters zeigt sie weiterhin an. Ist Shirmail zu diesem Zeitpunkt geschlossen, kommen sie zurück, sobald Sie es öffnen.",
+  "snooze.explain.open.phone": "Das geschieht auf diesem Telefon, auch während Sie eine andere App benutzen: Das Webmail Ihres Anbieters zeigt sie weiterhin an. Ist das Telefon zu diesem Zeitpunkt ausgeschaltet, kommen sie zurück, wenn es wieder eingeschaltet ist.",
   "snooze.done": "Zurückgestellt bis {when}.",
   "snooze.unlessReplied": "Nur wenn bis dahin niemand geantwortet hat",
   "snooze.unlessReplied.text": "Schreibt vor diesem Zeitpunkt jemand anderes in der Unterhaltung, kommen die Nachrichten einfach in ihre Liste zurück: keine Erinnerung.",

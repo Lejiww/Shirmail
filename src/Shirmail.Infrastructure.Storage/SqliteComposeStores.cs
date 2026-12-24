@@ -119,6 +119,16 @@ public sealed class SqliteDraftStore : IDraftStore
         return (IReadOnlyList<Draft>)[.. drafts.OrderBy(d => d.ScheduledAt).ThenBy(d => d.Id.Value)];
     }, cancellationToken);
 
+    public Task<DateTimeOffset?> GetNextScheduledAsync(CancellationToken cancellationToken) => Task.Run(async () =>
+    {
+        await using var connection = await _database.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MIN(scheduled_at) FROM drafts WHERE scheduled_at IS NOT NULL;";
+        return await command.ExecuteScalarAsync(cancellationToken) is string next
+            ? DateTimeOffset.Parse(next, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : (DateTimeOffset?)null;
+    }, cancellationToken);
+
     public Task DeleteAsync(DraftId id, CancellationToken cancellationToken) => Task.Run(async () =>
     {
         await using var connection = await _database.OpenAsync(cancellationToken);

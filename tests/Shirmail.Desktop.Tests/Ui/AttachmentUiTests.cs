@@ -289,6 +289,8 @@ public sealed class AttachmentUiTests
     {
         var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Contrat.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 4096, "2"));
         using var _ = harness;
+        // The message opened was marked read: sent before the server fails, or its own failure would be the one shown.
+        harness.WaitForServer();
         harness.Server.FailWith = ProbeOutcome.Unreachable;
 
         UiHarness.Run(() => mailbox.Reading.OpenAttachmentCommand.ExecuteAsync(mailbox.Reading.Attachments[0]));

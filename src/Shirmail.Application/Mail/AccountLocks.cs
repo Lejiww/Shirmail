@@ -18,6 +18,9 @@ public enum AccountWork
 
     /// <summary>Sending the outbox.</summary>
     Outbox,
+
+    /// <summary>Sorting new mail (sender lists, rules, clean-up).</summary>
+    Sorting,
 }
 
 /// <summary>

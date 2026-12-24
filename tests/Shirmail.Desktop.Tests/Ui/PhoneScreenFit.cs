@@ -13,7 +13,7 @@ namespace Shirmail.Desktop.Tests.Ui;
 
 /// <summary>
 /// What does not fit a narrow screen: a text, a button or a field that runs out of the window or of the frame that
-/// clips it, and a text drawn larger than the room it was given.
+/// clips it, a text drawn larger than the room it was given, and a text against the button on its right.
 /// </summary>
 internal static class PhoneScreenFit
 {
@@ -69,7 +69,70 @@ internal static class PhoneScreenFit
             }
         }
 
+        problems.AddRange(Tight(window, page));
+        problems.AddRange(CutExamples(window, page));
         return problems;
+    }
+
+    /// <summary>The least room between a text and the framed button on its right.</summary>
+    private const double LeastGap = 8;
+
+    /// <summary>Texts of <paramref name="page"/> that touch, or nearly, the framed button on their right, described.</summary>
+    private static IEnumerable<string> Tight(TopLevel window, Visual page)
+    {
+        // An icon without a frame keeps its own room around it.
+        var buttons = page.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && b.Bounds.Width > 0 && b.Bounds.Height > 0 && (b.Classes.Contains("outline") || b.Classes.Contains("primary")))
+            .Select(b => (Button: b, At: b.TranslatePoint(default, window)))
+            .Where(b => b.At is not null)
+            .Select(b => (b.Button, Area: new Rect(b.At!.Value, b.Button.Bounds.Size)))
+            .ToList();
+        foreach (var text in page.GetVisualDescendants().OfType<TextBlock>())
+        {
+            if (!text.IsEffectivelyVisible || text.Bounds.Width <= 0 || text.Bounds.Height <= 0 || string.IsNullOrWhiteSpace(text.Text)
+                || text.Classes.Contains("icon") || text.FindAncestorOfType<Button>() is not null || text.FindAncestorOfType<TextBox>() is not null || text.TranslatePoint(default, window) is not { } at)
+            {
+                continue;
+            }
+
+            // A text cut short or on several lines may fill all the room it was given.
+            var lines = text.TextLayout.TextLines;
+            var filled = lines.Count > 1 || lines.Any(line => line.HasCollapsed);
+            var end = at.X + (filled ? text.Bounds.Width : Math.Min(text.Bounds.Width, text.TextLayout.Width + text.Padding.Left + text.Padding.Right));
+            foreach (var (button, area) in buttons)
+            {
+                if (area.Left > at.X && area.Left - end < LeastGap && area.Top < at.Y + text.Bounds.Height && area.Bottom > at.Y)
+                {
+                    yield return $"{Describe(text)}: {area.Left - end:0} px from {Describe(button)}";
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The examples shown in the empty fields of <paramref name="page"/> that the field cuts, described. One that ends
+    /// with an ellipsis is accepted with large letters only.
+    /// </summary>
+    private static IEnumerable<string> CutExamples(TopLevel window, Visual page)
+    {
+        var largeText = window.TryFindResource("FontSize.Body", out var size) && size is > 14d;
+        foreach (var field in page.GetVisualDescendants().OfType<TextBox>().Where(f => f.IsEffectivelyVisible && f.Bounds.Width > 0))
+        {
+            if (field.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Name == "PART_Placeholder" && t.IsEffectivelyVisible) is not { } example
+                || example.FindAncestorOfType<ScrollViewer>() is not { } room)
+            {
+                continue;
+            }
+
+            if (example.TextLayout.Width > room.Bounds.Width + 1)
+            {
+                yield return $"{Describe(example)}: example cut by its field ({example.TextLayout.Width:0} in {room.Bounds.Width:0})";
+            }
+            else if (!largeText && example.TextLayout.TextLines.Any(line => line.HasCollapsed))
+            {
+                yield return $"{Describe(example)}: example shortened with an ellipsis";
+            }
+        }
     }
 
     /// <summary>Texts of <paramref name="page"/> drawn over one another, described.</summary>
@@ -123,6 +186,7 @@ internal static class PhoneScreenFit
     /// </summary>
     private static bool MayBeShortened(TextBlock text) =>
         text.Text!.Contains('@', StringComparison.Ordinal)
+        || text.Name == "PART_Placeholder" // see CutExamples
         || text.Classes.Contains("toastBody")
         || text.DataContext is Shirmail.Desktop.ViewModels.AccountSettingsItemViewModel or Shirmail.Desktop.ViewModels.AccountItemViewModel
         || text.GetVisualAncestors().Any(a => a is ComboBox);

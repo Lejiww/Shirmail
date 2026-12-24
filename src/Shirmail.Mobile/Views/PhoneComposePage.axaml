@@ -8,6 +8,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization;assembly=Shirmail.Desktop"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls;assembly=Shirmail.Desktop"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
              xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
              xmlns:m="clr-namespace:Shirmail.Mobile.Views"
@@ -25,7 +26,7 @@
       <v:TemplatesView />
     </DataTemplate>
   </UserControl.DataTemplates>
-  <Panel>
+  <c:LayeredGrid>
     <DockPanel>
       <!-- Back closes the editor as the window's close button does: the draft is saved -->
       <Border DockPanel.Dock="Top" Classes="topBar">
@@ -34,11 +35,11 @@
       </Border>
       <v:ComposeView Name="Editor" DataContext="{Binding Compose}" />
     </DockPanel>
-    <Border Name="ComposeDialog" Classes="page" IsVisible="{Binding HasDialog}">
+    <Border Name="ComposeDialog" c:LayeredGrid.Covers="True" Classes="page" IsVisible="{Binding HasDialog}">
       <ContentControl Classes="dialogHost phonePage" Content="{Binding Dialog}" />
     </Border>
-    <Border Name="ComposeOverlay" Classes="page" IsVisible="{Binding HasOverlay}">
+    <Border Name="ComposeOverlay" c:LayeredGrid.Covers="True" Classes="page" IsVisible="{Binding HasOverlay}">
       <ContentControl Classes="dialogHost phonePage" Content="{Binding Overlay}" />
     </Border>
-  </Panel>
+  </c:LayeredGrid>
 </UserControl>

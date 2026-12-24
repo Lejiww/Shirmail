@@ -67,9 +67,6 @@
     <DataTemplate DataType="vm:ScheduleSendViewModel">
       <v:ScheduleSendView />
     </DataTemplate>
-    <DataTemplate DataType="vm:SettingsViewModel">
-      <v:SettingsView />
-    </DataTemplate>
     <DataTemplate DataType="vm:AccountsSettingsViewModel">
       <v:AccountsView />
     </DataTemplate>
@@ -518,9 +515,9 @@
     </Style>
   </UserControl.Styles>
 
-  <Panel Name="Root">
+  <c:LayeredGrid Name="Root">
     <!-- Hidden under a full-screen page: a web view of the system would otherwise show through it -->
-    <Panel Name="BaseLayer">
+    <c:LayeredGrid Name="BaseLayer">
     <!-- The page under everything: the list of a folder, or the calendar -->
     <DockPanel Name="MainPage">
       <!-- Bottom bar: mail and calendar, where the thumb is; with rows ticked, what to do with all of them -->
@@ -875,41 +872,43 @@
                   </TextBlock.IsVisible>
                 </TextBlock>
 
-                <!-- What was just moved, archived or deleted can be undone for a few seconds (Ctrl+Z). In the list column:
-                   the native web view of the reading pane would paint over it anywhere else. -->
-                <Border Name="UndoBar" IsVisible="{Binding HasUndo}" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="12,0,12,12"
-                        Padding="16,8,8,8" MaxWidth="560" CornerRadius="{DynamicResource Radius.Control}"
-                        Background="{DynamicResource Brush.Toast}" BoxShadow="{DynamicResource Shadow.Toast}">
-                  <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
-                    <TextBlock Name="UndoText" Text="{Binding Undo.Text, FallbackValue={x:Null}}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Toast.Foreground}" />
-                    <Button Grid.Column="1" Name="UndoButton" Classes="icon" Width="NaN" Padding="12,0" Margin="16,0,0,0"
-                            Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}"
-                            AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{sc:Tip undo.action.tip, app.undo}">
-                      <TextBlock Text="{l:Tr undo.action}" Foreground="{DynamicResource Brush.Toast.Action}" FontWeight="SemiBold" />
-                    </Button>
-                    <Button Grid.Column="2" Name="UndoDismissButton" Classes="icon small" Content="{ui:Icon Close}" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Toast.Foreground}"
-                            Command="{Binding Mailbox.ApplyPendingRemovalCommand, FallbackValue={x:Null}}"
-                            AutomationProperties.Name="{l:Tr undo.dismiss}" ToolTip.Tip="{l:Tr undo.dismiss}" />
-                  </Grid>
-                </Border>
+                <!-- What the list says at its foot, one above the other: the button of a new message stays above them -->
+                <StackPanel Name="ListFoot" VerticalAlignment="Bottom">
+                  <!-- What was just moved, archived or deleted can be undone for a few seconds (Ctrl+Z). -->
+                  <Border Name="UndoBar" IsVisible="{Binding HasUndo}" HorizontalAlignment="Stretch" Margin="12,0,12,12"
+                          Padding="16,8,8,8" MaxWidth="560" CornerRadius="{DynamicResource Radius.Control}"
+                          Background="{DynamicResource Brush.Toast}" BoxShadow="{DynamicResource Shadow.Toast}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
+                      <TextBlock Name="UndoText" Text="{Binding Undo.Text, FallbackValue={x:Null}}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Toast.Foreground}" />
+                      <Button Grid.Column="1" Name="UndoButton" Classes="icon" Width="NaN" Padding="12,0" Margin="16,0,0,0"
+                              Command="{Binding Undo.UndoCommand, FallbackValue={x:Null}}"
+                              AutomationProperties.Name="{l:Tr undo.action}" ToolTip.Tip="{sc:Tip undo.action.tip, app.undo}">
+                        <TextBlock Text="{l:Tr undo.action}" Foreground="{DynamicResource Brush.Toast.Action}" FontWeight="SemiBold" />
+                      </Button>
+                      <Button Grid.Column="2" Name="UndoDismissButton" Classes="icon small" Content="{ui:Icon Close}" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Toast.Foreground}"
+                              Command="{Binding Mailbox.ApplyPendingRemovalCommand, FallbackValue={x:Null}}"
+                              AutomationProperties.Name="{l:Tr undo.dismiss}" ToolTip.Tip="{l:Tr undo.dismiss}" />
+                    </Grid>
+                  </Border>
 
-                <!-- First download of an account: its progress, in a small card that blocks nothing. -->
-                <Border Name="FirstDownloadCard" IsVisible="{Binding Mailbox.IsFirstDownload, FallbackValue=False}"
-                        HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="12" Padding="16,14"
-                        CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.Card}"
-                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" BoxShadow="{DynamicResource Shadow.Toast}">
-                  <StackPanel Spacing="8">
-                    <TextBlock Name="FirstDownloadTitle" Text="{l:Tr firstSync.title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
-                    <TextBlock Name="FirstDownloadText" Classes="secondary" TextWrapping="Wrap" Text="{Binding Mailbox.FirstDownloadText, FallbackValue={x:Null}}" />
-                    <ProgressBar Name="FirstDownloadProgress" Minimum="0" Maximum="100" MinHeight="4" Height="4" CornerRadius="2"
-                                 Value="{Binding Mailbox.FirstDownloadPercent, FallbackValue=0}"
-                                 IsIndeterminate="{Binding !Mailbox.IsFirstDownloadMeasured, FallbackValue=True}"
-                                 Foreground="{DynamicResource Brush.Primary}" Background="{DynamicResource Brush.Divider}"
-                                 AutomationProperties.Name="{l:Tr firstSync.title}" />
-                    <TextBlock Name="FirstDownloadHint" Classes="secondary" TextWrapping="Wrap" Text="{l:Tr firstSync.hint}"
-                               IsVisible="{Binding Mailbox.IsFirstDownloadMeasured, FallbackValue=False}" />
-                  </StackPanel>
-                </Border>
+                  <!-- First download of an account: its progress, in a small card that blocks nothing. -->
+                  <Border Name="FirstDownloadCard" IsVisible="{Binding Mailbox.IsFirstDownload, FallbackValue=False}"
+                          HorizontalAlignment="Stretch" Margin="12,0,12,12" Padding="16,14"
+                          CornerRadius="{DynamicResource Radius.Card}" Background="{DynamicResource Brush.Surface.Card}"
+                          BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" BoxShadow="{DynamicResource Shadow.Toast}">
+                    <StackPanel Spacing="8">
+                      <TextBlock Name="FirstDownloadTitle" Text="{l:Tr firstSync.title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
+                      <TextBlock Name="FirstDownloadText" Classes="secondary" TextWrapping="Wrap" Text="{Binding Mailbox.FirstDownloadText, FallbackValue={x:Null}}" />
+                      <ProgressBar Name="FirstDownloadProgress" Minimum="0" Maximum="100" MinHeight="4" Height="4" CornerRadius="2"
+                                   Value="{Binding Mailbox.FirstDownloadPercent, FallbackValue=0}"
+                                   IsIndeterminate="{Binding !Mailbox.IsFirstDownloadMeasured, FallbackValue=True}"
+                                   Foreground="{DynamicResource Brush.Primary}" Background="{DynamicResource Brush.Divider}"
+                                   AutomationProperties.Name="{l:Tr firstSync.title}" />
+                      <TextBlock Name="FirstDownloadHint" Classes="secondary" TextWrapping="Wrap" Text="{l:Tr firstSync.hint}"
+                                 IsVisible="{Binding Mailbox.IsFirstDownloadMeasured, FallbackValue=False}" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
               </Panel>
             </Grid>
           </Border>
@@ -936,7 +935,7 @@
     </DockPanel>
 
     <!-- Options of the list: a page of their own -->
-    <Panel Name="ListSheet" IsVisible="False">
+    <Panel Name="ListSheet" c:LayeredGrid.Covers="True" IsVisible="False">
       <Border Name="ListSheetCard" Background="{DynamicResource Brush.Surface.Card}" AutomationProperties.Name="{l:Tr action.more}">
         <DockPanel>
         <Border DockPanel.Dock="Top" Classes="pageBar">
@@ -1088,7 +1087,7 @@
     </Panel>
 
     <!-- Main menu: accounts, folders and their actions, as a full-screen page -->
-    <Panel Name="Drawer" IsVisible="False">
+    <Panel Name="Drawer" c:LayeredGrid.Covers="True" IsVisible="False">
       <Panel Name="DrawerSheet">
         <DockPanel>
         <!-- The menu is a page of its own: the Back arrow on top, like every page -->
@@ -1440,10 +1439,13 @@
     </Panel>
 
     <!-- Reading: the message covers the list; Back returns to it -->
-    <Border Name="ReadingPage" Classes="page" IsVisible="{Binding Mailbox.HasSelection, FallbackValue=False}">
-      <v:ReadingView Name="ReadingView" DataContext="{Binding Mailbox}" />
+    <Border Name="ReadingPage" Classes="page" c:LayeredGrid.Covers="True" IsVisible="{Binding Mailbox.HasSelection, FallbackValue=False}">
+      <DockPanel>
+        <m:NoticeBar DockPanel.Dock="Bottom" Name="ReadingNotice" />
+        <v:ReadingView Name="ReadingView" DataContext="{Binding Mailbox}" />
+      </DockPanel>
     </Border>
-    </Panel>
+    </c:LayeredGrid>
 
     <!-- Messages opened on their own, then messages being written: full-screen pages, the last one on top -->
     <ItemsControl Name="MessagePages" ItemsSource="{Binding MessageWindows}">
@@ -1460,13 +1462,17 @@
 
     <!-- The pages and dialogs of the shell (settings, accounts, rules, confirmations): full screen -->
     <!-- A page: the Back arrow on top, its large title below it. A short question: a dialog over a scrim. -->
-    <Border Name="OverlayHost" Classes="page" IsVisible="{Binding HasOverlay}">
+    <Border Name="OverlayHost" Classes="page" c:LayeredGrid.Covers="True" IsVisible="{Binding HasOverlay}">
       <DockPanel>
         <Border DockPanel.Dock="Top" Name="OverlayBar" Classes="pageBar">
           <Button Name="OverlayBack" Classes="icon touch" HorizontalAlignment="Left" Content="{ui:Icon Back}" Click="OnOverlayBackClick"
                   AutomationProperties.Name="{l:Tr reading.back}" ToolTip.Tip="{l:Tr reading.back}" />
         </Border>
-        <ContentControl Name="OverlayContent" Classes="dialogHost phonePage" Content="{Binding Overlay}" />
+        <Panel>
+          <!-- The settings, built ahead and kept; every other page, built when it opens. -->
+          <ContentControl Name="SettingsHost" Classes="dialogHost phonePage" />
+          <ContentControl Name="OverlayContent" Classes="dialogHost phonePage" />
+        </Panel>
       </DockPanel>
     </Border>
 
@@ -1547,6 +1553,6 @@
     </Border>
 
     <!-- Loading screen: over everything until the local data is open -->
-    <v:LoadingView Name="LoadingScreen" IsActive="{Binding IsStarting}" />
-  </Panel>
+    <v:LoadingView Name="LoadingScreen" c:LayeredGrid.Covers="True" IsActive="{Binding IsStarting}" />
+  </c:LayeredGrid>
 </UserControl>

@@ -12,6 +12,9 @@ public sealed class MailConnectionOptions
     /// <summary>Upper bound for one IMAP command sequence (list, fetch page, download body).</summary>
     public TimeSpan OperationTimeout { get; init; } = TimeSpan.FromSeconds(90);
 
+    /// <summary>Once a wait for new mail is over, a server that says nothing for this long is no longer there.</summary>
+    public TimeSpan IdleAnswerTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
     /// <summary>
     /// Slowest transfer still waited for (bytes per second): a large message or attachment gets
     /// <see cref="OperationTimeout"/> plus the time to move its bytes at this pace. A silent connection is

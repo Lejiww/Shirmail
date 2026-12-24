@@ -52,6 +52,17 @@ public sealed partial class MailQueries
     public Task<MessageSummary?> FindByMessageIdAsync(AccountId accountId, string messageId, CancellationToken cancellationToken) =>
         _store.FindByMessageIdAsync(accountId, messageId, cancellationToken);
 
+    /// <summary>
+    /// The new messages of the inbox the user was not told about (<paramref name="among"/> these, or all), at most
+    /// <paramref name="limit"/> of them to name.
+    /// </summary>
+    public Task<Arrivals> GetArrivalsAsync(AccountId accountId, int limit, CancellationToken cancellationToken, IReadOnlyCollection<MessageKey>? among = null) =>
+        _store.GetArrivalsAsync(accountId, limit, cancellationToken, among);
+
+    /// <summary>The user was told about these messages, or has seen them arrive.</summary>
+    public Task ForgetArrivalsAsync(IReadOnlyCollection<MessageKey> messages, CancellationToken cancellationToken) =>
+        _store.ForgetArrivalsAsync(messages, cancellationToken);
+
     /// <summary>The cached summaries of several messages; unknown keys are left out.</summary>
     public Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(IReadOnlyList<MessageKey> keys, CancellationToken cancellationToken) => _store.GetMessagesAsync(keys, cancellationToken);
 

@@ -101,9 +101,9 @@ public sealed class InstallPermissionItem(string key, IconKind icon, Localizer l
 {
     public IconKind Icon { get; } = icon;
 
-    public string Title => localizer[$"settings.permissions.install.{key}.title"];
+    public string Title => localizer[$"settings.permissions.{key}.title"];
 
-    public string Text => localizer[$"settings.permissions.install.{key}.text"];
+    public string Text => localizer[$"settings.permissions.{key}.text"];
 
     internal void RefreshTexts() => OnPropertyChanged(string.Empty);
 }
@@ -128,9 +128,13 @@ public sealed partial class SettingsViewModel
             PermissionItems = [.. value.Offered.Select(p => new PermissionItemViewModel(p, IconOf(p), _localizer, ChangePermissionAsync, OpenPermissionSettings))];
             InstallPermissions =
             [
-                new("network", IconKind.Server, _localizer),
-                new("start", IconKind.Refresh, _localizer),
-                new("service", IconKind.Clock, _localizer),
+                new("install.network", IconKind.Server, _localizer),
+                new("install.start", IconKind.Refresh, _localizer),
+                new("install.service", IconKind.Clock, _localizer),
+                // A choice for some versions of Android only.
+                .. value.Offered.Contains(DevicePermission.ExactAlarms)
+                    ? Array.Empty<InstallPermissionItem>()
+                    : [new(nameof(DevicePermission.ExactAlarms), IconOf(DevicePermission.ExactAlarms), _localizer)],
             ];
             string[] searched = ["settings.permissions.granted", .. value.Offered.Select(p => $"settings.permissions.{p}.title")];
             var at = Sections.Select((s, i) => (s, i)).First(x => x.s.Section == SettingsSection.Notifications).i + 1;

@@ -1,0 +1,27 @@
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Lejiww and Shirmail contributors
+  What Shirmail says for a few seconds (a file that does not open, a sender blocked), under a message: the banner of the
+  list is covered there. It takes its own room at the bottom, since the web view of the message paints over anything above it.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Shirmail.Desktop.Icons;assembly=Shirmail.Desktop"
+             xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
+             x:Class="Shirmail.Mobile.Views.NoticeBar"
+             x:DataType="vm:ShellViewModel">
+  <Border Name="Notice" Padding="16,12" Background="{DynamicResource Brush.Surface.App}" BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0"
+          AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding StatusMessage, FallbackValue=''}">
+    <Border.IsVisible>
+      <!-- Offline and errors last: they stay in the list, which has the room for them -->
+      <MultiBinding Converter="{x:Static BoolConverters.And}">
+        <Binding Path="HasStatusMessage" FallbackValue="False" />
+        <Binding Path="IsInformation" FallbackValue="False" />
+      </MultiBinding>
+    </Border.IsVisible>
+    <Grid ColumnDefinitions="Auto,*">
+      <ContentControl Content="{ui:Icon Info, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Link}" VerticalAlignment="Top" Margin="0,2,10,0" />
+      <TextBlock Grid.Column="1" Name="NoticeText" Text="{Binding StatusMessage, FallbackValue=''}" TextWrapping="Wrap" />
+    </Grid>
+  </Border>
+</UserControl>

@@ -45,13 +45,13 @@
                Margin="18,4,18,0" MaxHeight="520" VerticalAlignment="Top" AutomationProperties.Name="{l:Tr accounts.title}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" AutomationProperties.Name="{Binding AccessibleName}">
               <!-- Held and dragged, the row goes to another place of the order -->
               <Border Name="DragHandle" Classes="dragHandle" Width="32" Margin="-6,0,6,0" Background="Transparent" VerticalAlignment="Stretch"
                       Cursor="SizeNorthSouth" ToolTip.Tip="{l:Tr accounts.drag}">
                 <ui:IconView Kind="Menu" Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <c:AccountAvatar Grid.Column="1" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
+              <c:AccountAvatar Grid.Column="1" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Shown.Picture, FallbackValue={x:Null}}" IsLogo="{Binding Shown.PictureIsLogo, FallbackValue=False}" />
               <StackPanel Grid.Column="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Label}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="caption" Text="{Binding Address}" TextTrimming="CharacterEllipsis" IsVisible="{Binding ShowsAddress}" />

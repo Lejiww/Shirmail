@@ -253,15 +253,33 @@ public sealed class MailRulesTests : IAsyncLifetime
         var rules = FullRules();
         _server["INBOX"].Add("Promo", DateTimeOffset.UtcNow, from: "deals@shop.test");
         _server["INBOX"].Add("Spam", DateTimeOffset.UtcNow, from: "win@lottery.test");
+        _server["INBOX"].Add("Lunch", DateTimeOffset.UtcNow, from: "pierre@example.org");
         await _sync.ExecuteAsync(_account.Id, null, Ct);
         await SaveAsync(rules, "Quiet", RuleGroup.Of(RuleMatch.All, C(RuleField.From, RuleOperator.Contains, "deals@")), new RuleStep(RuleAction.Silence));
         await SaveAsync(rules, "Bin", RuleGroup.Of(RuleMatch.All, C(RuleField.From, RuleOperator.EndsWith, "lottery.test")), new RuleStep(RuleAction.Trash));
 
         var pass = await rules.ApplyRulesAsync(_account.Id, Ct);
 
-        Assert.Equal(2, pass.Silenced);
         Assert.All(pass.Placements, p => Assert.True(p.Silenced));
-        Assert.Equal(0, new SortedSyncReport(new SyncReport(SyncStatus.Success, NewMessages: 2)) { Rules = pass }.NewMessagesToNotify);
+        Assert.Equal("Lunch", Assert.Single((await _db.Mail.GetArrivalsAsync(_account.Id, 10, Ct)).Newest).Subject);
+    }
+
+    [Fact]
+    public async Task Mail_read_while_a_pass_ends_waits_for_its_own_sorting_before_it_is_told()
+    {
+        var rules = FullRules();
+        await SaveAsync(rules, "Quiet", RuleGroup.Of(RuleMatch.All, C(RuleField.From, RuleOperator.Contains, "deals@")), new RuleStep(RuleAction.Silence));
+        var sorting = new SynchronizeAndSort(_sync, rules: rules);
+        _server["INBOX"].Add("Lunch", DateTimeOffset.UtcNow, from: "pierre@example.org");
+        var pass = await sorting.ExecuteAsync(_account.Id, Ct);
+
+        // Read by the list just after the rules of that pass.
+        _server["INBOX"].Add("Promo", DateTimeOffset.UtcNow, from: "deals@shop.test");
+        await _sync.SyncFolderNowAsync(_account.Id, (await FolderAsync("INBOX")).Id, null, Ct);
+
+        Assert.Equal("Lunch", Assert.Single((await _db.Mail.GetArrivalsAsync(_account.Id, 10, Ct, pass.Arrivals)).Newest).Subject);
+        await sorting.ExecuteAsync(_account.Id, Ct);
+        Assert.Equal("Lunch", Assert.Single((await _db.Mail.GetArrivalsAsync(_account.Id, 10, Ct)).Newest).Subject);
     }
 
     [Fact]

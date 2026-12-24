@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "Controllo della posta",
   "phone.watch.text": {
-    "one": "Controllo della nuova posta ogni minuto",
-    "other": "Controllo della nuova posta ogni {count} minuti"
+    "one": "In ascolto di nuova posta, con un controllo ogni minuto",
+    "other": "In ascolto di nuova posta, con un controllo ogni {count} minuti"
   },
   "settings.notifications.enabled.title": "Notifiche di nuova posta",
   "settings.notifications.enabled.text": "Una notifica quando arriva un messaggio mentre Shirmail è in background.",
@@ -741,7 +741,7 @@
   "schedule.error.past": "Quest'ora è già passata. Scegline una successiva.",
   "schedule.explain.wait": "Fino ad allora, attende nella Posta in uscita come bozza programmata: puoi aprirla, modificarla, inviarla subito o eliminarla.",
   "schedule.explain.open": "Shirmail lo invia da questo computer, quindi Shirmail deve essere aperto a quell'ora. Se è chiuso, il messaggio parte appena riapri Shirmail.",
-  "schedule.explain.open.phone": "Shirmail lo invia da questo telefono, quindi Shirmail deve essere aperto a quell'ora. Se è chiuso, il messaggio parte appena riapri Shirmail.",
+  "schedule.explain.open.phone": "Shirmail lo invia da questo telefono, anche mentre usi un'altra app. Se a quell'ora il telefono è spento o senza rete, il messaggio parte appena possibile.",
   "schedule.confirm": "Programma",
   "compose.templates": "Modelli",
   "compose.templates.empty": "Ancora nessun modello. Scrivi un messaggio, poi scegli «Salva come modello», oppure creane uno in «Gestisci modelli».",
@@ -1084,7 +1084,7 @@
   "snooze.summary": "Torneranno il {when}, come non letti.",
   "snooze.explain.wait": "Fino ad allora, escono dall'elenco. Tornano come non letti, così risaltano.",
   "snooze.explain.open": "Questo avviene su questo computer: la webmail del tuo provider continua a mostrarli. Se Shirmail è chiuso a quell'ora, tornano appena lo apri.",
-  "snooze.explain.open.phone": "Questo avviene su questo telefono: la webmail del tuo provider continua a mostrarli. Se Shirmail è chiuso a quell'ora, tornano appena lo apri.",
+  "snooze.explain.open.phone": "Questo avviene su questo telefono, anche mentre usi un'altra app: la webmail del tuo provider continua a mostrarli. Se a quell'ora il telefono è spento, tornano quando viene riacceso.",
   "snooze.done": "Posticipato fino al {when}.",
   "snooze.unlessReplied": "Solo se nessuno ha risposto entro allora",
   "snooze.unlessReplied.text": "Se qualcun altro scrive nella conversazione prima di quell'ora, i messaggi tornano semplicemente nel loro elenco: nessun promemoria.",

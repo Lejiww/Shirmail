@@ -5,6 +5,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Shirmail.Application.Preferences;
+using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Mail;
 using Shirmail.Desktop.ViewModels;
 
@@ -51,6 +52,76 @@ public sealed class SnoozeUiTests
         UiHarness.WaitUntil(() => mailbox.Messages.Any(m => m.Summary.Subject == subject), "message back");
         Assert.True(mailbox.Messages.First(m => m.Summary.Subject == subject).IsUnread);
         Assert.Equal(0, shell.SnoozedCount);
+        window.Close();
+    }
+
+    /// <summary>The window is not in front (a phone in a pocket): the message that is back is told as mail that arrives, with the detail chosen.</summary>
+    [AvaloniaTheory]
+    [InlineData(NotificationDetail.Account, 1)]
+    [InlineData(NotificationDetail.Sender, 1)]
+    [InlineData(NotificationDetail.SenderAndSubject, 1)]
+    [InlineData(NotificationDetail.Sender, 2)]
+    [InlineData(NotificationDetail.SenderAndSubject, 2)]
+    public void A_snoozed_message_that_is_back_out_of_sight_is_told(NotificationDetail detail, int count)
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        harness.Session.Current = harness.Session.Current with { NotificationDetail = detail };
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        var chosen = shell.Mailbox!.Messages.Take(count).ToList();
+        UiHarness.Run(() => harness.Snooze.SnoozeAsync([.. chosen.SelectMany(m => m.Keys)], harness.Time.GetUtcNow().AddHours(1), CancellationToken.None));
+
+        shell.IsWindowActive = false;
+        harness.Notifier.Shown.Clear();
+        UiHarness.Run(() => shell.WakeSnoozedAsync(CancellationToken.None));
+        Assert.Empty(harness.Notifier.Shown);
+        harness.Time.Advance(TimeSpan.FromHours(1));
+        UiHarness.Run(() => shell.WakeSnoozedAsync(CancellationToken.None));
+
+        var (title, body) = Assert.Single(harness.Notifier.Shown);
+        Assert.Equal(account.NameOrAddress, title);
+        var back = harness.Localizer.Plural("snooze.back", count);
+        Assert.Contains(back, body, StringComparison.Ordinal);
+        Assert.All(chosen, m => Assert.Equal(detail != NotificationDetail.Account, body.Contains(m.Summary.From!.Name!, StringComparison.Ordinal)));
+        Assert.All(chosen, m => Assert.Equal(detail == NotificationDetail.SenderAndSubject, body.Contains(m.Summary.Subject, StringComparison.Ordinal)));
+        Assert.DoesNotContain(harness.Localizer.Plural("notify.count", count), body, StringComparison.Ordinal);
+
+        // Told once, and pressing it opens the message.
+        UiHarness.Run(() => shell.WakeSnoozedAsync(CancellationToken.None));
+        Assert.Single(harness.Notifier.Shown);
+        if (count == 1)
+        {
+            harness.Notifier.LastClicked!();
+            UiHarness.WaitUntil(() => shell.Mailbox.SelectedMessage?.Summary.Key == chosen[0].Summary.Key, "message opened");
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_snoozed_message_back_in_a_window_in_front_or_of_an_account_kept_silent_gives_no_notification()
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        var shell = harness.CreateShell();
+        var window = harness.ShowMainWindow(shell);
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        void Wake(bool isActive)
+        {
+            UiHarness.Run(() => harness.Snooze.SnoozeAsync(shell.Mailbox!.Messages[0].Keys, harness.Time.GetUtcNow().AddHours(1), CancellationToken.None));
+            harness.Time.Advance(TimeSpan.FromHours(1));
+            shell.IsWindowActive = isActive;
+            UiHarness.Run(() => shell.WakeSnoozedAsync(CancellationToken.None));
+            Assert.Equal(harness.Localizer.Plural("snooze.back", 1), shell.StatusMessage);
+            Assert.Empty(harness.Notifier.Shown);
+        }
+
+        harness.Notifier.Shown.Clear();
+        Wake(isActive: true);
+        UiHarness.Run(() => harness.ManageAccounts.SetNotificationsAsync(account.Id, false, null, CancellationToken.None));
+        Wake(isActive: false);
         window.Close();
     }
 

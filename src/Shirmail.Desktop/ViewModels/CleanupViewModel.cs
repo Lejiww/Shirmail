@@ -156,6 +156,7 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
         _time = time;
         _afterChange = afterChange;
         Accounts = accounts;
+        AccountChoices = [.. accounts.Select(a => new CleanupChoice<Account>(a, a.EmailAddress))];
         Ages = [.. AgesInMonths.Select(m => new CleanupChoice<int>(m, localizer.Plural(m % 12 == 0 ? "cleanup.age.years" : "cleanup.age.months", m % 12 == 0 ? m / 12 : m)))];
         SenderSorts = [.. Enum.GetValues<SenderSort>().Select(s => new CleanupChoice<SenderSort>(s, localizer[$"cleanup.sender.sort.{s}"]))];
         SelectedSenderSort = SenderSorts[0];
@@ -174,6 +175,21 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
 
     public IReadOnlyList<Account> Accounts { get; }
 
+    /// <summary>The accounts as the list shows them, and as a screen reader says them: by their address.</summary>
+    public IReadOnlyList<CleanupChoice<Account>> AccountChoices { get; }
+
+    public CleanupChoice<Account>? SelectedAccountChoice
+    {
+        get => AccountChoices.FirstOrDefault(c => c.Value.Id == _selectedAccount.Id);
+        set
+        {
+            if (value is not null)
+            {
+                SelectedAccount = value.Value;
+            }
+        }
+    }
+
     public bool HasSeveralAccounts => Accounts.Count > 1;
 
     private Account _selectedAccount;
@@ -185,6 +201,7 @@ public sealed partial class CleanupViewModel : ObservableObject, IDisposable, IO
         {
             if (value is not null && value.Id != _selectedAccount.Id && SetProperty(ref _selectedAccount, value))
             {
+                OnPropertyChanged(nameof(SelectedAccountChoice));
                 // The analysis or count of the previous account stops: its result would not be this account's.
                 _work?.Cancel();
                 UiTasks.Observe(LoadAsync(CancellationToken.None));

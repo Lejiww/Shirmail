@@ -88,6 +88,22 @@ public sealed class ReminderTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_next_reminder_is_known_in_advance()
+    {
+        var calendar = await CalendarAsync();
+        await SaveAsync(Event(calendar, Start.AddMinutes(30), 15, 5));
+        await SaveAsync(Event(calendar, Start.AddMinutes(20), 10) with { Status = EventStatus.Cancelled });
+        using var reminders = Reminders();
+
+        Assert.Null(await reminders.NextAsync(Start.AddMinutes(14), Ct));
+        Assert.Equal(Start.AddMinutes(15), await reminders.NextAsync(Start.AddHours(1), Ct));
+        _time.Advance(TimeSpan.FromMinutes(15));
+        Assert.Equal(Start.AddMinutes(25), await reminders.NextAsync(Start.AddHours(1), Ct));
+        _time.Advance(TimeSpan.FromMinutes(15));
+        Assert.Null(await reminders.NextAsync(Start.AddHours(1), Ct));
+    }
+
+    [Fact]
     public async Task A_reminder_missed_while_closed_is_shown_at_start_up_unless_the_event_is_over()
     {
         var calendar = await CalendarAsync();

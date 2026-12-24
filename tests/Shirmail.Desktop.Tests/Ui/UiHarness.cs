@@ -53,15 +53,16 @@ internal sealed class UiHarness : IDisposable
         OAuth = new ScriptedOAuth();
         Credentials = new AccountCredentials(Vault, OAuth, Time, NullLogger<AccountCredentials>.Instance);
 
-        var database = new SqliteDatabase(Path.Combine(_directory, "shirmail.db"), NullLogger<SqliteDatabase>.Instance);
+        var database = new SqliteDatabase(DatabasePath, NullLogger<SqliteDatabase>.Instance);
         Accounts = new SqliteAccountRepository(database);
         var mailStore = new SqliteMailStore(database);
         MailStore = mailStore;
         var access = new MailAccess(Accounts, Credentials, Server, NullLogger<MailAccess>.Instance);
         Operations = new SqlitePendingOperationStore(database);
         var processor = new OperationProcessor(access, Operations, mailStore, NullLogger<OperationProcessor>.Instance);
-        Sync = new SynchronizeAccount(access, mailStore, processor, NullLogger<SynchronizeAccount>.Instance);
-        Watch = new WatchInbox(access, Time, NullLogger<WatchInbox>.Instance);
+        var inboxes = new InboxMarks();
+        Sync = new SynchronizeAccount(access, mailStore, processor, NullLogger<SynchronizeAccount>.Instance, inboxes: inboxes);
+        Watch = new WatchInbox(access, inboxes, Awake, Time, NullLogger<WatchInbox>.Instance);
         // S/MIME keys live in the test folder; certificates are checked against the real clock (they are issued now).
         SmimeKeys = new Shirmail.Infrastructure.Mail.Smime.FileSmimeKeyStore(Path.Combine(_directory, "smime"), Vault);
         Smime = new Shirmail.Infrastructure.Mail.Smime.MimeKitSmime(SmimeKeys);
@@ -193,6 +194,9 @@ internal sealed class UiHarness : IDisposable
 
     public SqliteCalendarStore CalendarStore { get; }
 
+    /// <summary>The database of this test, to damage it.</summary>
+    public string DatabasePath => Path.Combine(_directory, "shirmail.db");
+
     public ManageEvents CalendarEvents { get; }
 
     public CalendarServices Calendar { get; }
@@ -224,6 +228,9 @@ internal sealed class UiHarness : IDisposable
     public AttachmentDownloads Downloads { get; }
 
     public WatchInbox Watch { get; }
+
+    /// <summary>Tells whether the device is being kept awake.</summary>
+    public TestAwake Awake { get; } = new();
 
     /// <summary>Remote images "downloaded" by the tests: nothing goes to the network.</summary>
     internal TestImageFetcher Images { get; }
@@ -276,6 +283,9 @@ internal sealed class UiHarness : IDisposable
             Pump();
             Thread.Sleep(5);
         }
+
+        // A phone test says so itself: the next one starts on a computer.
+        Desktop.Services.DeviceTraits.IsPhone = false;
 
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
@@ -367,8 +377,14 @@ internal sealed class UiHarness : IDisposable
     {
         var task = operation();
         var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (!task.IsCompleted && DateTime.UtcNow < deadline)
+        while (!task.IsCompleted)
         {
+            if (DateTime.UtcNow > deadline)
+            {
+                // Waiting for it on this thread, which it may need, would never end.
+                throw new TimeoutException("The operation did not end within 30 s.");
+            }
+
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(5);
         }
@@ -652,6 +668,33 @@ internal sealed class TestNotifier : IDesktopNotifier
     }
 
     public void KeepSources(IReadOnlyCollection<AccountId> accounts) => KeptSources = accounts;
+}
+
+/// <summary>Counts what keeps the device awake.</summary>
+internal sealed class TestAwake : IDeviceAwake
+{
+    private int _held;
+
+    public int Held => Volatile.Read(ref _held);
+
+    public IDisposable Hold(TimeSpan atMost)
+    {
+        Interlocked.Increment(ref _held);
+        return new Holding(this);
+    }
+
+    private sealed class Holding(TestAwake awake) : IDisposable
+    {
+        private int _ended;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0)
+            {
+                Interlocked.Decrement(ref awake._held);
+            }
+        }
+    }
 }
 
 internal sealed class TestNetwork : INetworkMonitor

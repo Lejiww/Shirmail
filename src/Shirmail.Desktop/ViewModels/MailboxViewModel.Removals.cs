@@ -199,14 +199,22 @@ public sealed partial class MailboxViewModel
             }
         });
 
-        SelectedMessage = pending.Rows.Count > 0 ? pending.Rows[0].Item : SelectedMessage;
+        // On a phone the list was given back (TakeOff): it stays, with the rows in their place.
+        if (!DeviceTraits.IsPhone && pending.Rows.Count > 0)
+        {
+            SelectedMessage = pending.Rows[0].Item;
+        }
+
         return Task.CompletedTask;
     }
 
     private int FirstIndex(IReadOnlyList<MessageItemViewModel> items) =>
         items.Select(i => Messages.IndexOf(i)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
 
-    /// <summary>Takes rows off the list and selects the message that took the place of the first one.</summary>
+    /// <summary>
+    /// Takes rows off the list and selects the message that took the place of the first one. On a phone, a message is a
+    /// page over the list: the list comes back instead, with the undo bar, and no message is opened (and read) unasked.
+    /// </summary>
     private void TakeOff(IReadOnlyList<MessageItemViewModel> removed, int index)
     {
         if (removed.Count == 0)
@@ -237,7 +245,7 @@ public sealed partial class MailboxViewModel
             return;
         }
 
-        SelectedMessage = Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
+        SelectedMessage = DeviceTraits.IsPhone || Messages.Count == 0 ? null : Messages[Math.Min(index, Messages.Count - 1)];
     }
 
     /// <summary>Runs the action, one request per account; returns the rows it applied to.</summary>

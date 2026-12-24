@@ -188,6 +188,61 @@ public sealed class AccountSettingsUiTests
     }
 
     /// <summary>A connection test whose answer the test chooses.</summary>
+    private static readonly ServerCertificateInfo Renewed = new(
+        "CN=imap.example.org", "CN=imap.example.org", UiHarness.Now.AddDays(-1), UiHarness.Now.AddYears(1), new string('B', 64));
+
+    /// <summary>A server of one's own renews its certificate: mail stops until the user looks at the new one and trusts it here.</summary>
+    [AvaloniaFact]
+    public void A_renewed_certificate_is_shown_and_saved_only_once_it_is_trusted()
+    {
+        var (harness, shell, window, work) = Open(probe: new ScriptedProbe(ProbeOutcome.CertificateRejected, ProbeOutcome.Success, Renewed));
+        using var _ = harness;
+        UiHarness.Run(() => harness.Accounts.UpdateAsync(work with { Incoming = work.Incoming.WithPinnedCertificate(new string('A', 64)) }, CancellationToken.None));
+        UiHarness.Run(() => shell.OpenAccountSettingsAsync(work.Id, AccountSettingsSection.Connection));
+        var dialog = Assert.IsType<AccountSettingsViewModel>(shell.Overlay);
+        Assert.Empty(dialog.CertificatePrompts);
+
+        // The test says why, and asks; nothing is trusted, so there is nothing to save.
+        UiHarness.Run(() => dialog.TestConnectionCommand.ExecuteAsync(null));
+        Assert.True(dialog.TestFailed);
+        var prompt = Assert.Single(dialog.CertificatePrompts);
+        Assert.Equal(ServerRole.Incoming, prompt.Role);
+        Assert.StartsWith("BB:BB:", prompt.Fingerprint, StringComparison.Ordinal);
+        Assert.False(prompt.IsTrusted);
+        Assert.False(dialog.HasChanges);
+        UiHarness.Settle(100);
+        Assert.True(UiHarness.Find<CertificatePromptsView>(window, "AccountCertificatePrompts").IsEffectivelyVisible);
+        UiHarness.Capture(window, "account-settings-certificate");
+
+        prompt.IsTrusted = true;
+        Assert.True(dialog.HasChanges);
+        UiHarness.Run(() => dialog.SaveCommand.ExecuteAsync(null));
+        Assert.Null(shell.Overlay);
+        var saved = UiHarness.Run(() => harness.Accounts.GetAsync(work.Id, CancellationToken.None))!;
+        Assert.Equal(Renewed.Sha256Fingerprint, saved.Incoming.PinnedCertificateSha256);
+        Assert.Null(saved.Outgoing.PinnedCertificateSha256);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_certificate_trusted_for_a_server_is_not_trusted_for_another_one()
+    {
+        var (harness, shell, window, work) = Open(probe: new ScriptedProbe(ProbeOutcome.CertificateRejected, ProbeOutcome.Success, Renewed));
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenAccountSettingsAsync(work.Id, AccountSettingsSection.Connection));
+        var dialog = Assert.IsType<AccountSettingsViewModel>(shell.Overlay);
+        UiHarness.Run(() => dialog.TestConnectionCommand.ExecuteAsync(null));
+        Assert.Single(dialog.CertificatePrompts).IsTrusted = true;
+
+        dialog.IncomingHost = "imap.example.net";
+        Assert.Empty(dialog.CertificatePrompts);
+        Assert.False(dialog.HasCertificatePrompts);
+        UiHarness.Run(() => dialog.SaveCommand.ExecuteAsync(null));
+        Assert.Same(dialog, shell.Overlay);
+        Assert.Null(UiHarness.Run(() => harness.Accounts.GetAsync(work.Id, CancellationToken.None))!.Incoming.PinnedCertificateSha256);
+        window.Close();
+    }
+
     private sealed class SwitchProbe : IMailServerProbe
     {
         public ProbeOutcome Outcome { get; set; } = ProbeOutcome.Success;

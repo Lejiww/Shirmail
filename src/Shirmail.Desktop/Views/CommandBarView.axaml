@@ -39,7 +39,7 @@
                  IsVisible="{Binding !IsEmpty}" AutomationProperties.Name="{l:Tr commands.title}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:CommandBarItem">
-              <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent">
+              <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" AutomationProperties.Name="{Binding Title}">
                 <ui:IconView Kind="{Binding Icon}" Margin="0,0,12,0" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <Border Grid.Column="2" Classes="keycap" IsVisible="{Binding HasShortcut}" Margin="12,0,0,0">

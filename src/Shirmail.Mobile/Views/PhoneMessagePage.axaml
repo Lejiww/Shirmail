@@ -11,10 +11,12 @@
              xmlns:c="clr-namespace:Shirmail.Desktop.Controls;assembly=Shirmail.Desktop"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels;assembly=Shirmail.Desktop"
              xmlns:v="clr-namespace:Shirmail.Desktop.Views;assembly=Shirmail.Desktop"
+             xmlns:m="clr-namespace:Shirmail.Mobile.Views"
              x:Class="Shirmail.Mobile.Views.PhoneMessagePage"
              x:DataType="vm:MessageWindowViewModel"
              Background="{DynamicResource Brush.Surface.Card}">
   <DockPanel>
+    <m:NoticeBar DockPanel.Dock="Bottom" DataContext="{Binding $parent[m:PhoneShellView].DataContext}" x:DataType="vm:MessageWindowViewModel" />
     <Border DockPanel.Dock="Top" Classes="topBar">
       <!-- Back and the answers share the width in equal parts, as on the reading page -->
       <UniformGrid Rows="1">

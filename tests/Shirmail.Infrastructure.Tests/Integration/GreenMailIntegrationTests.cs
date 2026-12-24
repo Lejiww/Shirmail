@@ -80,12 +80,12 @@ public sealed class GreenMailIntegrationTests(GreenMailFixture server) : IClassF
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
 
-        var waiting = session.WaitForInboxChangeAsync(TimeSpan.FromSeconds(5), timeout.Token);
+        var waiting = session.WaitForInboxChangeAsync(new InboxWatch(TimeSpan.FromMinutes(5)), timeout.Token);
         await Task.Delay(TimeSpan.FromSeconds(2), Ct);
         Assert.False(waiting.IsCompleted);
         await DeliverAsync(Plain($"Idle {Guid.NewGuid():N}", "Arrived while idle."));
 
-        Assert.Equal(InboxChange.Changed, await waiting);
+        Assert.Equal(InboxChange.Changed, (await waiting).Change);
     }
 
     [Fact]

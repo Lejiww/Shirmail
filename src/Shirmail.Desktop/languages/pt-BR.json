@@ -294,7 +294,7 @@
   "settings.backup.text": "Aparência, notificações, privacidade e suas outras escolhas em Configurações. Nenhuma conta, senha ou mensagem vai para o arquivo.",
   "settings.backup.accounts.heading": "Leve suas contas para outro dispositivo",
   "settings.backup.accounts.text": "Suas contas com as senhas e os logins, em um arquivo criptografado com uma frase secreta que você escolhe. A restauração adiciona as contas do arquivo que ainda não estão aqui; uma conta que já está aqui nunca é alterada. As mensagens não estão no arquivo: elas são baixadas de novo dos seus provedores.",
-  "settings.backup.accounts.passphrase": "Frase secreta do arquivo de contas",
+  "settings.backup.accounts.passphrase": "Frase secreta do arquivo",
   "settings.backup.accounts.passphrase.hint": "Pelo menos 8 caracteres para salvar. A frase secreta não fica guardada em lugar nenhum: sem ela, o arquivo não pode ser aberto.",
   "settings.backup.accounts.save": "Salvar contas…",
   "settings.backup.accounts.restore": "Restaurar contas…",
@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "Verificação de e-mails",
   "phone.watch.text": {
-    "one": "Verificando novos e-mails a cada {count} minuto",
-    "other": "Verificando novos e-mails a cada {count} minutos"
+    "one": "Aguardando novos e-mails, com uma verificação a cada {count} minuto",
+    "other": "Aguardando novos e-mails, com uma verificação a cada {count} minutos"
   },
   "settings.notifications.enabled.title": "Notificações de novos e-mails",
   "settings.notifications.enabled.text": "Uma notificação quando uma mensagem chega enquanto o Shirmail está em segundo plano.",
@@ -741,7 +741,7 @@
   "schedule.error.past": "Este horário já passou. Escolha um mais tarde.",
   "schedule.explain.wait": "Até lá, ela aguarda na Caixa de saída como rascunho agendado: você pode abri-la, alterá-la, enviá-la na hora ou excluí-la.",
   "schedule.explain.open": "O Shirmail a envia deste computador, então ele precisa estar aberto nesse horário. Se estiver fechado, a mensagem sai assim que você abrir o Shirmail de novo.",
-  "schedule.explain.open.phone": "O Shirmail a envia deste celular, então ele precisa estar aberto nesse horário. Se estiver fechado, a mensagem sai assim que você abrir o Shirmail de novo.",
+  "schedule.explain.open.phone": "O Shirmail a envia deste celular, mesmo enquanto você usa outro aplicativo. Se o celular estiver desligado ou sem rede nesse horário, a mensagem sai assim que possível.",
   "schedule.confirm": "Agendar",
   "compose.templates": "Modelos",
   "compose.templates.empty": "Nenhum modelo ainda. Escreva uma mensagem e escolha “Salvar como modelo”, ou crie um em “Gerenciar modelos”.",
@@ -1084,7 +1084,7 @@
   "snooze.summary": "Elas voltarão em {when}, como não lidas.",
   "snooze.explain.wait": "Até lá, elas saem da lista. Elas voltam como não lidas, para se destacarem.",
   "snooze.explain.open": "Isso acontece neste computador: o webmail do seu provedor continua mostrando-as. Se o Shirmail estiver fechado nesse horário, elas voltam assim que você abri-lo.",
-  "snooze.explain.open.phone": "Isso acontece neste celular: o webmail do seu provedor continua mostrando-as. Se o Shirmail estiver fechado nesse horário, elas voltam assim que você abri-lo.",
+  "snooze.explain.open.phone": "Isso acontece neste celular, mesmo enquanto você usa outro aplicativo: o webmail do seu provedor continua mostrando-as. Se o celular estiver desligado nesse horário, elas voltam quando ele for ligado de novo.",
   "snooze.done": "Adiado até {when}.",
   "snooze.unlessReplied": "Só se ninguém tiver respondido até lá",
   "snooze.unlessReplied.text": "Se outra pessoa escrever na conversa antes desse horário, as mensagens simplesmente voltam para a lista: sem lembrete.",

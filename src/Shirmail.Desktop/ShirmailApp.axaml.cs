@@ -38,8 +38,11 @@ public sealed record DesktopStartup(
     /// <summary>Tells when Shirmail must end (its installer replaces it): it quits as from the notification-area menu.</summary>
     public IAppActivation? QuitRequest { get; init; }
 
-    /// <summary>Told once the shell exists, so that the host can attach its system services (back button, background work).</summary>
-    public Action<ShellViewModel>? ShellCreated { get; init; }
+    /// <summary>
+    /// Told once the shell of a single view exists, with what starts it: called by the host (on the UI thread) to run
+    /// Shirmail with nothing on screen. The view starts it as well when it is shown; it starts only once.
+    /// </summary>
+    public Action<ShellViewModel, Func<Task>>? ShellCreated { get; init; }
 }
 
 public sealed partial class ShirmailApp : Avalonia.Application
@@ -69,6 +72,7 @@ public sealed partial class ShirmailApp : Avalonia.Application
             Localizer.Current = _startup.Localizer;
         }
 
+        SpokenNames.Install();
         AvaloniaXamlLoader.Load(this);
     }
 
@@ -119,8 +123,10 @@ public sealed partial class ShirmailApp : Avalonia.Application
             {
                 var shell = _startup.CreateShell();
                 ReportUnexpectedErrors(shell);
-                _startup.ShellCreated?.Invoke(shell);
                 shell.IsStarting = true;
+                Task? starting = null;
+                Task StartOnceAsync() => starting ??= InitializeShellAsync(shell);
+                _startup.ShellCreated?.Invoke(shell, StartOnceAsync);
                 var view = createView(shell);
                 StartupTimeline.Mark("main view built");
                 single.MainView = view;
@@ -129,7 +135,7 @@ public sealed partial class ShirmailApp : Avalonia.Application
                 void OnAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
                 {
                     view.AttachedToVisualTree -= OnAttached;
-                    UiTasks.Observe(InitializeShellAsync(shell));
+                    UiTasks.Observe(StartOnceAsync());
                 }
             }
         }
@@ -139,7 +145,7 @@ public sealed partial class ShirmailApp : Avalonia.Application
 
     /// <summary>
     /// Last line of defence: an exception no command caught (a disk or database error during an
-    /// action) is traced by type only and reported to the user, instead of closing the application.
+    /// action) is logged without its message and reported to the user, instead of closing the application.
     /// Fatal runtime failures are left alone.
     /// </summary>
     private static void ReportUnexpectedErrors(ShellViewModel shell)
@@ -151,7 +157,7 @@ public sealed partial class ShirmailApp : Avalonia.Application
                 return;
             }
 
-            Trace.TraceError("Unhandled UI exception: {0}", e.Exception.GetType().FullName);
+            UiTasks.ReportUnhandled(e.Exception);
             shell.ReportUnexpectedError();
             e.Handled = true;
         };

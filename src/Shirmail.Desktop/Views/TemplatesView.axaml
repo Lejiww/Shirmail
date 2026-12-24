@@ -111,7 +111,7 @@
                      IsEnabled="{Binding CanChooseAnother}" AutomationProperties.Name="{l:Tr templates.title}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:TemplateItemViewModel">
-                  <StackPanel Spacing="2">
+                  <StackPanel Spacing="2" AutomationProperties.Name="{Binding AccessibleName}">
                     <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                     <TextBlock Classes="caption" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
                   </StackPanel>

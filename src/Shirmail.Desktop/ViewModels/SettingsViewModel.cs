@@ -45,6 +45,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         _appearance = appearance;
         _store = store;
         _logger = logger;
+        _known = session.Current;
+        _knownVariant = Avalonia.Application.Current?.ActualThemeVariant;
 
         ThemeOptions = [.. Enum.GetValues<AppTheme>().Select(t => new OptionItem<AppTheme>(t, $"settings.theme.{t}", localizer)
         {
@@ -172,7 +174,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     /// <summary>A section was asked for by name: where the sections are a list of their own, its page is shown.</summary>
     public bool OpensOnSection { get; private set; }
 
-    /// <summary>Raised by <see cref="Show"/>.</summary>
+    /// <summary>Raised by <see cref="Show"/> and <see cref="Rewind"/>: <see cref="OpensOnSection"/> tells which.</summary>
     public event EventHandler? SectionRequested;
 
     private bool Is(SettingsSection section) => SelectedSection?.Section == section;
@@ -957,9 +959,40 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
     private int _saveVersion;
     private Task _saving = Task.CompletedTask;
 
-    public void Dispose()
+    // ---- Closed, and kept to be shown again (a phone) ----------------------------------------
+
+    // The preferences and the theme these settings show: changed elsewhere, they show something else.
+    private UserPreferences _known;
+    private readonly Avalonia.Styling.ThemeVariant? _knownVariant;
+    private bool _disposed;
+
+    /// <summary>
+    /// These settings can be shown again as they are: nothing they show was changed elsewhere, and nothing is left of
+    /// what was done with them (a message about a file saved, for instance).
+    /// </summary>
+    public bool IsUpToDate =>
+        !_disposed
+        && ReferenceEquals(_known, _session.Current)
+        && Equals(_knownVariant, Avalonia.Application.Current?.ActualThemeVariant)
+        && !HasBackupStatus
+        && !HasAccountsBackupStatus
+        && StorageStatus.Length == 0;
+
+    /// <summary>Closed but kept: what was being done ends, and the settings are back at their first section, or at the list of them.</summary>
+    public void Rewind()
     {
-        // Closed before the delay was over: the last change is saved now rather than lost.
+        End();
+        SearchText = string.Empty;
+        SelectedNotificationScope = NotificationScopes.FirstOrDefault();
+        SystemNotificationStatus = string.Empty;
+        SelectedSection = Sections[0];
+        OpensOnSection = false;
+        SectionRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The last change is saved now rather than lost, and a palette that was only tried is given up.</summary>
+    private void End()
+    {
         if (!PendingSave.IsCompleted)
         {
             _saveVersion++;
@@ -968,14 +1001,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             Services.UiTasks.Observe(_saving);
         }
 
-        _localizer.PropertyChanged -= OnLocalizerChanged;
-        Shortcuts?.Detach();
-
         // Closed without applying: the palette in force comes back; every other setting stays as set.
         if (Palette is { IsPending: true } palette)
         {
             palette.Cancel();
         }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        End();
+        _localizer.PropertyChanged -= OnLocalizerChanged;
+        Shortcuts?.Detach();
         StopAssistants();
         StopPermissions();
         foreach (var option in ThemeOptions)
@@ -1042,7 +1080,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             return;
         }
 
-        _session.Current = change(Preferences).Normalize();
+        var changed = change(Preferences).Normalize();
+        if (ReferenceEquals(_known, Preferences))
+        {
+            _known = changed;
+        }
+
+        _session.Current = changed;
 
         // A palette being tried stays on screen while another setting changes.
         _appearance.Apply(Palette?.Shown(Preferences) ?? Preferences);

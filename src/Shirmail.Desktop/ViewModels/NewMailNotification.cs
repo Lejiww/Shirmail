@@ -107,20 +107,23 @@ public static class NewMailNotification
     public const int PreviewLength = 120;
 
     /// <summary>
-    /// The notification of <paramref name="count"/> new messages of an account, read from the local copy just
-    /// synchronized and from what the rules moved (<paramref name="placed"/>); null when none is due (notifications
-    /// off for the account, by its own settings or by those of all accounts). Senders saved in the contacts of the
-    /// device (<paramref name="names"/>) are named as they are there.
+    /// The notification of the new messages of an account: those that stayed in the inbox (<paramref name="arrivals"/>)
+    /// and those the rules moved (<paramref name="placed"/>); null when none is due (notifications off for the
+    /// account, by its own settings or by those of all accounts). Senders saved in the contacts of the device
+    /// (<paramref name="names"/>) are named as they are there.
     /// </summary>
-    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, int count, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken, ContactNames? names = null)
+    public static async Task<NewMailAlert?> PrepareAsync(MailQueries mail, Account account, Arrivals arrivals, IReadOnlyList<RulePlacement> placed, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken, ContactNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(mail);
         ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(arrivals);
         ArgumentNullException.ThrowIfNull(placed);
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(localizer);
         preferences = preferences.ForAccount(account);
-        if (count <= 0 || !preferences.Notifies(NotificationKind.NewMail))
+        var moved = placed.Where(p => p.IsNew && !p.Silenced).ToList();
+        var count = arrivals.Count + moved.Count;
+        if (count == 0 || !preferences.Notifies(NotificationKind.NewMail))
         {
             return null;
         }
@@ -133,10 +136,7 @@ public static class NewMailNotification
 
         var folders = await mail.GetFoldersAsync(account.Id, cancellationToken).ConfigureAwait(false);
         var inbox = folders.FirstOrDefault(f => f.Role == SpecialFolder.Inbox);
-        var moved = placed.Where(p => !p.Silenced).ToList();
-        IReadOnlyList<MessageSummary> stayed = inbox is null ? []
-            : [.. (await mail.GetMessagesAsync(inbox.Id, 0, Math.Min(count, Named), cancellationToken).ConfigureAwait(false)).Where(m => m.IsUnread)];
-        var newest = stayed.Select(m => (Message: m, Placement: (RulePlacement?)null))
+        var newest = arrivals.Newest.Select(m => (Message: m, Placement: (RulePlacement?)null))
             .Concat(moved.Select(p => (p.Message, Placement: (RulePlacement?)p)))
             .OrderByDescending(n => n.Message.Date)
             .Take(Math.Min(count, Named))
@@ -161,6 +161,33 @@ public static class NewMailNotification
         return new NewMailAlert(title, body, target);
     }
 
+    /// <summary>
+    /// The notification of the snoozed messages of an account that are back, <paramref name="back"/> the newest first;
+    /// null when none is due. It follows the settings of new mail: for who snoozed it, the message arrives now.
+    /// </summary>
+    public static async Task<NewMailAlert?> PrepareBackAsync(Account account, IReadOnlyList<MessageSummary> back, UserPreferences preferences, Localizer localizer, CancellationToken cancellationToken, ContactNames? names = null)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(back);
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(localizer);
+        preferences = preferences.ForAccount(account);
+        if (back.Count == 0 || !preferences.Notifies(NotificationKind.NewMail))
+        {
+            return null;
+        }
+
+        if (names is not null)
+        {
+            await names.WhenLoadedAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var samples = back.Take(Named).Select(m => new NewMailSample(m.From is { } from ? names.LabelOf(from) : string.Empty, m.Subject, m.Preview)).ToList();
+        var (title, body) = Compose(account.NameOrAddress, back.Count, samples, preferences.NewMailDetail, localizer, snoozed: true);
+        var folder = back.All(m => m.FolderId == back[0].FolderId) ? back[0].FolderId : (FolderId?)null;
+        return new NewMailAlert(title, body, back.Count == 1 ? new NotifiedMail(folder, back[0].Key) { KnownAs = back[0].MessageIdHeader } : new NotifiedMail(folder));
+    }
+
     /// <summary>What pressing the notification a rule asked for opens: the message, where it is now.</summary>
     public static NotifiedMail TargetOf(RuleNotice notice, FolderId? inbox)
     {
@@ -172,14 +199,14 @@ public static class NewMailNotification
 
     /// <summary>
     /// The title and body of a notification of <paramref name="count"/> new messages, <paramref name="sorted"/> of
-    /// them moved out of the inbox by the rules.
+    /// them moved out of the inbox by the rules, or of messages that were <paramref name="snoozed"/> and are back.
     /// </summary>
-    public static (string Title, string Body) Compose(string account, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer, int sorted = 0)
+    public static (string Title, string Body) Compose(string account, int count, IReadOnlyList<NewMailSample> newest, NotificationDetail detail, Localizer localizer, int sorted = 0, bool snoozed = false)
     {
         ArgumentNullException.ThrowIfNull(newest);
         ArgumentNullException.ThrowIfNull(localizer);
         var total = Math.Max(count, 1);
-        var counted = localizer.Plural("notify.count", total);
+        var counted = localizer.Plural(snoozed ? "snooze.back" : "notify.count", total);
         string WithSorted(string text) => sorted > 0 ? text + "\n" + localizer.Plural("notify.sorted", Math.Min(sorted, total)) : text;
         if (detail == NotificationDetail.Account || newest.Count == 0)
         {
@@ -189,7 +216,7 @@ public static class NewMailNotification
         var unknown = localizer["message.sender.unknown"];
         string Sender(NewMailSample sample) => string.IsNullOrWhiteSpace(sample.Sender) ? unknown : sample.Sender.Trim();
         string Subject(NewMailSample sample) => string.IsNullOrWhiteSpace(sample.Subject) ? localizer["message.subject.empty"] : sample.Subject.Trim();
-        string? MovedTo(NewMailSample sample) => sample.Folder is { Length: > 0 } folder
+        string? MovedTo(NewMailSample sample) => snoozed ? counted : sample.Folder is { Length: > 0 } folder
             ? string.IsNullOrWhiteSpace(sample.Rule)
                 ? localizer.Format("notify.movedTo", ("folder", folder))
                 : localizer.Format("notify.movedToByRule", ("folder", folder), ("rule", sample.Rule.Trim()))
@@ -205,6 +232,11 @@ public static class NewMailNotification
             }
 
             var named = DisplayText.List(localizer, senders.Take(Named));
+            if (snoozed)
+            {
+                return (account, counted + "\n" + localizer.Format("notify.from", ("sender", named)));
+            }
+
             var others = Math.Max(0, total - Math.Min(Named, newest.Count));
             return (account, WithSorted(others > 0
                 ? localizer.Plural("notify.countFromMore", others, ("messages", counted), ("senders", named))

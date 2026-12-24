@@ -103,7 +103,7 @@
     </Style>
 
     <!-- Each tab glides in when chosen -->
-    <Style Selector="StackPanel.page[IsVisible=True]">
+    <Style Selector="StackPanel.page[IsVisible=True]:not(.still)">
       <Style.Animations>
         <Animation Duration="0:0:0.16" Easing="CubicEaseOut" FillMode="Forward">
           <KeyFrame Cue="0%">
@@ -397,7 +397,7 @@
                   </StackPanel>
                   <StackPanel Grid.Column="2" Name="PasswordColumn">
                     <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
-                    <TextBox Name="NewPasswordBox" Classes="field" Text="{Binding NewPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="{Binding IsPasswordVisible}"
+                    <c:PasswordField Name="NewPasswordBox" Classes="field" Text="{Binding NewPassword}" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="{Binding IsPasswordVisible}"
                              PlaceholderText="{l:Tr accountSettings.password.keep}" AutomationProperties.Name="{l:Tr account.field.password}">
                       <TextBox.InnerLeftContent>
                         <ContentControl Classes="fieldIcon" Content="{ui:Icon Lock, SizeKey=Size.Icon.Small}" />
@@ -409,7 +409,7 @@
                                       AutomationProperties.Name="{l:Tr account.field.password.show}" ToolTip.Tip="{l:Tr account.field.password.show}"
                                       Content="{ui:Icon Show, SizeKey=Size.Icon.Small}" />
                       </TextBox.InnerRightContent>
-                    </TextBox>
+                    </c:PasswordField>
                   </StackPanel>
                 </Grid>
 
@@ -498,6 +498,8 @@
                   <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="strip" IsIndeterminate="{Binding IsTesting}" IsVisible="{Binding IsTesting}" />
                 </Grid>
               </Border>
+              <v:CertificatePromptsView Name="AccountCertificatePrompts" DataContext="{Binding CertificatePrompts}"
+                                        IsVisible="{Binding $parent[UserControl].((vm:AccountSettingsViewModel)DataContext).HasCertificatePrompts}" />
             </StackPanel>
 
             <!-- S/MIME: personal certificates, defaults for new messages, correspondents, authorities -->
@@ -525,7 +527,7 @@
                     <StackPanel Spacing="10">
                       <TextBlock Name="SmimePendingFile" Text="{Binding PendingFileName}" FontWeight="Medium" TextWrapping="Wrap" />
                       <TextBlock Classes="fieldLabel" Text="{l:Tr smime.settings.import.password}" />
-                      <TextBox Name="SmimePasswordBox" Classes="field" Text="{Binding ImportPassword}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
+                      <c:PasswordField Name="SmimePasswordBox" Classes="field" Text="{Binding ImportPassword}" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
                                AutomationProperties.Name="{l:Tr smime.settings.import.password}" />
                       <TextBlock Classes="caption" Text="{l:Tr smime.settings.import.passwordNote}" TextWrapping="Wrap" />
                       <SelectableTextBlock Name="SmimePreview" Classes="caption" Text="{Binding PreviewText}" TextWrapping="Wrap" IsVisible="{Binding HasPreview}" />
@@ -647,13 +649,13 @@
       </Grid>
 
       <Border Grid.Row="3" Classes="divider" />
-      <Grid Grid.Row="4" Name="AccountSettingsFooter" ColumnDefinitions="*,Auto" Margin="28,14,28,20">
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Center"
+      <Grid Grid.Row="4" Name="AccountSettingsFooter" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="28,14,28,20">
+        <Grid Name="AccountSettingsState" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+          <Ellipse Name="AccountSettingsDot" Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="0,0,8,0"
                    IsVisible="{Binding HasChanges}" />
-          <TextBlock Name="AccountSettingsStatus" Classes="secondary live" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380"
+          <TextBlock Grid.Column="1" Name="AccountSettingsStatus" Classes="secondary live" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"
                      Text="{Binding StatusText}" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock Classes="caption" VerticalAlignment="Center" Text="{l:Tr accountSettings.unsaved}">
+          <TextBlock Grid.Column="1" Name="AccountSettingsUnsaved" Classes="caption" VerticalAlignment="Center" Text="{l:Tr accountSettings.unsaved}" TextWrapping="Wrap" Margin="0,0,12,0">
             <TextBlock.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.And}">
                 <Binding Path="HasChanges" />
@@ -661,8 +663,8 @@
               </MultiBinding>
             </TextBlock.IsVisible>
           </TextBlock>
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        </Grid>
+        <StackPanel Grid.Column="1" Name="AccountSettingsButtons" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
           <Button Name="AccountSettingsCancel" Classes="outline" Command="{Binding CloseCommand}" Content="{l:Tr accountSettings.cancel}" MinHeight="38" />
           <Button Name="AccountSettingsSave" Classes="primary" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="130" MinHeight="38"
                   IsEnabled="{Binding !IsBusy}">

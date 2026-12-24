@@ -172,7 +172,7 @@ internal sealed class MemoryVault : ISecretVault
 {
     public Dictionary<SecretKey, string> Items { get; } = [];
 
-    public bool Unavailable { get; init; }
+    public bool Unavailable { get; set; }
 
     /// <summary>Deleting fails too, as when the store locks between two calls.</summary>
     public bool FailOnDelete { get; init; }

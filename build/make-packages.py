@@ -235,6 +235,8 @@ def android(release: Path, ver: str) -> Path:
     # A signed APK left by an earlier build counts as up to date: it is always signed again, with this key.
     for stale in (ROOT / "src" / "Shirmail.Android" / "bin" / "Release").rglob("*-Signed.apk*"):
         stale.unlink()
+    # Built over an earlier build, the APK loses the files the Java libraries bring beside their code: always from nothing.
+    shutil.rmtree(ROOT / "src" / "Shirmail.Android" / "obj" / "Release", ignore_errors=True)
     print("publish android", flush=True)
     subprocess.run(["dotnet", "publish", str(ROOT / "src" / "Shirmail.Android"), "-c", "Release", "-r", "android-arm64",
                     "-o", str(out), "-nologo", "-v", "quiet",
@@ -249,6 +251,8 @@ def android(release: Path, ver: str) -> Path:
     with zipfile.ZipFile(signed) as apk:
         if "META-INF/MANIFEST.MF" not in apk.namelist():
             sys.exit(f"The APK was not signed: {signed}")
+        if not any(name.startswith("META-INF/services/") for name in apk.namelist()):
+            sys.exit(f"The APK lacks the services of its Java libraries: {signed}")
     target = release / f"Shirmail-{ver}-android.apk"
     shutil.copy2(signed, target)
     return target

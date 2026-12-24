@@ -82,7 +82,7 @@
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SenderOption">
                 <!-- A long name and address end with an ellipsis within the list's width -->
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" AutomationProperties.Name="{Binding Text}">
                   <Border Width="10" Height="10" CornerRadius="5" VerticalAlignment="Center" c:ThemeBrush.Background="{Binding BrushKey}" />
                   <TextBlock Grid.Column="1" Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </Grid>

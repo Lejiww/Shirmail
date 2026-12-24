@@ -34,6 +34,13 @@ public sealed partial class PhoneShellView : UserControl
         DialogFit.FillsScreen = true;
         PhonePages.Install();
         InitializeComponent();
+        ListFoot.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+            {
+                KeepComposeButtonClear();
+            }
+        };
         // A keyboard plugged into the phone: the shortcuts of the list, as set on a computer (the on-screen keyboard
         // only types in fields, which keep every character).
         Shirmail.Desktop.Shortcuts.ShortcutInput.Attach(MessageList, () => (DataContext as ShellViewModel)?.Shortcuts, () => DataContext,
@@ -82,6 +89,10 @@ public sealed partial class PhoneShellView : UserControl
             }
         }, RoutingStrategies.Bubble);
         AddHandler(PointerPressedEvent, (_, _) => _holdOpenedMenu = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // What is prepared ahead waits until the fingers and the list are still.
+        AddHandler(PointerPressedEvent, (_, _) => NoteMovement(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, _) => NoteMovement(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => NoteMovement(), handledEventsToo: true);
         AddHandler(PointerReleasedEvent, (_, e) =>
         {
             if (_holdOpenedMenu)
@@ -109,6 +120,17 @@ public sealed partial class PhoneShellView : UserControl
                 BringFocusedIntoView();
             }
         }, RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    /// <summary>The button of a new message goes above what the list says at its foot (what can be undone, a first download): it would cover it.</summary>
+    private void KeepComposeButtonClear()
+    {
+        ComposeFab.ClearValue(MarginProperty);
+        if (ListFoot.Bounds.Height > 0)
+        {
+            var usual = ComposeFab.Margin;
+            ComposeFab.Margin = new Thickness(usual.Left, usual.Top, usual.Right, usual.Bottom + ListFoot.Bounds.Height);
+        }
     }
 
     public bool IsDrawerOpen => Drawer.IsVisible;
@@ -141,6 +163,8 @@ public sealed partial class PhoneShellView : UserControl
 
             ApplyBarColor();
         }
+
+        PrepareSettingsSoon();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -447,7 +471,8 @@ public sealed partial class PhoneShellView : UserControl
     /// <summary>A page with steps (welcome, settings) goes one step back first; then the page closes.</summary>
     private void GoBackInOverlay(ShellViewModel shell)
     {
-        if (OverlayHost.GetVisualDescendants().OfType<IStepBack>().FirstOrDefault() is { } steps && steps.GoBack())
+        // The settings stay in the view behind the other pages: the page in sight is the one that goes back.
+        if (OverlayHost.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c is IStepBack && c.IsEffectivelyVisible) is IStepBack steps && steps.GoBack())
         {
             return;
         }
@@ -511,6 +536,8 @@ public sealed partial class PhoneShellView : UserControl
         }
 
         UpdateLayers();
+        ShowOverlay();
+        PrepareSettingsSoon();
         if (_topLevel is not null)
         {
             _topLevel.DataContext = shell;
@@ -548,7 +575,13 @@ public sealed partial class PhoneShellView : UserControl
 
         if (e.PropertyName is nameof(ShellViewModel.Overlay))
         {
-            UpdateOverlayChrome();
+            ShowOverlay();
+            PrepareSettingsSoon();
+        }
+
+        if (e.PropertyName is nameof(ShellViewModel.ReadySettings) or nameof(ShellViewModel.IsStarting))
+        {
+            PrepareSettingsSoon();
         }
 
         if (e.PropertyName is nameof(ShellViewModel.Overlay) or nameof(ShellViewModel.IsCalendarShown) or nameof(ShellViewModel.CurrentAccount))
@@ -565,13 +598,24 @@ public sealed partial class PhoneShellView : UserControl
         }
     }
 
-    /// <summary>A page gets the Back arrow; a short question is a dialog over a scrim; the welcome has its own steps.</summary>
-    private void UpdateOverlayChrome()
+    /// <summary>
+    /// The page asked for: the settings as kept ready, any other one built now. A page gets the Back arrow; a short
+    /// question is a dialog over a scrim; the welcome has its own steps.
+    /// </summary>
+    private void ShowOverlay()
     {
         var overlay = _shell?.Overlay;
         var alert = PhonePages.IsAlert(overlay);
+        if (overlay is SettingsViewModel settings)
+        {
+            FillSettingsPage(settings);
+        }
+
+        // Nothing over the list: the host is hidden as a whole, and the settings in it stay as laid out.
+        SettingsHost.IsVisible = overlay is null or SettingsViewModel;
+        OverlayContent.Content = overlay is null or SettingsViewModel ? null : BuildPage(overlay, alert);
         OverlayHost.Classes.Set("alert", alert);
-        OverlayBar.IsVisible = overlay is not null && !alert && overlay is not WelcomeViewModel;
+        OverlayBar.IsVisible = !alert && overlay is not WelcomeViewModel;
     }
 
     private void OnMailboxChanged(object? sender, PropertyChangedEventArgs e)

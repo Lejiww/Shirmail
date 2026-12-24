@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "Mail check",
   "phone.watch.text": {
-    "one": "Checking for new mail every minute",
-    "other": "Checking for new mail every {count} minutes"
+    "one": "Listening for new mail, with a check every minute",
+    "other": "Listening for new mail, with a check every {count} minutes"
   },
   "settings.notifications.enabled.title": "New mail notifications",
   "settings.notifications.enabled.text": "A notification when a message arrives while Shirmail is in the background.",
@@ -741,7 +741,7 @@
   "schedule.error.past": "This time has already passed. Choose a later one.",
   "schedule.explain.wait": "Until then, it waits in the Outbox as a scheduled draft: you can open it, change it, send it at once or delete it.",
   "schedule.explain.open": "Shirmail sends it from this computer, so Shirmail must be open at that time. If it is closed, the message leaves as soon as you open Shirmail again.",
-  "schedule.explain.open.phone": "Shirmail sends it from this phone, so Shirmail must be open at that time. If it is closed, the message leaves as soon as you open Shirmail again.",
+  "schedule.explain.open.phone": "Shirmail sends it from this phone, even while you use another app. If the phone is off or has no network at that time, the message leaves as soon as it can.",
   "schedule.confirm": "Schedule",
   "compose.templates": "Templates",
   "compose.templates.empty": "No template yet. Write a message, then choose “Save as template”, or create one in “Manage templates”.",
@@ -1084,7 +1084,7 @@
   "snooze.summary": "They will come back on {when}, unread.",
   "snooze.explain.wait": "Until then, they leave the list. They come back unread, so they stand out.",
   "snooze.explain.open": "This happens on this computer: your provider's webmail keeps showing them. If Shirmail is closed at that time, they come back as soon as you open it.",
-  "snooze.explain.open.phone": "This happens on this phone: your provider's webmail keeps showing them. If Shirmail is closed at that time, they come back as soon as you open it.",
+  "snooze.explain.open.phone": "This happens on this phone, even while you use another app: your provider's webmail keeps showing them. If the phone is off at that time, they come back once it is on again.",
   "snooze.done": "Snoozed until {when}.",
   "snooze.unlessReplied": "Only if nobody has replied by then",
   "snooze.unlessReplied.text": "If someone else writes in the conversation before that time, the messages simply come back to their list: no reminder.",

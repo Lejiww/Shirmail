@@ -5,7 +5,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:v="clr-namespace:Shirmail.Desktop.Views"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
              x:Class="Shirmail.Desktop.Views.AddAccountView"
              x:DataType="vm:AddAccountViewModel">
@@ -90,7 +92,7 @@
             </StackPanel>
             <StackPanel Classes="reveal" IsVisible="{Binding IsPasswordNeeded}">
               <TextBlock Classes="fieldLabel" Text="{l:Tr account.field.password}" />
-              <TextBox Name="PasswordBox" Classes="field" Classes.error="{Binding IsPasswordRejected}" Text="{Binding Password}" PasswordChar="•" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
+              <c:PasswordField Name="PasswordBox" Classes="field" Classes.error="{Binding IsPasswordRejected}" Text="{Binding Password}" TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
                        RevealPassword="{Binding IsPasswordVisible}"
                        AutomationProperties.Name="{l:Tr account.field.password}">
                 <TextBox.InnerLeftContent>
@@ -104,7 +106,7 @@
                                 ToolTip.Tip="{l:Tr account.field.password.show}"
                                 Content="{ui:Icon Show, SizeKey=Size.Icon.Small}" />
                 </TextBox.InnerRightContent>
-              </TextBox>
+              </c:PasswordField>
               <TextBlock Name="PasswordRejected" Classes="caption error reveal" TextWrapping="Wrap" Margin="2,6,0,0"
                          IsVisible="{Binding IsPasswordRejected}" Text="{Binding PasswordRejectedText}" />
             </StackPanel>
@@ -214,28 +216,8 @@
           </Border>
 
           <!-- Untrusted certificates: explicit, per-certificate decision -->
-          <ItemsControl Name="CertificatePrompts" ItemsSource="{Binding CertificatePrompts}" IsVisible="{Binding HasCertificatePrompts}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:CertificatePromptViewModel">
-                <Border BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
-                        Padding="16,12" Margin="0,0,0,12">
-                  <StackPanel Spacing="8">
-                    <Grid ColumnDefinitions="Auto,*">
-                      <ContentControl Content="{ui:Icon Warning, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Top" Margin="0,0,10,0" />
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    </Grid>
-                    <SelectableTextBlock Classes="secondary" Text="{Binding Details}" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="{l:Tr account.cert.fingerprint}" />
-                    <SelectableTextBlock Text="{Binding Fingerprint}" FontFamily="Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="{DynamicResource FontSize.Caption}" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="{l:Tr account.cert.warning}" TextWrapping="Wrap" />
-                    <CheckBox IsChecked="{Binding IsTrusted}">
-                      <TextBlock Text="{l:Tr account.cert.trust}" TextWrapping="Wrap" />
-                    </CheckBox>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <v:CertificatePromptsView Name="CertificatePrompts" DataContext="{Binding CertificatePrompts}"
+                                    IsVisible="{Binding $parent[UserControl].((vm:AddAccountViewModel)DataContext).HasCertificatePrompts}" />
 
           <!-- Technical settings, behind the gear -->
           <StackPanel Name="SettingsSection" Classes="reveal" Spacing="16" IsVisible="{Binding IsSettingsVisible}">

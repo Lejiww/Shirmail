@@ -78,6 +78,8 @@ public sealed partial class ShellViewModel
         var options = DownloadOptions;
         var running = Task.Run(async () =>
         {
+            // Out of sight, the device would fall asleep in the middle.
+            using var awake = _services.Awake.Hold(WatchInbox.LongestWork);
             try
             {
                 await _services.Mail.PrefetchInboxAsync(accountId, options, token);
@@ -178,6 +180,63 @@ public sealed partial class ShellViewModel
         MarkCheckEnded();
     }
 
+    /// <summary>
+    /// The device slept, its timers stopped, and the system woke it up: what is due is done now (reminders, snoozed and
+    /// scheduled messages, connections to renew), then the mail is checked when asked for.
+    /// </summary>
+    public async Task CatchUpAsync(bool checksMail, CancellationToken cancellationToken)
+    {
+        _services.Watch.Renew(all: false);
+        await RunPassAsync("reminders", () => CheckRemindersAsync(cancellationToken), cancellationToken);
+        await RunPassAsync("snoozed", () => WakeSnoozedAsync(cancellationToken), cancellationToken);
+        await RunPassAsync("scheduled", () => SendScheduledAsync(cancellationToken), cancellationToken);
+        if (!checksMail)
+        {
+            return;
+        }
+
+        await RunPassAsync("sync", () => CheckMailAsync(cancellationToken), cancellationToken);
+        if (IsCalendarSyncDue)
+        {
+            await RunPassAsync("calendar", () => SyncCalendarsAsync(cancellationToken), cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// How long the device may sleep before something kept for later is due (a reminder, a snoozed or scheduled message, a
+    /// connection to renew), at most <paramref name="atMost"/>.
+    /// </summary>
+    public async Task<TimeSpan> UntilNextDueAsync(TimeSpan atMost, CancellationToken cancellationToken)
+    {
+        var now = _services.Time.GetUtcNow();
+        var next = now + atMost;
+        if (_services.Watch.UntilNextRenewal() is { } renewal)
+        {
+            Earlier(now + renewal);
+        }
+
+        Earlier(await _services.Send.NextScheduledAsync(cancellationToken));
+        if (_services.Snooze is { } snooze)
+        {
+            Earlier(await snooze.NextAsync(cancellationToken));
+        }
+
+        if (_services.Calendar?.Reminders is { } reminders)
+        {
+            Earlier(await reminders.NextAsync(next, cancellationToken));
+        }
+
+        return next > now ? next - now : TimeSpan.Zero;
+
+        void Earlier(DateTimeOffset? due)
+        {
+            if (due < next)
+            {
+                next = due.Value;
+            }
+        }
+    }
+
     // When the last automatic check of every account ended (ticks of the shell's clock, 0: none yet).
     private long _lastCheckEnded;
 
@@ -246,6 +305,8 @@ public sealed partial class ShellViewModel
         // Network back: wake the synchronization loop right away (raised on a thread of the system).
         Volatile.Write(ref _consecutiveFailures, 0);
         Volatile.Read(ref _wakeSignal).TrySetResult();
+        // The connections waiting for new mail belong to the network that is gone.
+        _services.Watch.Renew(all: true);
     }
 
     /// <summary>Waits for the next automatic pass, or less when the network comes back (then true).</summary>
@@ -287,6 +348,12 @@ public sealed partial class ShellViewModel
             {
                 try
                 {
+                    if ((await _services.Mail.GetArrivalsAsync(account, 0, token)).Keys.Count > 0)
+                    {
+                        // Read but not told: the pass that read them was stopped before its end.
+                        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => SyncInboxAsync(account, token));
+                    }
+
                     await _services.Watch.RunAsync(
                         account,
                         ct => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => SyncInboxAsync(account, ct)),
@@ -314,11 +381,12 @@ public sealed partial class ShellViewModel
     }
 
     /// <summary>The server announced a change in the INBOX of an account: synchronize it and refresh what is shown.</summary>
-    internal async Task SyncInboxAsync(AccountId accountId, CancellationToken cancellationToken)
+    /// <returns>Whether the server could be read.</returns>
+    internal async Task<bool> SyncInboxAsync(AccountId accountId, CancellationToken cancellationToken)
     {
         if (Accounts.FirstOrDefault(a => a.Account.Id == accountId) is not { } item)
         {
-            return;
+            return true;
         }
 
         // The same sorting as every pass: blocked senders, rules and clean-up apply before anything is notified.
@@ -327,13 +395,19 @@ public sealed partial class ShellViewModel
         RecordHealth(accountId, report);
         if (Mailbox is { } mailbox && (mailbox.Account.Id == accountId || mailbox.IsUnified))
         {
-            ApplyReport(report);
+            if (!SyncNowCommand.IsRunning)
+            {
+                // Beside a pass still running, the indicator stays the one of that pass.
+                ApplyReport(report);
+            }
+
             await mailbox.RefreshFromCacheAsync(cancellationToken);
         }
 
         await RefreshAccountCountersAsync(cancellationToken);
         await NotifyNewMessagesAsync(item.Account, sorted, cancellationToken);
         Prefetch(accountId);
+        return report.Succeeded;
     }
 
     private void StartAutoSync()
@@ -365,7 +439,19 @@ public sealed partial class ShellViewModel
 
                 try
                 {
-                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => SyncNowCommand.CanExecute(null) ? SyncNowCommand.ExecuteAsync(null) : Task.CompletedTask);
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                    {
+                        if (networkBack && SyncNowCommand.ExecutionTask is { IsCompleted: false } ending)
+                        {
+                            // A pass begun on the former network ends without an answer: another one follows it.
+                            await ending;
+                        }
+
+                        if (SyncNowCommand.CanExecute(null))
+                        {
+                            await SyncNowCommand.ExecuteAsync(null);
+                        }
+                    });
                     await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => SyncOtherAccountsAsync(token));
                     MarkCheckEnded();
                 }

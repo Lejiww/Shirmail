@@ -63,6 +63,8 @@ public sealed partial class ShellViewModel : ICalendarHost
     public static readonly TimeSpan CalendarChangeDelay = TimeSpan.FromSeconds(3);
 
     private DateTimeOffset _lastCalendarSync = DateTimeOffset.MinValue;
+
+    private bool IsCalendarSyncDue => _services.Time.GetUtcNow() - _lastCalendarSync >= CalendarSyncInterval;
     private bool _calendarSyncScheduled;
     private readonly HashSet<Domain.Accounts.AccountId> _calendarProblemsShown = [];
 
@@ -225,7 +227,7 @@ public sealed partial class ShellViewModel : ICalendarHost
                 {
                     // Each pass on its own: a failed check or synchronization never stops the reminders.
                     await RunPassAsync("reminders", () => CheckRemindersAsync(token), token);
-                    if (_services.Time.GetUtcNow() - _lastCalendarSync >= CalendarSyncInterval)
+                    if (IsCalendarSyncDue)
                     {
                         await RunPassAsync("calendar", () => SyncCalendarsAsync(token), token);
                     }

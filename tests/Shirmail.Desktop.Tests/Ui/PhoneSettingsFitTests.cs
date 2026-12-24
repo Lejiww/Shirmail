@@ -2,12 +2,15 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Shirmail.Application.Accounts;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Domain.Accounts;
 using Shirmail.Mobile.Views;
 
 namespace Shirmail.Desktop.Tests.Ui;
@@ -26,9 +29,9 @@ public sealed class PhoneSettingsFitTests
 
     private const string LongName = "Camille Bertrand-Lefèvre";
 
-    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(string language, double textScale = 1)
+    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(string language, double textScale = 1, IMailServerProbe? probe = null)
     {
-        var harness = new UiHarness(language, AppTheme.Light, server: ShowcaseScreenshotTests.Mailbox(UiHarness.Now));
+        var harness = new UiHarness(language, AppTheme.Light, probe, ShowcaseScreenshotTests.Mailbox(UiHarness.Now));
         harness.Localizer.DeviceVariant = "phone";
         harness.Localizer.HidesKeyboardShortcuts = true;
         DeviceTraits.IsPhone = true;
@@ -178,21 +181,99 @@ public sealed class PhoneSettingsFitTests
         Report(harness, name, "account", problems);
     }
 
+    /// <summary>A server that refuses, on a phone: the page goes to its answer, and why nothing was saved is read whole.</summary>
     [AvaloniaTheory(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
-    [InlineData("en")]
-    [InlineData("fr")]
-    public void Phone_pages_opened_from_the_settings_fit_the_screen(string language)
+    [InlineData("en", 1.0)]
+    [InlineData("fr", 1.3)]
+    [InlineData("de", 1.0)]
+    [InlineData("pl", 1.3)]
+    public void Phone_connection_refused_fits_the_screen(string language, double textScale)
     {
-        var (harness, shell, window) = Open(language);
+        var certificate = new ServerCertificateInfo("CN=mail.example.org", "CN=mail.example.org", UiHarness.Now.AddDays(-1), UiHarness.Now.AddYears(1), new string('B', 64));
+        var (harness, shell, window) = Open(language, textScale, new ScriptedProbe(ProbeOutcome.CertificateRejected, ProbeOutcome.Success, certificate));
         using var _ = harness;
         var problems = new List<string>();
+        var name = textScale > 1 ? $"{language}-large" : language;
 
-        void Page(string name, Action open)
+        // From the list of sections: the failure opens the page that explains it.
+        UiHarness.Run(() => shell.OpenAccountSettingsAsync(shell.Accounts[^1].Account.Id, AccountSettingsSection.Connection));
+        var dialog = Assert.IsType<AccountSettingsViewModel>(shell.Overlay);
+        dialog.UserName = "someone.else";
+        UiHarness.Run(() => dialog.SaveCommand.ExecuteAsync(null));
+        UiHarness.Settle(200);
+        Assert.Single(dialog.CertificatePrompts);
+        var pages = UiHarness.Find<ScrollViewer>(window, "AccountSettingsPages");
+        Assert.True(pages.IsEffectivelyVisible);
+        var prompts = UiHarness.Find<Control>(window, "AccountCertificatePrompts");
+        var top = prompts.TranslatePoint(default, pages)!.Value.Y;
+        Assert.True(top < pages.Bounds.Height && top + prompts.Bounds.Height > 0, $"the certificate is out of sight: {top}");
+        UiHarness.Capture(window, $"phone-fit-{name}-account-refused-shown");
+
+        var status = UiHarness.Find<TextBlock>(window, "AccountSettingsStatus");
+        var buttons = UiHarness.Find<Control>(window, "AccountSettingsButtons");
+        Assert.True(status.TranslatePoint(new Point(0, status.Bounds.Height), window)!.Value.Y <= buttons.TranslatePoint(default, window)!.Value.Y + 0.5);
+        Check(window, $"phone-fit-{name}-account-refused", problems);
+        window.Close();
+        Report(harness, name, "refused", problems);
+    }
+
+    /// <summary>When to see a message again: each choice says its name and its time in full.</summary>
+    [AvaloniaTheory(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    [InlineData("en", 1.0)]
+    [InlineData("fr", 1.3)]
+    [InlineData("de", 1.3)]
+    [InlineData("es", 1.0)]
+    [InlineData("it", 1.0)]
+    [InlineData("pt-BR", 1.0)]
+    [InlineData("nl", 1.0)]
+    [InlineData("pl", 1.3)]
+    public void Phone_choices_of_a_time_fit_the_screen(string language, double textScale)
+    {
+        var (harness, shell, window) = Open(language, textScale);
+        using var _ = harness;
+        var problems = new List<string>();
+        var name = textScale > 1 ? $"{language}-large" : language;
+        shell.Mailbox!.SelectedMessage = shell.Mailbox.Messages[0];
+        UiHarness.WaitUntil(() => shell.Mailbox.Reading.IsLoaded, "message loaded");
+        var snoozing = shell.SnoozeCommand.ExecuteAsync(null);
+        UiHarness.WaitUntil(() => shell.Overlay is ScheduleSendViewModel, "the choices");
+        UiHarness.Settle(300);
+        Assert.True(UiHarness.Find<Border>(window, "ScheduleCard").CornerRadius.TopLeft > 0);
+        Check(window, $"phone-fit-{name}-snooze", problems);
+        ((ScheduleSendViewModel)shell.Overlay!).ChooseCustomCommand.Execute(null);
+        UiHarness.Settle(300);
+        Check(window, $"phone-fit-{name}-snooze-custom", problems);
+        shell.CloseOverlayCommand.Execute(null);
+        UiHarness.Run(() => snoozing);
+        window.Close();
+        Report(harness, name, "snooze", problems);
+    }
+
+    [AvaloniaTheory(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    [InlineData("en", 1.0)]
+    [InlineData("fr", 1.0)]
+    [InlineData("fr", 1.3)]
+    [InlineData("de", 1.0)]
+    [InlineData("de", 1.3)]
+    [InlineData("es", 1.0)]
+    [InlineData("it", 1.0)]
+    [InlineData("pt-BR", 1.0)]
+    [InlineData("nl", 1.0)]
+    [InlineData("pl", 1.0)]
+    [InlineData("pl", 1.3)]
+    public void Phone_pages_opened_from_the_settings_fit_the_screen(string language, double textScale)
+    {
+        var (harness, shell, window) = Open(language, textScale);
+        using var _ = harness;
+        var problems = new List<string>();
+        var name = textScale > 1 ? $"{language}-large" : language;
+
+        void Page(string page, Action open)
         {
             open();
-            UiHarness.WaitUntil(() => shell.Overlay is not null, name);
+            UiHarness.WaitUntil(() => shell.Overlay is not null, page);
             UiHarness.Settle(300);
-            Check(window, $"phone-fit-{language}-{name}", problems);
+            Check(window, $"phone-fit-{name}-{page}", problems);
             shell.CloseOverlayCommand.Execute(null);
             UiHarness.Pump();
         }
@@ -203,6 +284,6 @@ public sealed class PhoneSettingsFitTests
         Page("cleanup", () => shell.OpenCleanupCommand.Execute(null));
 
         window.Close();
-        Report(harness, language, "pages", problems);
+        Report(harness, name, "pages", problems);
     }
 }

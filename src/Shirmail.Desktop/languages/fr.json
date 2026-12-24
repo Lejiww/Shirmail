@@ -294,7 +294,7 @@
   "settings.backup.text": "L’apparence, les notifications, la confidentialité et vos autres choix des Paramètres. Aucun compte, aucun mot de passe et aucun message n’entre dans le fichier.",
   "settings.backup.accounts.heading": "Emporter vos comptes sur un autre appareil",
   "settings.backup.accounts.text": "Vos comptes avec leurs mots de passe et leurs connexions, dans un fichier chiffré par une phrase secrète de votre choix. La restauration ajoute les comptes du fichier qui ne sont pas encore ici ; un compte déjà présent n'est jamais modifié. Les messages ne sont pas dans le fichier : ils sont téléchargés à nouveau depuis vos fournisseurs.",
-  "settings.backup.accounts.passphrase": "Phrase secrète du fichier de comptes",
+  "settings.backup.accounts.passphrase": "Phrase secrète du fichier",
   "settings.backup.accounts.passphrase.hint": "Au moins 8 caractères pour enregistrer. La phrase secrète n'est conservée nulle part : sans elle, le fichier ne peut pas être ouvert.",
   "settings.backup.accounts.save": "Enregistrer les comptes…",
   "settings.backup.accounts.restore": "Restaurer des comptes…",
@@ -428,8 +428,8 @@
   },
   "phone.watch.channel": "Relève du courrier",
   "phone.watch.text": {
-    "one": "Relève du courrier toutes les minutes",
-    "other": "Relève du courrier toutes les {count} minutes"
+    "one": "À l’écoute du nouveau courrier, avec une relève toutes les minutes",
+    "other": "À l’écoute du nouveau courrier, avec une relève toutes les {count} minutes"
   },
   "settings.notifications.enabled.title": "Notifications de nouveau courrier",
   "settings.notifications.enabled.text": "Une notification quand un message arrive alors que Shirmail est en arrière-plan.",
@@ -742,7 +742,7 @@
   "schedule.error.past": "Cette heure est déjà passée. Choisissez-en une plus tardive.",
   "schedule.explain.wait": "D'ici là, il attend dans la boîte d'envoi comme brouillon programmé : vous pouvez l'ouvrir, le modifier, l'envoyer tout de suite ou le supprimer.",
   "schedule.explain.open": "Shirmail l'envoie depuis cet ordinateur : Shirmail doit donc être ouvert à ce moment-là. S'il est fermé, le message part dès que vous rouvrez Shirmail.",
-  "schedule.explain.open.phone": "Shirmail l'envoie depuis ce téléphone : Shirmail doit donc être ouvert à ce moment-là. S'il est fermé, le message part dès que vous rouvrez Shirmail.",
+  "schedule.explain.open.phone": "Shirmail l'envoie depuis ce téléphone, même pendant que vous utilisez une autre application. Si le téléphone est éteint ou sans réseau à ce moment-là, le message part dès que possible.",
   "schedule.confirm": "Programmer",
   "compose.templates": "Modèles",
   "compose.templates.empty": "Aucun modèle pour l'instant. Écrivez un message puis choisissez « Enregistrer comme modèle », ou créez-en un dans « Gérer les modèles ».",
@@ -1085,7 +1085,7 @@
   "snooze.summary": "Ils reviendront le {when}, non lus.",
   "snooze.explain.wait": "D'ici là, ils quittent la liste. Ils reviennent non lus, pour qu'on les remarque.",
   "snooze.explain.open": "Cela se passe sur cet ordinateur : le webmail de votre fournisseur continue de les montrer. Si Shirmail est fermé à ce moment-là, ils reviennent dès que vous l'ouvrez.",
-  "snooze.explain.open.phone": "Cela se passe sur ce téléphone : le webmail de votre fournisseur continue de les montrer. Si Shirmail est fermé à ce moment-là, ils reviennent dès que vous l'ouvrez.",
+  "snooze.explain.open.phone": "Cela se passe sur ce téléphone, même pendant que vous utilisez une autre application : le webmail de votre fournisseur continue de les montrer. Si le téléphone est éteint à ce moment-là, ils reviennent une fois qu'il est rallumé.",
   "snooze.done": "Mis de côté jusqu'au {when}.",
   "snooze.unlessReplied": "Seulement si personne n’a répondu d’ici là",
   "snooze.unlessReplied.text": "Si quelqu’un d’autre écrit dans la conversation avant cette date, les messages reviennent simplement dans leur liste : pas de rappel.",

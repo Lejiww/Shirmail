@@ -181,10 +181,11 @@ public interface IImapSession : IImapWriter, IAsyncDisposable
     Task<IReadOnlyList<AttachmentInfo>> FetchAttachmentsAsync(uint uid, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Opens INBOX and waits (IMAP IDLE, renewed every <paramref name="renewEvery"/>) until the server
-    /// reports a new, removed or changed message. Returns at once when the server has no IDLE.
+    /// Opens INBOX and waits (IMAP IDLE) until the server reports a new, removed or changed message, or until the wait
+    /// is to be renewed: the connection has then just answered. Returns at once when the server has no IDLE, or when
+    /// the inbox has already moved on from <see cref="InboxWatch.Known"/>.
     /// </summary>
-    Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken);
+    Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken);
 
     /// <summary>
     /// Selects a folder to read messages from it (contents, attachments) and returns its UIDVALIDITY;
@@ -201,7 +202,29 @@ public enum InboxChange
 {
     Changed,
     Unsupported,
+
+    /// <summary>Nothing new, and the connection still answers: the wait begins again.</summary>
+    None,
 }
+
+/// <summary>How far an inbox is: its UIDVALIDITY, and the UID its next message will have.</summary>
+public sealed record InboxMark(uint UidValidity, uint UidNext);
+
+/// <summary>A wait for the changes of INBOX: how long at most, and the inbox as already known (null: not known).</summary>
+public sealed record InboxWatch(TimeSpan RenewEvery, InboxMark? Known = null)
+{
+    /// <summary>Ends the wait early, to renew it.</summary>
+    public CancellationToken Renew { get; init; }
+
+    /// <summary>Called just before the server is waited for.</summary>
+    public Action? Waiting { get; init; }
+
+    /// <summary>Called as soon as the wait ends, on any thread, before the server has confirmed it.</summary>
+    public Action? Woken { get; init; }
+}
+
+/// <summary>How a wait ended; <see cref="Inbox"/> is the inbox as it was found when the wait began.</summary>
+public readonly record struct InboxWait(InboxChange Change, InboxMark? Inbox = null);
 
 public interface IImapSessionFactory
 {
@@ -245,6 +268,16 @@ public interface IMailStore
     /// messages are upserted by (folder, UIDVALIDITY, UID), flags updated, missing UIDs removed.
     /// </summary>
     Task ApplySyncAsync(FolderSyncBatch batch, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The new messages of the inbox of an account the user was not told about (<see cref="FolderSyncBatch.NewFrom"/>),
+    /// with at most <paramref name="limit"/> of them to name. They stay so until <see cref="ForgetArrivalsAsync"/>.
+    /// <paramref name="among"/>: these messages only (null: all).
+    /// </summary>
+    Task<Arrivals> GetArrivalsAsync(AccountId accountId, int limit, CancellationToken cancellationToken, IReadOnlyCollection<MessageKey>? among = null);
+
+    /// <summary>The user was told about these messages, or must not be.</summary>
+    Task ForgetArrivalsAsync(IReadOnlyCollection<MessageKey> messages, CancellationToken cancellationToken);
 
     /// <summary>One page of the messages of a folder, newest first; <paramref name="unreadOnly"/> keeps unread messages only.</summary>
     Task<IReadOnlyList<MessageSummary>> GetMessagesAsync(FolderId folderId, int offset, int limit, bool unreadOnly, CancellationToken cancellationToken, MessageOrder order = MessageOrder.Newest);
@@ -342,6 +375,9 @@ public interface IMailStore
     /// </summary>
     Task<IReadOnlyList<(AccountId AccountId, MessageKey Key, bool Answered)>> GetDueSnoozesAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>When the next snoozed message comes back, of any account (null: none is snoozed).</summary>
+    Task<DateTimeOffset?> GetNextSnoozeAsync(CancellationToken cancellationToken);
+
     Task<MessageSummary?> GetMessageAsync(MessageKey key, CancellationToken cancellationToken);
 
     /// <summary>
@@ -422,7 +458,20 @@ public readonly record struct ListCursor(DateTimeOffset Date, MessageKey Key)
 /// What the cache holds of a folder. <paramref name="FlagsModSeq"/> is the server's modification sequence up to
 /// which the flags of the whole window are known (0: unknown), the starting point of the next CHANGEDSINCE.
 /// </summary>
-public sealed record FolderSyncState(uint UidValidity, uint MaxUid, uint MinUid, int CachedCount, ulong FlagsModSeq = 0);
+public sealed record FolderSyncState(uint UidValidity, uint MaxUid, uint MinUid, int CachedCount, ulong FlagsModSeq = 0)
+{
+    /// <summary>Every message below this UID was read by a synchronization, even if none of them is left (0: not known).</summary>
+    public uint ReadUpTo { get; init; }
+}
+
+/// <summary>
+/// New messages to tell the user about: those still in the inbox, unread and not snoozed are counted, and the newest of
+/// them given; <see cref="Keys"/> lists them all, with those that need no telling any more.
+/// </summary>
+public sealed record Arrivals(int Count, IReadOnlyList<MessageSummary> Newest, IReadOnlyList<MessageKey> Keys)
+{
+    public static Arrivals None { get; } = new(0, [], []);
+}
 
 /// <summary>
 /// Result of one pass over a folder. <see cref="KnownWindow"/>, when present, lists the flags of
@@ -443,6 +492,15 @@ public sealed record FolderSyncBatch(
 
     /// <summary>The flags of the whole window are known as of this modification sequence (see <see cref="FolderSyncState.FlagsModSeq"/>).</summary>
     public ulong? FlagsModSeq { get; init; }
+
+    /// <summary>
+    /// Every message below this UID has now been read, by this pass or an earlier one: saved as
+    /// <see cref="FolderSyncState.ReadUpTo"/>. Null: the pass did not look for new messages.
+    /// </summary>
+    public uint? ReadUpTo { get; init; }
+
+    /// <summary>In an inbox, the unread messages from this UID on are new mail to tell the user about (null: none is).</summary>
+    public uint? NewFrom { get; init; }
 
     /// <summary>
     /// The value of <see cref="IMailStore.LocalChangesOf"/> from before the server was asked. When the folder was changed

@@ -239,17 +239,28 @@ public sealed partial class ShellViewModel
         _services.Notifier.KeepSources([.. accounts.Where(a => a.Notifications is not null).Select(a => a.Id)]);
         await ShowAccountPicturesAsync(cancellationToken);
 
-        // Settings open meanwhile list the accounts too: one added or removed appears or goes there as well.
-        if (OpenedSettings?.AccountsSection is { } listed)
+        // Settings open or kept ready meanwhile list the accounts too: one added or removed appears or goes there as well.
+        if ((OpenedSettings ?? ReadySettings)?.AccountsSection is { } listed)
         {
             await listed.LoadAsync(cancellationToken);
         }
 
-        if (_autoSync is not null)
+        try
         {
-            StartWatchers();
+            await ShowReloadedAccountsAsync(accounts, select, cancellationToken);
         }
+        finally
+        {
+            // Once the account shown was read: a watch that begins earlier would read it a second time beside it.
+            if (_autoSync is not null)
+            {
+                StartWatchers();
+            }
+        }
+    }
 
+    private async Task ShowReloadedAccountsAsync(IReadOnlyList<Account> accounts, AccountId? select, CancellationToken cancellationToken)
+    {
         await RefreshAccountCountersAsync(cancellationToken);
 
         var target = accounts.FirstOrDefault(a => a.Id == select) ?? accounts.FirstOrDefault(a => a.Id == Mailbox?.Account.Id) ?? (accounts.Count > 0 ? accounts[0] : null);

@@ -77,6 +77,13 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         _oauth = oauth;
         _feedback = feedback;
         _localizer = localizer;
+        CertificatePrompts = new CertificatePrompts(localizer);
+        CertificatePrompts.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasCertificatePrompts));
+            OnPropertyChanged(nameof(ConnectionChanged));
+            OnPropertyChanged(nameof(HasChanges));
+        };
         _changed = changed;
         CanManageSubscriptions = canManageSubscriptions;
         _pictures = pictures;
@@ -478,7 +485,17 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         || IncomingSecurity.Value != Account.Incoming.Security
         || !string.Equals(OutgoingHost.Trim(), Account.Outgoing.Host, StringComparison.OrdinalIgnoreCase)
         || ServerSettingsForm.ToPort(OutgoingPort) != Account.Outgoing.Port
-        || OutgoingSecurity.Value != Account.Outgoing.Security);
+        || OutgoingSecurity.Value != Account.Outgoing.Security
+        || CertificatePrompts.AnyTrusted);
+
+    /// <summary>What the servers were refused for: a server of one's own renews its certificate, and the user trusts the new one here.</summary>
+    public CertificatePrompts CertificatePrompts { get; }
+
+    public bool HasCertificatePrompts => CertificatePrompts.Count > 0;
+
+    partial void OnIncomingHostChanged(string value) => CertificatePrompts.Forget(ServerRole.Incoming);
+
+    partial void OnOutgoingHostChanged(string value) => CertificatePrompts.Forget(ServerRole.Outgoing);
 
     partial void OnIncomingSecurityChanged(OptionItem<TransportSecurity> oldValue, OptionItem<TransportSecurity> newValue) =>
         IncomingPort = ServerSettingsForm.SwapDefaultPort(ServerRole.Incoming, oldValue, newValue, IncomingPort);
@@ -636,8 +653,8 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
                 Connection = ConnectionChanged && _connection is not null
                     ? new AccountConnectionChange(
                         string.IsNullOrWhiteSpace(UserName) ? Account.EmailAddress : UserName,
-                        new ServerEndpoint(IncomingHost, ServerSettingsForm.ToPort(IncomingPort), IncomingSecurity.Value),
-                        new ServerEndpoint(OutgoingHost, ServerSettingsForm.ToPort(OutgoingPort), OutgoingSecurity.Value),
+                        IncomingServer,
+                        OutgoingServer,
                         NullIfEmpty(NewPassword))
                     : null,
                 CustomImage = _pendingCustomImage,
@@ -776,6 +793,7 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
             tab.Dispose();
         }
 
+        PreviewPicture = null; // the image of one of the choices, released just below
         foreach (var option in PictureOptions)
         {
             option.ReleaseImage();
@@ -789,8 +807,14 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         DisplayName ?? string.Empty,
         Account.EmailAddress,
         string.IsNullOrWhiteSpace(UserName) ? Account.EmailAddress : UserName.Trim(),
-        new ServerEndpoint(IncomingHost, ServerSettingsForm.ToPort(IncomingPort), IncomingSecurity.Value),
-        new ServerEndpoint(OutgoingHost, ServerSettingsForm.ToPort(OutgoingPort), OutgoingSecurity.Value));
+        IncomingServer,
+        OutgoingServer);
+
+    private ServerEndpoint IncomingServer => CertificatePrompts.Trusted(
+        ServerRole.Incoming, new ServerEndpoint(IncomingHost, ServerSettingsForm.ToPort(IncomingPort), IncomingSecurity.Value));
+
+    private ServerEndpoint OutgoingServer => CertificatePrompts.Trusted(
+        ServerRole.Outgoing, new ServerEndpoint(OutgoingHost, ServerSettingsForm.ToPort(OutgoingPort), OutgoingSecurity.Value));
 
     /// <summary>Fields back to the saved account.</summary>
     private void Reset(Account account)
@@ -813,6 +837,8 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         OutgoingHost = account.Outgoing.Host;
         OutgoingPort = account.Outgoing.Port;
         NewPassword = string.Empty;
+        CertificatePrompts.Forget(ServerRole.Incoming);
+        CertificatePrompts.Forget(ServerRole.Outgoing);
         PictureKind = account.Picture;
         UseGravatar = account.UseGravatar;
         _pendingCustomImage = null;
@@ -838,6 +864,8 @@ public sealed partial class AccountSettingsViewModel : ObservableObject, IDispos
         }
 
         (IncomingResultText, OutgoingResultText) = ServerSettingsForm.ResultTexts(check.Report, _localizer);
+        // Never asked for the servers of a provider: an unknown certificate there is not one of the user's own.
+        CertificatePrompts.Show(CanEditServers ? check.Report : null);
 
         TestState = check.Status switch
         {

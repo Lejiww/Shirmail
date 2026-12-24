@@ -74,16 +74,23 @@ public sealed partial class SynchronizeAccount
     private readonly OperationProcessor _operations;
     private readonly ILogger<SynchronizeAccount> _logger;
     private readonly AccountLocks _locks;
+    private readonly InboxMarks? _inboxes;
 
     /// <param name="locks">The account locks shared with the clean-up and the folder changes (<see cref="AccountLocks.Shared"/> by default).</param>
-    public SynchronizeAccount(MailAccess access, IMailStore store, OperationProcessor operations, ILogger<SynchronizeAccount> logger, AccountLocks? locks = null)
+    /// <param name="inboxes">Told how far each inbox was read, for those who watch it.</param>
+    public SynchronizeAccount(MailAccess access, IMailStore store, OperationProcessor operations, ILogger<SynchronizeAccount> logger, AccountLocks? locks = null, InboxMarks? inboxes = null)
     {
         _access = access;
         _store = store;
         _operations = operations;
         _logger = logger;
         _locks = locks ?? AccountLocks.Shared;
+        _inboxes = inboxes;
     }
+
+    /// <summary>The new messages of the inbox the user was not told about.</summary>
+    internal async Task<IReadOnlyList<MessageKey>> GetArrivalsAsync(AccountId accountId, CancellationToken cancellationToken) =>
+        (await _store.GetArrivalsAsync(accountId, 0, cancellationToken).ConfigureAwait(false)).Keys;
 
     public Task<SyncReport> ExecuteAsync(AccountId accountId, FolderId? folderId, CancellationToken cancellationToken) =>
         ExecuteAsync(accountId, folderId, null, cancellationToken);
@@ -103,10 +110,11 @@ public sealed partial class SynchronizeAccount
             var listed = await _access.RunAsync(accountId, async (account, session, ct) =>
             {
                 // Local intentions first, so the server state we read back already includes them.
-                await _operations.ApplyPendingAsync(account.Id, session, ct).ConfigureAwait(false);
+                // They are not cut short by a change of network: only the reading is.
+                await _operations.ApplyPendingAsync(account.Id, session, cancellationToken).ConfigureAwait(false);
                 folders = await _store.SaveFoldersAsync(account.Id, await session.ListFoldersAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                 return new SyncReport(SyncStatus.Success);
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, endsWithNetwork: true).ConfigureAwait(false);
             if (!listed.Succeeded)
             {
                 return listed;
@@ -127,7 +135,7 @@ public sealed partial class SynchronizeAccount
                     added = await SyncFolderAsync(session, target, progress, ct).ConfigureAwait(false);
                     await ThreadCachedMessagesAsync(session, target, ct).ConfigureAwait(false);
                     return new SyncReport(SyncStatus.Success);
-                }, cancellationToken));
+                }, cancellationToken, endsWithNetwork: true));
             }
 
             if (others.Count > 0)
@@ -136,7 +144,7 @@ public sealed partial class SynchronizeAccount
                 {
                     await UpdateCountsAsync(session, accountId, others, ct).ConfigureAwait(false);
                     return new SyncReport(SyncStatus.Success);
-                }, cancellationToken));
+                }, cancellationToken, endsWithNetwork: true));
             }
 
             // Conversations include the user's replies: Sent follows INBOX.
@@ -147,7 +155,7 @@ public sealed partial class SynchronizeAccount
                     await SyncFolderAsync(session, sent, null, ct).ConfigureAwait(false);
                     await ThreadCachedMessagesAsync(session, sent, ct).ConfigureAwait(false);
                     return new SyncReport(SyncStatus.Success);
-                }, cancellationToken));
+                }, cancellationToken, endsWithNetwork: true));
             }
 
             var reports = await Task.WhenAll(passes).ConfigureAwait(false);
@@ -299,7 +307,7 @@ public sealed partial class SynchronizeAccount
             var added = await SyncFolderAsync(session, folder, progress, ct).ConfigureAwait(false);
             await ThreadCachedMessagesAsync(session, folder, ct).ConfigureAwait(false);
             return new SyncReport(SyncStatus.Success, NewMessages: added);
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, endsWithNetwork: true).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -342,7 +350,11 @@ public sealed partial class SynchronizeAccount
         var waiting = await _operations.PendingAsync(folder.AccountId, cancellationToken).ConfigureAwait(false);
         var state = await _store.GetSyncStateAsync(folder.Id, cancellationToken).ConfigureAwait(false);
         var status = await session.OpenFolderAsync(folder.Path, cancellationToken).ConfigureAwait(false);
-        var continuing = state.CachedCount > 0 && state.UidValidity == status.UidValidity;
+        var sameMailbox = state.UidValidity == status.UidValidity;
+        var continuing = state.CachedCount > 0 && sameMailbox;
+
+        // New mail starts after what was read, even when nothing is left of it (an inbox the user empties).
+        uint? newFrom = continuing ? Math.Max(state.MaxUid + 1, state.ReadUpTo) : sameMailbox && state.ReadUpTo > 0 ? state.ReadUpTo : null;
 
         IReadOnlyList<uint> newUids;
         KnownWindow? window = null;
@@ -384,6 +396,9 @@ public sealed partial class SynchronizeAccount
             var all = status.Count == 0 ? [] : await session.SearchUidsAsync(1, uint.MaxValue, cancellationToken).ConfigureAwait(false);
             newUids = [.. all.OrderDescending().Take(InitialWindowSize)];
 
+            // Read once the last page is saved: an interrupted first download never takes older mail for new mail.
+            var readUpTo = ReadUpTo(status, newUids);
+
             // Saved page by page, newest first, a small page first so the list fills at once. The
             // cache stays the newest messages without a gap: an interrupted pass continues next time.
             var saved = 0;
@@ -392,18 +407,39 @@ public sealed partial class SynchronizeAccount
             {
                 var fetched = page.Length == 0 ? [] : await session.FetchMessagesAsync(page, cancellationToken).ConfigureAwait(false);
                 // Once the first page is on screen, its messages can be read or removed while the others arrive.
-                await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, fetched, null) { LocalChanges = saved == 0 ? null : localChanges }, cancellationToken).ConfigureAwait(false);
+                var batch = new FolderSyncBatch(folder.Id, status, fetched, null)
+                {
+                    LocalChanges = saved == 0 ? null : localChanges,
+                    ReadUpTo = saved + page.Length == newUids.Count ? readUpTo : null,
+                    NewFrom = newFrom,
+                };
+                await _store.ApplySyncAsync(batch, cancellationToken).ConfigureAwait(false);
                 saved += page.Length;
                 progress?.Report(new SyncProgress(SyncStep.MessagesSaved, folder.Id, saved, newUids.Count));
             }
 
-            return 0;
+            MarkRead(folder, status);
+            return CountFrom(newUids, newFrom);
         }
 
         var messages = await FetchInPagesAsync(session, newUids, cancellationToken).ConfigureAwait(false);
-        await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq, LocalChanges = localChanges }, cancellationToken).ConfigureAwait(false);
+        await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq, LocalChanges = localChanges, ReadUpTo = ReadUpTo(status, newUids), NewFrom = newFrom }, cancellationToken).ConfigureAwait(false);
         CountPass(folder.Id, incremental, flagsModSeq is not null);
-        return continuing ? messages.Count : 0;
+        MarkRead(folder, status);
+        return CountFrom([.. messages.Select(m => m.Uid)], newFrom);
+    }
+
+    /// <summary>The UID below which a pass has read everything: a message may have arrived after the folder was opened.</summary>
+    private static uint ReadUpTo(FolderStatus status, IReadOnlyList<uint> read) => Math.Max(status.UidNext, read.Count > 0 ? read.Max() + 1 : 0);
+
+    private static int CountFrom(IReadOnlyList<uint> uids, uint? from) => from is { } first ? uids.Count(uid => uid >= first) : 0;
+
+    private void MarkRead(MailFolder folder, FolderStatus status)
+    {
+        if (folder.Role == SpecialFolder.Inbox && status.UidNext > 0)
+        {
+            _inboxes?.Set(folder.AccountId, new InboxMark(status.UidValidity, status.UidNext));
+        }
     }
 
     /// <summary>Passes reading only the changed flags (CONDSTORE) between two passes reading the whole window.</summary>

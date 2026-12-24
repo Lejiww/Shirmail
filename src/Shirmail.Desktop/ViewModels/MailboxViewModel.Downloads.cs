@@ -116,6 +116,12 @@ public sealed partial class MailboxViewModel
             return;
         }
 
+        if (report.NewMessages > 0)
+        {
+            // New mail goes through a whole pass: the rules sort it, then it is told.
+            _feedback.RequestSync();
+        }
+
         if (IsShown(folder) && !token.IsCancellationRequested && !_disposed)
         {
             try

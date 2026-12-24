@@ -44,6 +44,9 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     // healthy connection goes back here after each operation and is reused once it answers NOOP.
     private readonly ConcurrentDictionary<AccountId, ConcurrentStack<(IImapSession Session, DateTimeOffset Returned)>> _idle = new();
 
+    // Ends with the network the connections were made on.
+    private CancellationTokenSource _network = new();
+
     // Once disposed, a connection handed back is closed instead of kept.
     private volatile bool _disposed;
 
@@ -55,6 +58,12 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         _logger = logger;
         _time = time ?? TimeProvider.System;
     }
+
+    /// <summary>
+    /// A connection kept for this account no longer answered: the network or the server let it go without a word, and
+    /// perhaps the others with it. Raised on the thread of the operation that needed it.
+    /// </summary>
+    public event EventHandler<AccountId>? ConnectionLost;
 
     /// <summary>Closes the connections kept for later use; one that fails to close does not keep the others open.</summary>
     public async ValueTask DisposeAsync()
@@ -82,6 +91,30 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>
+    /// The device is on another network, or back on one: the kept connections belong to the former one and are dropped, and
+    /// what is being read on it ends at once, as if the server could not be reached, instead of waiting for an answer that
+    /// may never come.
+    /// </summary>
+    public void ChangeNetwork()
+    {
+        var former = Interlocked.Exchange(ref _network, new CancellationTokenSource());
+        foreach (var stack in _idle.Values)
+        {
+            // With the lock of ReturnAsync: none is handed back meanwhile.
+            lock (stack)
+            {
+                while (stack.TryPop(out var idle))
+                {
+                    _ = CloseAsync(idle.Session);
+                }
+            }
+        }
+
+        // Never on the thread of the caller, which may be the interface.
+        _ = former.CancelAsync();
+    }
+
     /// <summary>Closes a connection; a failure is logged (its type only) and never thrown.</summary>
     private async Task CloseAsync(IImapSession session)
     {
@@ -106,6 +139,11 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                 if (unused < TrustedIdleTime || (unused < MaxIdleTime && await AnswersAsync(idle.Session, cancellationToken).ConfigureAwait(false)))
                 {
                     return idle.Session;
+                }
+
+                if (unused < MaxIdleTime)
+                {
+                    ConnectionLost?.Invoke(this, account.Id);
                 }
 
                 await CloseAsync(idle.Session).ConfigureAwait(false);
@@ -137,7 +175,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         }
     }
 
-    private async Task ReturnAsync(AccountId accountId, IImapSession session)
+    private async Task ReturnAsync(AccountId accountId, IImapSession session, CancellationTokenSource network)
     {
         if (_disposed)
         {
@@ -149,7 +187,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         bool kept;
         lock (stack)
         {
-            kept = stack.Count < MaxIdleSessions;
+            kept = stack.Count < MaxIdleSessions && ReferenceEquals(network, Volatile.Read(ref _network));
             if (kept)
             {
                 stack.Push((session, _time.GetUtcNow()));
@@ -174,10 +212,15 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="operation"/> on a connection of the account. With <paramref name="endsWithNetwork"/> (reading
+    /// only: what writes is never cut short), it ends when the network changes (<see cref="ChangeNetwork"/>).
+    /// </summary>
     public async Task<SyncReport> RunAsync(
         AccountId accountId,
         Func<Account, IImapSession, CancellationToken, Task<SyncReport>> operation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool endsWithNetwork = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         var account = await _accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
@@ -194,13 +237,16 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                 return new SyncReport(ToSyncStatus(resolved.Status), resolved.Status == CredentialStatus.ProviderUnreachable ? ProbeOutcome.Unreachable : null);
             }
 
+            var network = Volatile.Read(ref _network);
+            using var limited = endsWithNetwork ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, network.Token) : null;
+            var token = limited?.Token ?? cancellationToken;
             try
             {
-                var session = await TakeAsync(account, credentials, cancellationToken).ConfigureAwait(false);
+                var session = await TakeAsync(account, credentials, token).ConfigureAwait(false);
                 var healthy = false;
                 try
                 {
-                    var result = await operation(account, session, cancellationToken).ConfigureAwait(false);
+                    var result = await operation(account, session, token).ConfigureAwait(false);
                     healthy = true;
                     return result;
                 }
@@ -209,7 +255,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                     // A connection that failed or was interrupted is never reused.
                     if (healthy && !cancellationToken.IsCancellationRequested)
                     {
-                        await ReturnAsync(account.Id, session).ConfigureAwait(false);
+                        await ReturnAsync(account.Id, session, network).ConfigureAwait(false);
                     }
                     else
                     {
@@ -221,6 +267,10 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
             {
                 _credentials.Invalidate(account.Id);
                 await ReleaseAsync(account.Id).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (endsWithNetwork && network.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                return new SyncReport(SyncStatus.ServerError, ProbeOutcome.Unreachable);
             }
             catch (MailServerException ex)
             {

@@ -971,17 +971,35 @@ internal sealed partial class MailKitImapSession : IImapSession
         }
     }
 
-    public async Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken)
+    public async Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(watch);
         if (!_client.Capabilities.HasFlag(ImapCapabilities.Idle))
         {
-            return InboxChange.Unsupported;
+            return new InboxWait(InboxChange.Unsupported);
         }
 
+        // Opened again each time: a folder left open keeps the counters of the moment it was opened.
         var inbox = _client.Inbox;
-        await GuardAsync(async ct => await inbox.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-        _open = inbox;
-        using var changed = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var found = await GuardAsync(
+            async ct =>
+            {
+                if (_open is { IsOpen: true } open)
+                {
+                    await open.CloseAsync(expunge: false, ct).ConfigureAwait(false);
+                }
+
+                await inbox.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false);
+                _open = inbox;
+                return inbox.UidNext is { } next ? new InboxMark(inbox.UidValidity, next.Id) : null;
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (found is not null && watch.Known is { } known && (known.UidValidity != found.UidValidity || found.UidNext > known.UidNext))
+        {
+            return new InboxWait(InboxChange.Changed, found);
+        }
+
+        using var changed = new CancellationTokenSource();
         void OnCount(object? sender, EventArgs e) => changed.Cancel();
         void OnExpunge(object? sender, MessageEventArgs e) => changed.Cancel();
         void OnFlags(object? sender, MessageFlagsChangedEventArgs e) => changed.Cancel();
@@ -990,13 +1008,17 @@ internal sealed partial class MailKitImapSession : IImapSession
         inbox.MessageFlagsChanged += OnFlags;
         try
         {
-            while (!changed.IsCancellationRequested)
+            // "done" ends IDLE cleanly (DONE sent) on a change or to renew it; "answer" drops the connection.
+            using var answer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var done = CancellationTokenSource.CreateLinkedTokenSource(changed.Token, watch.Renew);
+            using var ending = done.Token.Register(() =>
             {
-                // "done" ends IDLE cleanly (DONE sent) on a change or to renew it; cancellation drops it.
-                using var done = CancellationTokenSource.CreateLinkedTokenSource(changed.Token);
-                done.CancelAfter(renewEvery);
-                await _client.IdleAsync(done.Token, cancellationToken).ConfigureAwait(false);
-            }
+                watch.Woken?.Invoke();
+                answer.CancelAfter(_options.IdleAnswerTimeout);
+            });
+            done.CancelAfter(watch.RenewEvery);
+            watch.Waiting?.Invoke();
+            await _client.IdleAsync(done.Token, answer.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1015,7 +1037,7 @@ internal sealed partial class MailKitImapSession : IImapSession
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return InboxChange.Changed;
+        return new InboxWait(changed.IsCancellationRequested ? InboxChange.Changed : InboxChange.None, found);
     }
 
     public async ValueTask DisposeAsync()

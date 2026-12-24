@@ -7,14 +7,17 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Shirmail.Desktop.Localization;
+using Shirmail.Desktop.Services;
 
 namespace Shirmail.Android.Platform;
 
 /// <summary>
 /// Keeps Shirmail listening for mail while the phone sleeps, with no server of ours: a service of the foreground
 /// (with its quiet notification, as Android requires) keeps the application alive, so that the servers announcing
-/// new mail are heard at once, and an alarm allowed while the phone is idle wakes the check up at the interval
-/// chosen in the settings. The periodic job of <see cref="MailCheckJob"/> stays as a safety net.
+/// new mail are heard at once. Started by Android with nothing on screen (the phone restarted, Shirmail was stopped to
+/// make room), it starts Shirmail out of sight. The timers of a sleeping phone stand still: an alarm wakes it up at the
+/// next thing to do, whether the check of the settings, a connection to renew, a reminder, a snoozed or a scheduled
+/// message. The periodic job of <see cref="MailCheckJob"/> stays as a safety net.
 /// </summary>
 [Service(Name = "io.github.lejiww.shirmail.MailWatchService", Exported = false,
     ForegroundServiceType = ForegroundService.TypeRemoteMessaging)]
@@ -25,9 +28,24 @@ public sealed class MailWatchService : Service
     private const int NotificationId = 7001;
     private const int AlarmRequest = 7002;
 
-    private static int _checking;
+    /// <summary>An alarm no closer than this: something overdue that cannot be done must not keep the phone awake.</summary>
+    private static readonly TimeSpan ShortestSleep = TimeSpan.FromSeconds(30);
 
-    /// <summary>Starts the service (from the activity, while Shirmail is on screen: Android allows it then).</summary>
+    /// <summary>Time left to Android to start the service itself, once it has started Shirmail.</summary>
+    private static readonly TimeSpan StartMargin = TimeSpan.FromSeconds(10);
+
+    /// <summary>A check this close to its time is done with what woke the phone up.</summary>
+    private static readonly TimeSpan CheckMargin = TimeSpan.FromSeconds(20);
+
+    private static int _working;
+
+    // When the mail was last checked, on the clock that goes on while the phone sleeps (0: not yet).
+    private static long _lastCheck;
+
+    /// <summary>
+    /// Starts the service, or brings it up to date (its notification, its next alarm). Android allows it from the
+    /// screen, after a restart of the phone, and at any time once Shirmail is left out of the battery optimization.
+    /// </summary>
     public static void Start(Context context)
     {
         try
@@ -43,17 +61,29 @@ public sealed class MailWatchService : Service
         }
     }
 
+    /// <summary>
+    /// Shirmail has just been started, for whatever reason. After it was stopped (a crash, a lack of memory), Android
+    /// starts it again with its service, then stops that service at once when Shirmail had been out of sight for a while:
+    /// an alarm brings it back. The service, once it runs, plans the next one instead.
+    /// </summary>
+    public static void EnsureStarted(Context context) => WakeUpAfter(context, StartMargin);
+
     public override IBinder? OnBind(Intent? intent) => null;
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
         ShowForeground();
-        if (intent?.Action == ActionCheck)
+        // Before anything else: whatever happens to the work, the phone wakes up again.
+        WakeUpIn(this, UntilNextCheck());
+        if (intent?.Action == ActionCheck || !AndroidComposition.IsRunning)
         {
-            Check();
+            Work(this);
+        }
+        else
+        {
+            UiTasks.Observe(PlanAsync(this));
         }
 
-        ScheduleNext();
         return StartCommandResult.Sticky;
     }
 
@@ -75,7 +105,9 @@ public sealed class MailWatchService : Service
         var minutes = (int)Math.Max(1, Interval.TotalMinutes);
         var open = PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop), PendingIntentFlags.Immutable);
         var notification = new Notification.Builder(this, ChannelId)
-            .SetSmallIcon(Resource.Drawable.icon)
+            .SetSmallIcon(Resource.Drawable.ic_envelope)
+            // On its own: put together with a new message, both would show as two short lines.
+            .SetGroup(ChannelId)
             .SetContentTitle(localizer?.Plural("phone.watch.text", minutes) ?? "Shirmail")
             .SetOngoing(true)
             .SetShowWhen(false)
@@ -92,23 +124,22 @@ public sealed class MailWatchService : Service
         }
     }
 
-    /// <summary>One check, unless one is running; the phone stays awake until it is done.</summary>
-    private void Check()
+    /// <summary>What is due is done, unless it is being done; the phone stays awake until then.</summary>
+    private static void Work(Context context)
     {
-        if (Interlocked.Exchange(ref _checking, 1) == 1)
+        if (Interlocked.Exchange(ref _working, 1) == 1)
         {
             return;
         }
 
-        var power = GetSystemService(PowerService) as PowerManager;
-        var wake = power?.NewWakeLock(WakeLockFlags.Partial, "shirmail:mailcheck");
-        wake?.Acquire((long)MailCheckJob.PassTimeout.TotalMilliseconds);
+        var awake = new AndroidAwake(context).Hold(MailCheckJob.PassTimeout);
         _ = Task.Run(async () =>
         {
-            using var timeout = new CancellationTokenSource(MailCheckJob.PassTimeout);
             try
             {
-                await MailCheckJob.CheckAsync(timeout.Token);
+                using var timeout = new CancellationTokenSource(MailCheckJob.PassTimeout);
+                await WorkAsync(UntilNextCheck() <= CheckMargin, timeout.Token);
+                await PlanAsync(context);
             }
             catch (System.OperationCanceledException)
             {
@@ -122,35 +153,56 @@ public sealed class MailWatchService : Service
             }
             finally
             {
-                if (wake?.IsHeld == true)
-                {
-                    wake.Release();
-                }
-
-                Interlocked.Exchange(ref _checking, 0);
+                awake.Dispose();
+                Interlocked.Exchange(ref _working, 0);
             }
         });
     }
 
-    /// <summary>The next check, at the interval of the settings, allowed while the phone is idle.</summary>
-    private void ScheduleNext()
+    /// <summary>One pass of the work out of sight, with the check of the mail when <paramref name="checksMail"/>.</summary>
+    internal static async Task WorkAsync(bool checksMail, CancellationToken cancellationToken)
     {
-        if (GetSystemService(AlarmService) is not AlarmManager alarms)
+        if (checksMail)
+        {
+            Interlocked.Exchange(ref _lastCheck, SystemClock.ElapsedRealtime());
+        }
+
+        await AndroidComposition.CatchUpAsync(checksMail, cancellationToken);
+    }
+
+    private static TimeSpan UntilNextCheck()
+    {
+        var last = Interlocked.Read(ref _lastCheck);
+        return last == 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Max(0, last + (long)Interval.TotalMilliseconds - SystemClock.ElapsedRealtime()));
+    }
+
+    /// <summary>The next alarm, at the first thing to do.</summary>
+    private static async Task PlanAsync(Context context)
+    {
+        var check = UntilNextCheck();
+        WakeUpIn(context, await AndroidComposition.UntilNextDueAsync(check > TimeSpan.Zero ? check : Interval, CancellationToken.None));
+    }
+
+    private static void WakeUpIn(Context context, TimeSpan delay) => WakeUpAfter(context, delay > ShortestSleep ? delay : ShortestSleep);
+
+    /// <summary>Wakes the phone up after <paramref name="delay"/>, even while it is idle.</summary>
+    private static void WakeUpAfter(Context context, TimeSpan delay)
+    {
+        if (context.GetSystemService(AlarmService) is not AlarmManager alarms)
         {
             return;
         }
 
-        var intent = new Intent(this, typeof(MailWatchService)).SetAction(ActionCheck);
-        var at = SystemClock.ElapsedRealtime() + (long)Interval.TotalMilliseconds;
+        var intent = new Intent(context, typeof(MailWatchService)).SetAction(ActionCheck);
+        var at = SystemClock.ElapsedRealtime() + (long)delay.TotalMilliseconds;
+        var wake = PendingIntent.GetForegroundService(context, AlarmRequest, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
         if (!OperatingSystem.IsAndroidVersionAtLeast(31) || alarms.CanScheduleExactAlarms())
         {
-            alarms.SetExactAndAllowWhileIdle(AlarmType.ElapsedRealtimeWakeup, at,
-                PendingIntent.GetForegroundService(this, AlarmRequest, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!);
+            alarms.SetExactAndAllowWhileIdle(AlarmType.ElapsedRealtimeWakeup, at, wake);
         }
         else
         {
-            alarms.SetAndAllowWhileIdle(AlarmType.ElapsedRealtimeWakeup, at,
-                PendingIntent.GetService(this, AlarmRequest, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!);
+            alarms.SetAndAllowWhileIdle(AlarmType.ElapsedRealtimeWakeup, at, wake);
         }
     }
 }

@@ -35,6 +35,12 @@ public sealed class SnoozeTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _db.DisposeAsync();
 
+    private async Task<(int Back, int Answered)> WakeAsync()
+    {
+        var woken = await _snooze.WakeAsync(Ct);
+        return (woken.Back, woken.Answered);
+    }
+
     private async Task<IReadOnlyList<string>> InboxAsync()
     {
         var inbox = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Role == SpecialFolder.Inbox);
@@ -46,7 +52,9 @@ public sealed class SnoozeTests : IAsyncLifetime
     {
         var inbox = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Role == SpecialFolder.Inbox);
         var later = (await _db.Mail.GetMessagesAsync(inbox.Id, 0, 50, false, Ct)).Single(m => m.Subject == "Later");
+        Assert.Null(await _snooze.NextAsync(Ct));
         await _snooze.SnoozeAsync([later.Key], _time.GetUtcNow().AddHours(3), Ct);
+        Assert.Equal(_time.GetUtcNow().AddHours(3), await _snooze.NextAsync(Ct));
 
         Assert.Equal(["Now"], await InboxAsync());
         var (message, until) = Assert.Single(await _snooze.ListAsync(_account.Id, Ct));
@@ -55,7 +63,10 @@ public sealed class SnoozeTests : IAsyncLifetime
 
         Assert.Equal(0, await _snooze.WakeDueAsync(Ct));
         _time.Advance(TimeSpan.FromHours(3));
-        Assert.Equal(1, await _snooze.WakeDueAsync(Ct));
+        // Which one came back is told with it, once: a second pass finds nothing left to tell.
+        var (account, keys) = Assert.Single((await _snooze.WakeAsync(Ct)).Messages);
+        Assert.Equal((_account.Id, later.Key), (account, Assert.Single(keys)));
+        Assert.Empty((await _snooze.WakeAsync(Ct)).Messages);
         await _processor.WhenIdleAsync(_account.Id);
 
         Assert.Equal(["Now", "Later"], await InboxAsync());
@@ -97,7 +108,7 @@ public sealed class SnoozeTests : IAsyncLifetime
         Assert.Equal([later.Key], await _snooze.ListUnlessRepliedAsync(_account.Id, Ct));
 
         _time.Advance(TimeSpan.FromHours(3));
-        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+        Assert.Equal((1, 0), await WakeAsync());
         await _processor.WhenIdleAsync(_account.Id);
 
         Assert.False(_server["INBOX"].Messages.Values.Single(m => m.Message.Subject == "Later").Message.Flags.HasFlag(MessageMarks.Seen));
@@ -125,7 +136,7 @@ public sealed class SnoozeTests : IAsyncLifetime
         await ArrivesAsync(later, "sam@example.org", DateTimeOffset.UtcNow);
 
         _time.Advance(TimeSpan.FromHours(3));
-        Assert.Equal(new SnoozeWake(0, 1), await _snooze.WakeAsync(Ct));
+        Assert.Equal((0, 1), await WakeAsync());
         await _processor.WhenIdleAsync(_account.Id);
 
         // Back in its list as it was: still read, on the server too.
@@ -142,7 +153,7 @@ public sealed class SnoozeTests : IAsyncLifetime
         await ArrivesAsync(later, _account.EmailAddress.ToUpperInvariant(), DateTimeOffset.UtcNow);
 
         _time.Advance(TimeSpan.FromHours(3));
-        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+        Assert.Equal((1, 0), await WakeAsync());
     }
 
     [Fact]
@@ -162,6 +173,6 @@ public sealed class SnoozeTests : IAsyncLifetime
         }
 
         _time.Advance(TimeSpan.FromHours(3));
-        Assert.Equal(new SnoozeWake(1, 0), await _snooze.WakeAsync(Ct));
+        Assert.Equal((1, 0), await WakeAsync());
     }
 }

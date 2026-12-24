@@ -89,6 +89,35 @@ public sealed class LoginCodesTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
     }
 
+    [Theory]
+    [InlineData("Merci pour le plan \U0001F642\n\u00C0 jeudi !", null)]
+    [InlineData("\U0001F511 Votre code de connexion est 004271 \U0001F44D\U0001F3FD", "004271")]
+    [InlineData("\U0001D403\U0001D41A\U0001D42D\U0001D41E\nYour verification code is 482931", "482931")]
+    public void Emoji_never_stop_the_reading(string text, string? code)
+    {
+        Assert.Equal(code, LoginCodes.Find("Message", text));
+        Assert.Equal(code, LoginCodes.Find("Message \U0001F642", null, "<p>" + text.Replace("\n", "</p><p>", StringComparison.Ordinal) + "</p>"));
+    }
+
+    // Not a theory: the arguments of an attribute are kept as UTF-8, where half an emoji does not exist.
+    [Fact]
+    public void Damaged_characters_never_stop_the_reading()
+    {
+        foreach (var damaged in new[] { "\uD83D", "\uDE42", "\uDE42\uD83D", "\uFFFE", "\uFFFF" })
+        {
+            Assert.Equal("482931", LoginCodes.Find("Message " + damaged, $"Cut {damaged}\nYour verification code is 482931"));
+            Assert.Null(LoginCodes.Find("Message", $"Cut {damaged} 482931"));
+        }
+    }
+
+    [Fact]
+    public void A_text_cut_at_its_limit_in_the_middle_of_an_emoji_is_still_read()
+    {
+        const string start = "Your verification code is 482931\n";
+        var text = start + new string('x', LoginCodes.MaxTextLength - start.Length - 1) + "\U0001F642";
+        Assert.Equal("482931", LoginCodes.Find("Hi", text));
+    }
+
     [Fact]
     public void Nothing_found_in_an_empty_message() =>
         Assert.Null(LoginCodes.Find(null, null, null));

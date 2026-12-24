@@ -6,16 +6,13 @@ using System.Runtime.Versioning;
 using Android.App;
 using Android.App.Job;
 using Android.Content;
-using Avalonia.Threading;
 
 namespace Shirmail.Android.Platform;
 
 /// <summary>
-/// The mail is checked in the background, with no server of ours: Android wakes Shirmail up about every
-/// <see cref="Interval"/> when a network is there (and after a restart of the phone), and the phone itself
-/// asks the mail servers. Open on screen, Shirmail checks by itself and this pass is skipped. Started but out of
-/// sight, the window's own synchronization runs (with its notifications); woken up with no window at all, a
-/// check without window does the same work.
+/// The safety net of <see cref="MailWatchService"/>, with no server of ours: Android runs this job about every
+/// <see cref="Interval"/> when a network is there (and after a restart of the phone). It brings the service back if
+/// Android had stopped it, and checks the mail itself, whether or not the service could start.
 /// </summary>
 [Service(Name = "io.github.lejiww.shirmail.MailCheckJob", Permission = "android.permission.BIND_JOB_SERVICE", Exported = false)]
 public sealed class MailCheckJob : JobService
@@ -51,13 +48,14 @@ public sealed class MailCheckJob : JobService
 
     public override bool OnStartJob(JobParameters? @params)
     {
+        MailWatchService.Start(this);
         var running = new CancellationTokenSource(PassTimeout);
         _running = running;
         _ = Task.Run(async () =>
         {
             try
             {
-                await CheckAsync(running.Token);
+                await MailWatchService.WorkAsync(checksMail: true, running.Token);
             }
             catch (OperationCanceledException)
             {
@@ -96,23 +94,5 @@ public sealed class MailCheckJob : JobService
     [SupportedOSPlatform("android34.0")]
     public override void OnNetworkChanged(JobParameters @params)
     {
-    }
-
-    internal static async Task CheckAsync(CancellationToken cancellationToken)
-    {
-        if (AndroidComposition.Shell is { IsStarting: false } shell)
-        {
-            if (!shell.IsWindowActive)
-            {
-                await Dispatcher.UIThread.InvokeAsync(() => shell.CheckMailAsync(cancellationToken));
-            }
-
-            return;
-        }
-
-        if (AndroidComposition.CreateBackgroundCheck() is { } check)
-        {
-            await check.RunAsync(cancellationToken);
-        }
     }
 }

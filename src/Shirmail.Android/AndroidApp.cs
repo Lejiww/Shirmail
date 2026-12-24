@@ -6,6 +6,7 @@ using Android.App;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Avalonia.Logging;
 using Avalonia.Media;
 using Shirmail.Desktop;
 
@@ -14,6 +15,14 @@ namespace Shirmail.Android;
 [Application]
 public sealed class AndroidApp : AvaloniaAndroidApplication<ShirmailApp>
 {
+#if DEBUG
+    private const LogEventLevel LogLevel = LogEventLevel.Warning;
+#else
+    // A page is full of bindings with nothing to show yet: written to the log of the phone, one line each, they slow
+    // its opening down. Worth reading while developing only.
+    private const LogEventLevel LogLevel = LogEventLevel.Error;
+#endif
+
     public AndroidApp(IntPtr javaReference, JniHandleOwnership transfer)
         : base(javaReference, transfer)
     {
@@ -26,5 +35,5 @@ public sealed class AndroidApp : AvaloniaAndroidApplication<ShirmailApp>
         base.CustomizeAppBuilder(builder)
             .WithInterFont()
             .With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" })
-            .LogToTrace();
+            .LogToTrace(LogLevel);
 }

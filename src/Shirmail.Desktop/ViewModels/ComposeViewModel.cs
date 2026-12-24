@@ -958,6 +958,9 @@ public sealed record SenderOption(Account Account)
 
     public string BrushKey => Services.DisplayFormat.AccountBrushKey(Account);
 
+    /// <summary>What a screen reader says of the choice in force.</summary>
+    public override string ToString() => Text;
+
     public static string Format(Account account) =>
         ComposeRules.FormatRecipients([new MailboxAddress(string.IsNullOrWhiteSpace(account.DisplayName) ? null : account.DisplayName, account.EmailAddress)]);
 }

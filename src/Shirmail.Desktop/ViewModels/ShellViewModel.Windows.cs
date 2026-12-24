@@ -33,6 +33,22 @@ public sealed partial class ShellViewModel
     /// </summary>
     public async Task SendScheduledAsync(CancellationToken cancellationToken)
     {
+        // The shell's own schedule and a wake-up of the system can ask at the same moment: a message leaves once.
+        await _scheduledPass.WaitAsync(cancellationToken);
+        try
+        {
+            await SendDueScheduledAsync(cancellationToken);
+        }
+        finally
+        {
+            _scheduledPass.Release();
+        }
+    }
+
+    private readonly SemaphoreSlim _scheduledPass = new(1, 1);
+
+    private async Task SendDueScheduledAsync(CancellationToken cancellationToken)
+    {
         var open = ComposeWindows.Select(w => w.DraftId).Where(id => id.Value != 0).ToHashSet();
         var sent = 0;
         var refused = new List<DraftId>();

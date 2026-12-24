@@ -8,6 +8,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="clr-namespace:Shirmail.Desktop.Localization"
              xmlns:ui="clr-namespace:Shirmail.Desktop.Icons"
+             xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
              xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
              x:Class="Shirmail.Desktop.Views.SubscriptionsView"
              x:DataType="vm:SubscriptionsViewModel">
@@ -77,7 +78,7 @@
 
   <Border Name="SubscriptionsCard" Classes="card dialogCard" BoxShadow="{DynamicResource Shadow.Dialog}" AutomationProperties.Name="{l:Tr subscriptions.title}">
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
-    <Panel>
+    <c:LayeredGrid>
       <Grid RowDefinitions="Auto,*,Auto">
         <!-- Title, account, close -->
         <Grid ColumnDefinitions="*,Auto" Margin="28,22,18,10">
@@ -231,7 +232,7 @@
       </Grid>
 
       <!-- What to do: asked before anything is sent, opened or deleted -->
-      <Border Name="SubscriptionsAsk" Background="{DynamicResource Brush.Surface.Overlay}" CornerRadius="{DynamicResource Radius.Card}" IsVisible="{Binding IsAsking}">
+      <Border Name="SubscriptionsAsk" c:LayeredGrid.Covers="True" Background="{DynamicResource Brush.Surface.Overlay}" CornerRadius="{DynamicResource Radius.Card}" IsVisible="{Binding IsAsking}">
         <Border Classes="sheet" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
           <StackPanel Spacing="12">
             <TextBlock Name="SubscriptionsAskTitle" Classes="subtitle" Text="{Binding AskTitle}" TextWrapping="Wrap" />
@@ -256,6 +257,6 @@
           </StackPanel>
         </Border>
       </Border>
-    </Panel>
+    </c:LayeredGrid>
   </Border>
 </UserControl>

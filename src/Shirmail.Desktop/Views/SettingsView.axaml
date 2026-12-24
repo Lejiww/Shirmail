@@ -252,7 +252,7 @@
     </Style>
 
     <!-- The section shown glides in when chosen -->
-    <Style Selector="StackPanel.page[IsVisible=True]">
+    <Style Selector="StackPanel.page[IsVisible=True]:not(.still)">
       <Style.Animations>
         <Animation Duration="0:0:0.16" Easing="CubicEaseOut" FillMode="Forward">
           <KeyFrame Cue="0%">
@@ -309,6 +309,24 @@
     <Style Selector="TextBlock.sectionChevron">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    </Style>
+    <!-- The settings of an account: a word beside its name, or the gear alone on a phone, so that the name and the address keep the room -->
+    <Style Selector="Button.manage ContentControl.manageGear">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).paged Button.manage ContentControl.manageGear">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector=":is(UserControl).paged Button.manage TextBlock.manageLabel">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector=":is(UserControl).paged Button.manage">
+      <!-- As large as a finger, without making the line taller -->
+      <Setter Property="MinWidth" Value="48" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Margin" Value="0,-4" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector=":is(UserControl).paged TextBlock.sectionChevron">
       <Setter Property="IsVisible" Value="True" />
@@ -373,7 +391,7 @@
               <ContentControl Classes="fieldIcon" Content="{ui:Icon Search, SizeKey=Size.Icon.Small}" />
             </TextBox.InnerLeftContent>
           </TextBox>
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer Grid.Row="2" Name="SectionsScroll" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
               <ListBox Name="SettingsSections" Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}" Tapped="OnSectionTapped"
                        AutomationProperties.Name="{l:Tr settings.title}">
@@ -555,9 +573,15 @@
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.backup.accounts.heading}" TextWrapping="Wrap" />
                         <TextBlock Classes="rowText" Text="{l:Tr settings.backup.accounts.text}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <TextBox Name="AccountsPassphrase" Classes="field" MaxWidth="360" HorizontalAlignment="Left" Text="{Binding AccountsPassphrase}" PasswordChar="•"
-                               TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="False"
-                               PlaceholderText="{l:Tr settings.backup.accounts.passphrase}" AutomationProperties.Name="{l:Tr settings.backup.accounts.passphrase}" />
+                      <!-- As wide as the line, up to 360: its width does not follow what is typed -->
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" MaxWidth="360" />
+                        </Grid.ColumnDefinitions>
+                        <c:PasswordField Name="AccountsPassphrase" Classes="field" Text="{Binding AccountsPassphrase}"
+                                 TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True" RevealPassword="False"
+                                 PlaceholderText="{l:Tr settings.backup.accounts.passphrase}" AutomationProperties.Name="{l:Tr settings.backup.accounts.passphrase}" />
+                      </Grid>
                       <TextBlock Classes="rowText" Text="{l:Tr settings.backup.accounts.passphrase.hint}" TextWrapping="Wrap" />
                       <TextBlock Name="AccountsBackupStatus" Classes="rowText" Text="{Binding AccountsBackupStatus}" TextWrapping="Wrap" IsVisible="{Binding HasAccountsBackupStatus}"
                                  AutomationProperties.LiveSetting="Polite" />
@@ -811,7 +835,7 @@
                                 <ContentControl Content="{ui:Icon AllInboxes, SizeKey=Size.Icon}" Foreground="{DynamicResource Brush.Text.Secondary}" IsVisible="{Binding IsAll}"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <c:AccountAvatar Width="28" Height="28" IsVisible="{Binding !IsAll}" BrushKey="{Binding Item.BrushKey, FallbackValue='Brush.Avatar.0'}"
-                                                 Initial="{Binding Item.Initial, FallbackValue=''}" Picture="{Binding Item.Picture, FallbackValue={x:Null}}" IsLogo="{Binding Item.PictureIsLogo, FallbackValue=False}" />
+                                                 Initial="{Binding Item.Initial, FallbackValue=''}" Picture="{Binding Item.Shown.Picture, FallbackValue={x:Null}}" IsLogo="{Binding Item.Shown.PictureIsLogo, FallbackValue=False}" />
                               </Panel>
                               <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
@@ -1249,7 +1273,7 @@
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ImageSenderItem">
                               <Grid ColumnDefinitions="*,Auto" MinHeight="32">
-                                <TextBlock Text="{Binding Address}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Address}" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" />
                                 <Button Grid.Column="1" Classes="icon" Content="{ui:Icon Close, SizeKey=Size.Icon.Small}"
                                         Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).RemoveImageSenderCommand}" CommandParameter="{Binding}"
                                         AutomationProperties.Name="{Binding RemoveLabel}" ToolTip.Tip="{Binding RemoveLabel}" />
@@ -1477,13 +1501,18 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:AccountSettingsItemViewModel">
                       <Grid Classes="row" ColumnDefinitions="Auto,*,Auto">
-                        <c:AccountAvatar Width="34" Height="34" Margin="0,0,14,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Picture}" IsLogo="{Binding PictureIsLogo}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <c:AccountAvatar Width="34" Height="34" Margin="0,0,14,0" VerticalAlignment="Center" BrushKey="{Binding BrushKey}" Initial="{Binding Initial}" Picture="{Binding Shown.Picture, FallbackValue={x:Null}}" IsLogo="{Binding Shown.PictureIsLogo, FallbackValue=False}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                           <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                           <TextBlock Classes="caption" Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <Button Grid.Column="2" Classes="outline" VerticalAlignment="Center" Content="{l:Tr settings.accounts.manage}"
-                                Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).AccountsSection.ManageCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                        <Button Grid.Column="2" Classes="outline manage" VerticalAlignment="Center" AutomationProperties.Name="{l:Tr settings.accounts.manage}"
+                                Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).AccountsSection.ManageCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                          <Panel>
+                            <ContentControl Classes="manageGear" Content="{ui:Icon Settings, SizeKey=Size.Icon.Body}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <TextBlock Classes="manageLabel" Text="{l:Tr settings.accounts.manage}" />
+                          </Panel>
+                        </Button>
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>

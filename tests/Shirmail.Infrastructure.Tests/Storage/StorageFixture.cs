@@ -291,8 +291,8 @@ internal sealed class FakeMailbox : IImapSessionFactory
         public async Task<uint> SelectForReadingAsync(string path, CancellationToken cancellationToken) =>
             (await OpenFolderAsync(path, cancellationToken)).UidValidity;
 
-        public Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken) =>
-            Task.FromResult(InboxChange.Unsupported);
+        public Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken) =>
+            Task.FromResult(new InboxWait(InboxChange.Unsupported));
 
         public Task<IReadOnlyList<AttachmentInfo>> FetchAttachmentsAsync(uint uid, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AttachmentInfo>>([.. mailbox.Attachments]);

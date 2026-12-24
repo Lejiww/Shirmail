@@ -111,20 +111,13 @@ public sealed class ContactNamesUiTests
         using var harness = new UiHarness(deviceContacts: new TestDeviceContacts(new DeviceContact("pierre@example.org", "Brother")));
         var account = UiHarness.Run(harness.AddAccountAsync);
         UiHarness.Run(() => harness.ManageAccounts.SetNotificationsAsync(account.Id, true, new AccountNotifications { NewMailDetail = NotificationDetail.SenderAndSubject }, CancellationToken.None));
-        var check = new BackgroundMailCheck(
-            new AccountQueries(harness.Accounts),
-            harness.Queries,
-            harness.OutboxProcessor,
-            new SynchronizeAndSort(harness.Sync, harness.Senders, harness.Rules),
-            harness.Session,
-            harness.Localizer,
-            harness.Notifier,
-            NullLogger<BackgroundMailCheck>.Instance,
-            harness.ContactNames);
-        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+        var shell = harness.CreateShell();
+        shell.IsWindowActive = false;
+        UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
+        UiHarness.WaitUntil(() => harness.Server.Watching > 0, "INBOX watched");
         harness.Notifier.Shown.Clear();
         harness.Server["INBOX"].Add("Pierre", "pierre@example.org", "Rendez-vous demain", "À demain.", UiHarness.Now.AddMinutes(5));
-        UiHarness.Run(() => check.RunAsync(CancellationToken.None));
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
         Assert.Equal("Brother: Rendez-vous demain", Assert.Single(harness.Notifier.Shown).Body);
     }
 }

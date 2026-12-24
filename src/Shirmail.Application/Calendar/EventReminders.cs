@@ -94,6 +94,30 @@ public sealed class EventReminders : IDisposable
         }
     }
 
+    /// <summary>When the next reminder is due, up to <paramref name="until"/> (null: none by then).</summary>
+    public async Task<DateTimeOffset?> NextAsync(DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        DateTimeOffset? next = null;
+        foreach (var occurrence in await OccurrencesAsync(now, until + MaxReminder, cancellationToken).ConfigureAwait(false))
+        {
+            if (occurrence.Event.Status == EventStatus.Cancelled)
+            {
+                continue;
+            }
+
+            foreach (var at in occurrence.Event.Reminders.Select(r => occurrence.Start - r))
+            {
+                if (at > now && at <= until && !(at >= next))
+                {
+                    next = at;
+                }
+            }
+        }
+
+        return next;
+    }
+
     public void Dispose() => _gate.Dispose();
 
     /// <summary>Reminders due in (<paramref name="since"/>, <paramref name="now"/>] whose event is not over.</summary>

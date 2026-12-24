@@ -39,6 +39,9 @@ internal sealed class AndroidNotifier : IDesktopNotifier
     /// <summary>What the notification opens, as text: read when Shirmail had to be started again to open it.</summary>
     public const string RouteExtra = "io.github.lejiww.shirmail.route";
 
+    /// <summary>Marks what names a message: told by the lists of Shirmail too, once it is on screen.</summary>
+    private const string MailTag = "mail";
+
     private static readonly ConcurrentDictionary<int, Action> Pending = new();
     // Each process numbers its notifications from a different point: one started in the background must neither
     // replace those of an earlier process nor give their taps the action of another notification.
@@ -85,14 +88,14 @@ internal sealed class AndroidNotifier : IDesktopNotifier
 #pragma warning disable CA1422 // The builder without a channel serves Android 7 and older only.
             var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O ? new Notification.Builder(_context, channel) : new Notification.Builder(_context);
 #pragma warning restore CA1422
-            builder.SetSmallIcon(Resource.Drawable.icon)
+            builder.SetSmallIcon(Resource.Drawable.ic_envelope)
                 .SetContentTitle(title)
                 .SetContentText(body)
                 .SetStyle(new Notification.BigTextStyle().BigText(body))
                 .SetCategory(Notification.CategoryEmail)
                 .SetAutoCancel(true)
                 .SetContentIntent(pending);
-            manager.Notify(id, builder.Build());
+            manager.Notify(route is null ? null : MailTag, id, builder.Build());
         }
 #pragma warning disable CA1031 // Best effort by contract.
         catch (Exception)
@@ -161,6 +164,30 @@ internal sealed class AndroidNotifier : IDesktopNotifier
             }
         }
 #pragma warning disable CA1031 // Best effort by contract.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    /// <summary>
+    /// Shirmail is on screen: the notifications of messages have done their work, those of mail read since included.
+    /// The reminders stay until they are pressed or swiped away.
+    /// </summary>
+    public static void RemoveSeen(Context context)
+    {
+        try
+        {
+            if (context.GetSystemService(Context.NotificationService) is NotificationManager manager)
+            {
+                foreach (var shown in (manager.GetActiveNotifications() ?? []).Where(n => n.Tag == MailTag))
+                {
+                    manager.Cancel(MailTag, shown.Id);
+                    Pending.TryRemove(shown.Id, out _);
+                }
+            }
+        }
+#pragma warning disable CA1031 // Best effort: they can still be swiped away.
         catch (Exception)
 #pragma warning restore CA1031
         {

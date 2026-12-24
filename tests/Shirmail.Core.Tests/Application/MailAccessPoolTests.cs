@@ -146,6 +146,45 @@ public sealed class MailAccessPoolTests
     }
 
     [Fact]
+    public async Task No_connection_of_the_former_network_is_used_on_the_new_one()
+    {
+        var (access, account, server, _) = await CreateAsync();
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+
+        // Used a moment ago, so trusted without a question: on another network, it would never answer.
+        access.ChangeNetwork();
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, server.Opened.Count);
+        Assert.True(server.Opened[0].Disposed);
+    }
+
+    [Fact]
+    public async Task A_change_of_network_ends_what_is_being_read_and_lets_what_is_written_finish()
+    {
+        var (access, account, server, _) = await CreateAsync();
+        var written = new TaskCompletionSource();
+        async Task<SyncReport> ReadAsync(Account of, IImapSession session, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return Ok;
+        }
+
+        var reading = access.RunAsync(account, ReadAsync, TestContext.Current.CancellationToken, endsWithNetwork: true);
+        var writing = access.RunAsync(account, async (_, _, ct) => { await written.Task.WaitAsync(ct); return Ok; }, TestContext.Current.CancellationToken);
+        access.ChangeNetwork();
+
+        Assert.Equal(new SyncReport(SyncStatus.ServerError, ProbeOutcome.Unreachable), await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.False(writing.IsCompleted);
+        written.SetResult();
+        Assert.True((await writing).Succeeded);
+
+        // Its connection is not kept for the next one.
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+        Assert.Equal(3, server.Opened.Count);
+    }
+
+    [Fact]
     public async Task After_disposal_a_connection_handed_back_is_closed_not_kept()
     {
         var (access, account, server, _) = await CreateAsync();
@@ -231,7 +270,7 @@ public sealed class MailAccessPoolTests
             return ValueTask.CompletedTask;
         }
 
-        public Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<RemoteFolder>> ListFoldersAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 

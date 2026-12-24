@@ -232,7 +232,7 @@ public sealed class SqliteMessageSearch : IMessageSearch
     /// <summary>Lower case without diacritics, as the index's tokenizer (unicode61, remove_diacritics 2) stores words.</summary>
     public static string Fold(string text)
     {
-        var decomposed = (text ?? string.Empty).Normalize(NormalizationForm.FormD);
+        var decomposed = UnicodeText.Decompose(text ?? string.Empty);
         var result = new StringBuilder(decomposed.Length);
         foreach (var c in decomposed)
         {

@@ -241,7 +241,7 @@ public static partial class LoginCodes
         foreach (var c in text)
         {
             var lower = char.ToLowerInvariant(c);
-            var decomposed = lower.ToString().Normalize(NormalizationForm.FormD);
+            var decomposed = UnicodeText.Decompose(lower.ToString());
             var plain = decomposed.FirstOrDefault(d => CharUnicodeInfo.GetUnicodeCategory(d) != UnicodeCategory.NonSpacingMark);
             builder.Append(lower switch
             {

@@ -448,10 +448,10 @@
   },
   "phone.watch.channel": "Sprawdzanie poczty",
   "phone.watch.text": {
-    "one": "Sprawdzanie nowej poczty co {count} minutę",
-    "few": "Sprawdzanie nowej poczty co {count} minuty",
-    "many": "Sprawdzanie nowej poczty co {count} minut",
-    "other": "Sprawdzanie nowej poczty co {count} minut"
+    "one": "Nasłuchiwanie nowej poczty, sprawdzanie co {count} minutę",
+    "few": "Nasłuchiwanie nowej poczty, sprawdzanie co {count} minuty",
+    "many": "Nasłuchiwanie nowej poczty, sprawdzanie co {count} minut",
+    "other": "Nasłuchiwanie nowej poczty, sprawdzanie co {count} minut"
   },
   "settings.notifications.enabled.title": "Powiadomienia o nowej poczcie",
   "settings.notifications.enabled.text": "Powiadomienie, gdy wiadomość przychodzi, a Shirmail działa w tle.",
@@ -793,7 +793,7 @@
   "schedule.error.past": "Ta godzina już minęła. Wybierz późniejszą.",
   "schedule.explain.wait": "Do tego czasu czeka w Skrzynce nadawczej jako zaplanowana wersja robocza: możesz ją otworzyć, zmienić, wysłać od razu lub usunąć.",
   "schedule.explain.open": "Shirmail wysyła ją z tego komputera, więc o tej porze musi być otwarty. Jeśli będzie zamknięty, wiadomość zostanie wysłana zaraz po ponownym otwarciu Shirmail.",
-  "schedule.explain.open.phone": "Shirmail wysyła ją z tego telefonu, więc o tej porze musi być otwarty. Jeśli będzie zamknięty, wiadomość zostanie wysłana zaraz po ponownym otwarciu Shirmail.",
+  "schedule.explain.open.phone": "Shirmail wysyła ją z tego telefonu, nawet gdy używasz innej aplikacji. Jeśli telefon będzie wtedy wyłączony lub bez sieci, wiadomość zostanie wysłana, gdy tylko będzie to możliwe.",
   "schedule.confirm": "Zaplanuj",
   "compose.templates": "Szablony",
   "compose.templates.empty": "Nie ma jeszcze szablonów. Napisz wiadomość, a następnie wybierz „Zapisz jako szablon” lub utwórz szablon w „Zarządzaj szablonami”.",
@@ -1174,7 +1174,7 @@
   "snooze.summary": "Wrócą {when} jako nieprzeczytane.",
   "snooze.explain.wait": "Do tego czasu znikną z listy. Wrócą jako nieprzeczytane, aby się wyróżniały.",
   "snooze.explain.open": "Dzieje się to na tym komputerze: poczta internetowa dostawcy nadal je pokazuje. Jeśli Shirmail będzie wtedy zamknięty, wrócą zaraz po jego otwarciu.",
-  "snooze.explain.open.phone": "Dzieje się to na tym telefonie: poczta internetowa dostawcy nadal je pokazuje. Jeśli Shirmail będzie wtedy zamknięty, wrócą zaraz po jego otwarciu.",
+  "snooze.explain.open.phone": "Dzieje się to na tym telefonie, nawet gdy używasz innej aplikacji: poczta internetowa dostawcy nadal je pokazuje. Jeśli telefon będzie wtedy wyłączony, wrócą po jego ponownym włączeniu.",
   "snooze.done": "Odłożono do {when}.",
   "snooze.unlessReplied": "Tylko jeśli do tego czasu nikt nie odpowie",
   "snooze.unlessReplied.text": "Jeśli ktoś inny napisze w konwersacji przed tym czasem, wiadomości po prostu wrócą na swoją listę: bez przypomnienia.",

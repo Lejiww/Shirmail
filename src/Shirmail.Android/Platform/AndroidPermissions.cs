@@ -35,7 +35,7 @@ internal sealed class AndroidPermissions : IDevicePermissions
     {
         _context = context;
         _activity = activity;
-        Offered = [.. Enum.GetValues<DevicePermission>().Where(p => p != DevicePermission.ExactAlarms || OperatingSystem.IsAndroidVersionAtLeast(31))];
+        Offered = [.. Enum.GetValues<DevicePermission>().Where(p => p != DevicePermission.ExactAlarms || HasExactAlarmChoice)];
         foreach (var permission in Offered)
         {
             _known[permission] = StateOf(permission);
@@ -104,10 +104,14 @@ internal sealed class AndroidPermissions : IDevicePermissions
     private bool IsOutOfBatteryOptimization =>
         _context.GetSystemService(Context.PowerService) is PowerManager power && power.IsIgnoringBatteryOptimizations(_context.PackageName);
 
+    /// <summary>Before Android 12 nothing is asked for exact alarms; from Android 13 on, a calendar has them at installation.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatformGuard("android31.0")]
+    private static bool HasExactAlarmChoice => OperatingSystem.IsAndroidVersionAtLeast(31) && !OperatingSystem.IsAndroidVersionAtLeast(33);
+
     /// <summary>An application left out of the battery optimization may also set exact alarms, whatever its own switch says.</summary>
     private DevicePermissionState ExactAlarms()
     {
-        if (!OperatingSystem.IsAndroidVersionAtLeast(31))
+        if (!HasExactAlarmChoice)
         {
             return DevicePermissionState.Granted;
         }
@@ -131,8 +135,7 @@ internal sealed class AndroidPermissions : IDevicePermissions
 #pragma warning disable CA1422 // Renamed by Android 16, which keeps this name working.
         var mode = operations.UnsafeCheckOpNoThrow(ExactAlarmOperation, global::Android.OS.Process.MyUid(), package);
 #pragma warning restore CA1422
-        return mode == AppOpsManagerMode.Allowed
-            || (mode == AppOpsManagerMode.Default && (!OperatingSystem.IsAndroidVersionAtLeast(34) || Has(global::Android.Manifest.Permission.ScheduleExactAlarm)));
+        return mode is AppOpsManagerMode.Allowed or AppOpsManagerMode.Default;
     }
 
     private async Task<bool> AskAsync(string name, DevicePermission permission, CancellationToken cancellationToken)

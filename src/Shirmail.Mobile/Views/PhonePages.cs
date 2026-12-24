@@ -209,6 +209,7 @@ internal static class PhonePages
             card.HorizontalAlignment = HorizontalAlignment.Stretch;
             card.VerticalAlignment = VerticalAlignment.Center;
             card.Margin = new Thickness(16);
+            card.Bind(Border.CornerRadiusProperty, card.GetResourceObservable("Radius.Card"));
             return;
         }
 

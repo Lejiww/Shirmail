@@ -41,7 +41,7 @@ public sealed partial class DialogEntranceUiTests
 
         Assert.NotEmpty(cards);
         var entrances = animated.Where(a => a.Contains("dialogCard", StringComparison.Ordinal) || cards.Any(c => a.Contains($"#{c}", StringComparison.Ordinal))).ToList();
-        Assert.Equal(["Controls.axaml: Border.dialogCard"], entrances);
+        Assert.Equal(["Controls.axaml: Border.dialogCard:not(.still)"], entrances);
     }
 
     [AvaloniaTheory]

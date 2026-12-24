@@ -31,6 +31,21 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Brush.Primary}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
+    <!-- When, at the end of the row; on a phone, under the name of the time, so that neither is cut -->
+    <Style Selector="Button.timeOption TextBlock.when">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.phone Button.timeOption">
+      <Setter Property="Padding" Value="14,8" />
+    </Style>
+    <Style Selector="Border.phone Button.timeOption TextBlock.when">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="0,2,0,0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style Selector="Button.timeOption ContentControl.check">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -56,7 +71,7 @@
     <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
     <Grid RowDefinitions="*,Auto,Auto">
       <ScrollViewer MaxHeight="600">
-        <StackPanel Margin="28,26,28,20" Spacing="16">
+        <StackPanel Name="ScheduleBody" Margin="28,26,28,20" Spacing="16">
           <!-- Header: a soft round icon, the title and what this does -->
           <Grid ColumnDefinitions="Auto,*">
             <Border Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Brush.Surface.App}" VerticalAlignment="Top">
@@ -80,10 +95,10 @@
                 <Button Classes="timeOption" Classes.selected="{Binding IsSelected}"
                         Command="{Binding $parent[UserControl].((vm:ScheduleSendViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding AccessibleName}">
-                  <Grid ColumnDefinitions="*,Auto,Auto">
+                  <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding TimeText}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                    <ContentControl Grid.Column="2" Classes="check" Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Classes="secondary when" Text="{Binding TimeText}" />
+                    <ContentControl Grid.Column="2" Grid.RowSpan="2" Classes="check" Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" Margin="10,0,0,0" />
                   </Grid>
                 </Button>
               </DataTemplate>
@@ -95,7 +110,7 @@
                   AutomationProperties.Name="{l:Tr schedule.option.custom}">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <ContentControl Content="{ui:Icon Snoozed, SizeKey=Size.Icon.Small}" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
-              <TextBlock Grid.Column="1" Text="{l:Tr schedule.option.custom}" FontWeight="Medium" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{l:Tr schedule.option.custom}" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" />
               <ContentControl Grid.Column="2" Classes="check" Content="{ui:Icon Success, SizeKey=Size.Icon.Body}" Foreground="{DynamicResource Brush.Primary}" VerticalAlignment="Center" />
             </Grid>
           </Button>
@@ -105,7 +120,7 @@
               <CalendarDatePicker Name="ScheduleDate" SelectedDate="{Binding CustomDate}" DisplayDateStart="{Binding FirstDate}" HorizontalAlignment="Stretch" MinWidth="0"
                                   AutomationProperties.Name="{l:Tr schedule.date}" />
             </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="6">
+            <StackPanel Name="CustomTimeOfDay" Grid.Column="2" Spacing="6">
               <TextBlock Classes="caption" Text="{l:Tr schedule.time}" />
               <TimePicker Name="ScheduleTime" SelectedTime="{Binding CustomTime}" MinuteIncrement="5" HorizontalAlignment="Stretch" MinWidth="0"
                           AutomationProperties.Name="{l:Tr schedule.time}" />
@@ -141,7 +156,8 @@
       </ScrollViewer>
 
       <Border Grid.Row="1" Classes="divider" />
-      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="28,14,28,20">
+      <!-- Side by side when there is room, one under the other on a narrow screen -->
+      <WrapPanel Name="ScheduleButtons" Grid.Row="2" HorizontalAlignment="Right" ItemsAlignment="End" ItemSpacing="10" LineSpacing="10" Margin="28,14,28,20">
         <Button Name="ScheduleCancelButton" Classes="outline" Content="{l:Tr action.cancel}" Command="{Binding CancelCommand}" IsCancel="True" />
         <Button Name="ScheduleConfirmButton" Classes="primary" Command="{Binding ConfirmCommand}" IsDefault="True" MinHeight="38">
           <StackPanel Orientation="Horizontal" Spacing="8">
@@ -149,7 +165,7 @@
             <TextBlock Text="{Binding ConfirmText}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </Grid>
   </Border>
 </UserControl>

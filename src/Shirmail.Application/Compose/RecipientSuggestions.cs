@@ -148,7 +148,7 @@ public sealed class RecipientSuggestions
     /// <summary>Lower case without accents, so that "helene" finds "Hélène".</summary>
     internal static string Fold(string text)
     {
-        var decomposed = text.Normalize(NormalizationForm.FormD);
+        var decomposed = UnicodeText.Decompose(text);
         var builder = new StringBuilder(decomposed.Length);
         foreach (var c in decomposed)
         {

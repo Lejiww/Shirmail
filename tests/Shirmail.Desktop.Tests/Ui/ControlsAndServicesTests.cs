@@ -178,25 +178,47 @@ public sealed class ControlsAndServicesTests
     }
 
     [Fact]
-    public async Task Failures_of_ui_work_are_logged_by_type_only()
+    public async Task Failures_of_ui_work_are_logged_with_their_place_and_without_their_message()
     {
         var logger = new ListLogger();
         var previous = UiTasks.Logger;
         UiTasks.Logger = logger;
         try
         {
-            UiTasks.Observe(Task.FromException(new InvalidOperationException("secret@example.org")));
+            UiTasks.Observe(FailAsync());
             await Task.Yield();
+            try
+            {
+                Fail();
+            }
+            catch (InvalidOperationException ex)
+            {
+                UiTasks.ReportUnhandled(ex);
+            }
         }
         finally
         {
             UiTasks.Logger = previous;
         }
 
-        var line = Assert.Single(logger.Lines);
-        Assert.Contains(nameof(InvalidOperationException), line, StringComparison.Ordinal);
-        Assert.DoesNotContain("secret", line, StringComparison.Ordinal);
+        Assert.Equal(2, logger.Lines.Count);
+        Assert.All(logger.Lines, line =>
+        {
+            Assert.Contains(nameof(InvalidOperationException), line, StringComparison.Ordinal);
+            Assert.Contains($"{nameof(ControlsAndServicesTests)}.{nameof(Fail)}", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret", line, StringComparison.Ordinal);
+            Assert.DoesNotContain(".cs", line, StringComparison.Ordinal);
+        });
     }
+
+    private static async Task FailAsync()
+    {
+        await Task.CompletedTask;
+        Fail();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void Fail() => throw new InvalidOperationException("secret@example.org");
 
     private sealed class ListLogger : ILogger
     {

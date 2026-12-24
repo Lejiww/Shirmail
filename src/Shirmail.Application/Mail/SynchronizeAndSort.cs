@@ -15,17 +15,17 @@ namespace Shirmail.Application.Mail;
 /// </summary>
 public sealed record SortedSyncReport(SyncReport Report, int SortedBySenders = 0, int HandledByRules = 0, int CleanedUp = 0)
 {
-    /// <summary>What the rules did: the notifications they asked for, the messages they silenced.</summary>
+    /// <summary>What the rules did: the notifications they asked for, the new messages they moved.</summary>
     public RulesPass Rules { get; init; } = RulesPass.None;
+
+    /// <summary>
+    /// The new messages the sorting has seen: the user can be told about those still in the inbox. One read since then
+    /// waits for the next sorting, which may move or silence it.
+    /// </summary>
+    public IReadOnlyList<MessageKey> Arrivals { get; init; } = [];
 
     /// <summary>Every message moved or changed by the sorting.</summary>
     public int Sorted => SortedBySenders + HandledByRules + CleanedUp;
-
-    /// <summary>
-    /// New messages worth a notification: those of blocked senders went to Spam, and those a rule silenced, sent to
-    /// the Trash or to Spam, are not counted.
-    /// </summary>
-    public int NewMessagesToNotify => Math.Max(0, Report.NewMessages - SortedBySenders - Rules.Silenced);
 }
 
 /// <summary>
@@ -39,13 +39,15 @@ public sealed class SynchronizeAndSort
     private readonly SynchronizeAccount _sync;
     private readonly SenderLists? _senders;
     private readonly MailRules? _rules;
+    private readonly AccountLocks _locks;
 
-    public SynchronizeAndSort(SynchronizeAccount sync, SenderLists? senders = null, MailRules? rules = null)
+    public SynchronizeAndSort(SynchronizeAccount sync, SenderLists? senders = null, MailRules? rules = null, AccountLocks? locks = null)
     {
         ArgumentNullException.ThrowIfNull(sync);
         _sync = sync;
         _senders = senders;
         _rules = rules;
+        _locks = locks ?? AccountLocks.Shared;
     }
 
     /// <summary>One pass on <paramref name="folderId"/> (INBOX by default), then the sorting of the account.</summary>
@@ -65,14 +67,28 @@ public sealed class SynchronizeAndSort
     /// </summary>
     public async Task<SortedSyncReport> SortAsync(AccountId accountId, CancellationToken cancellationToken)
     {
-        var senders = _senders is { } lists ? await lists.SortAsync(accountId, cancellationToken).ConfigureAwait(false) : 0;
-        var (rules, cleanedUp) = (RulesPass.None, 0);
-        if (_rules is { } mailRules)
+        IReadOnlyList<MessageKey> arrivals;
+        int senders;
+        var rules = RulesPass.None;
+
+        // One at a time: the messages another pass is sorting are not sorted until it ends.
+        var gate = _locks.For(accountId, AccountWork.Sorting);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            rules = await mailRules.ApplyRulesAsync(accountId, cancellationToken).ConfigureAwait(false);
-            cleanedUp = await mailRules.RunPoliciesAsync(accountId, cancellationToken).ConfigureAwait(false);
+            arrivals = await _sync.GetArrivalsAsync(accountId, cancellationToken).ConfigureAwait(false);
+            senders = _senders is { } lists ? await lists.SortAsync(accountId, cancellationToken).ConfigureAwait(false) : 0;
+            if (_rules is not null)
+            {
+                rules = await _rules.ApplyRulesAsync(accountId, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            gate.Release();
         }
 
-        return new SortedSyncReport(new SyncReport(SyncStatus.Success), senders, rules.Handled, cleanedUp) { Rules = rules };
+        var cleanedUp = _rules is null ? 0 : await _rules.RunPoliciesAsync(accountId, cancellationToken).ConfigureAwait(false);
+        return new SortedSyncReport(new SyncReport(SyncStatus.Success), senders, rules.Handled, cleanedUp) { Rules = rules, Arrivals = arrivals };
     }
 }

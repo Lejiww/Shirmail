@@ -150,6 +150,7 @@ public sealed class MainActivity : AvaloniaMainActivity
     protected override void OnResume()
     {
         base.OnResume();
+        AndroidNotifier.RemoveSeen(this);
         AndroidComposition.Permissions?.ReadAgain();
         if (AndroidComposition.Shell is { } shell)
         {
@@ -171,6 +172,8 @@ public sealed class MainActivity : AvaloniaMainActivity
             shell.IsWindowActive = false;
         }
 
+        // What was asked for on screen (a reminder, a message to send later, another interval) counts from now on.
+        MailWatchService.Start(this);
         base.OnPause();
     }
 

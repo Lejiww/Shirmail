@@ -10,6 +10,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
+using Shirmail.Desktop.Controls;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
 
@@ -33,6 +34,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
         InitializeComponent();
         if (DeviceTraits.IsPhone)
         {
+            Entrance.Skip(this);
             HoldPages();
         }
 
@@ -45,7 +47,7 @@ public sealed partial class SettingsView : UserControl, IStepBack
     /// A phone opens on the list of the sections, then shows one at a time: each page joins the view when it is
     /// first opened, so that the settings do not wait for all of them to be styled and bound.
     /// </summary>
-    private void HoldPages()
+    public void HoldPages()
     {
         foreach (var (section, page) in new (SettingsSection, Control)[]
         {
@@ -64,8 +66,23 @@ public sealed partial class SettingsView : UserControl, IStepBack
         })
         {
             SectionBody.Children.Remove(page);
-            _waitingPages.Add(section, page);
+            _waitingPages[section] = page;
         }
+    }
+
+    /// <summary>
+    /// A phone, before the settings are opened: the next page not opened yet joins the view and is the one shown, to be
+    /// laid out out of sight, so that touching its section shows it at once. False when every page has joined.
+    /// </summary>
+    public bool PrepareNextPage()
+    {
+        if (_viewModel?.Sections.FirstOrDefault(s => _waitingPages.ContainsKey(s.Section)) is not { } next)
+        {
+            return false;
+        }
+
+        _viewModel.Show(next.Section);
+        return true;
     }
 
     private void OnCaptureKeyDown(object? sender, KeyEventArgs e)
@@ -113,7 +130,6 @@ public sealed partial class SettingsView : UserControl, IStepBack
         }
     }
 
-    /// <summary>A section asked for by name is shown as its page, not as a line of the list.</summary>
     /// <summary>Copies the configuration for an assistant and says so for a moment.</summary>
     private async void OnCopyAssistantConfig(object? sender, RoutedEventArgs e)
     {
@@ -132,10 +148,16 @@ public sealed partial class SettingsView : UserControl, IStepBack
         }
     }
 
+    /// <summary>A section asked for by name is shown as its page, not as a line of the list; closed, the settings go back to the list.</summary>
     private void OnSectionRequested(object? sender, EventArgs e)
     {
-        _sectionShown = true;
+        _sectionShown = _viewModel?.OpensOnSection == true;
         ShowStep();
+        SettingsPages.Offset = default;
+        if (!_sectionShown)
+        {
+            SectionsScroll.Offset = default;
+        }
     }
 
     /// <summary>A fixed project page (the donation page): opened in the browser.</summary>

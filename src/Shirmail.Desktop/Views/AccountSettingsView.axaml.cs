@@ -2,9 +2,11 @@
 // Copyright (C) 2026 Lejiww and Shirmail contributors
 // Based on Shirmail, created by Lejiww
 
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Shirmail.Desktop.ViewModels;
 
 namespace Shirmail.Desktop.Views;
@@ -14,6 +16,7 @@ public sealed partial class AccountSettingsView : UserControl, IStepBack
 {
     private bool _paged;
     private bool _tabShown;
+    private AccountSettingsViewModel? _dialog;
 
     private const double MaxCardWidth = 780;
     private const double MaxPagesHeight = 520;
@@ -30,6 +33,51 @@ public sealed partial class AccountSettingsView : UserControl, IStepBack
         {
             AccountSettingsTabs.Focus();
         }
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_dialog is not null)
+        {
+            _dialog.PropertyChanged -= OnDialogChanged;
+        }
+
+        _dialog = DataContext as AccountSettingsViewModel;
+        if (_dialog is not null)
+        {
+            _dialog.PropertyChanged += OnDialogChanged;
+        }
+    }
+
+    /// <summary>Servers that refuse: their answer is under the fields, often out of sight. The page goes to it.</summary>
+    private void OnDialogChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AccountSettingsViewModel.TestFailed) || _dialog is not { TestFailed: true })
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(ShowFailure, DispatcherPriority.Background);
+    }
+
+    private void ShowFailure()
+    {
+        if (_dialog is not { TestFailed: true, IsConnection: true })
+        {
+            return;
+        }
+
+        if (_paged && !_tabShown)
+        {
+            _tabShown = true;
+            ShowStep();
+            UpdateLayout();
+        }
+
+        // The certificate to check, when there is one: it is what the user can answer.
+        Control answer = _dialog.HasCertificatePrompts ? AccountCertificatePrompts : TestResultPanel;
+        answer.BringIntoView();
     }
 
     /// <summary>The square inside the circle becomes the custom picture (still to be saved).</summary>
@@ -93,6 +141,13 @@ public sealed partial class AccountSettingsView : UserControl, IStepBack
         AccountSettingsTabs.Margin = paged ? new Thickness(8, 8, 8, 8) : new Thickness(14, 16, 8, 16);
         AccountSettingsPagesContent.Margin = paged ? new Thickness(16, 16, 16, 24) : new Thickness(12, 20, 28, 24);
         AccountSettingsFooter.Margin = paged ? new Thickness(16, 10, 16, 12) : new Thickness(28, 14, 28, 20);
+        // Beside the buttons, a phone leaves the state of the page a few letters: it goes above them.
+        Grid.SetColumnSpan(AccountSettingsState, paged ? 2 : 1);
+        Grid.SetRow(AccountSettingsButtons, paged ? 1 : 0);
+        Grid.SetColumn(AccountSettingsButtons, paged ? 0 : 1);
+        Grid.SetColumnSpan(AccountSettingsButtons, paged ? 2 : 1);
+        AccountSettingsStatus.Margin = AccountSettingsUnsaved.Margin = paged ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 12, 0);
+        AccountSettingsDot.Margin = paged ? new Thickness(0, 0, 8, 10) : new Thickness(0, 0, 8, 0);
         if (paged)
         {
             AccountSettingsPages.Height = double.NaN;

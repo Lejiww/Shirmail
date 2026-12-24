@@ -145,9 +145,11 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
 
-  <!-- The hint of an empty field ends with an ellipsis when the field is too narrow for it. -->
+  <!-- The hint of an empty field ends with an ellipsis when the field is too narrow for it. It lies in what the
+       field scrolls, where it would have all the width it asks for: the width in sight is its limit. -->
   <Style Selector="TextBox /template/ TextBlock#PART_Placeholder">
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="MaxWidth" Value="{Binding $parent[ScrollViewer].Viewport.Width}" />
   </Style>
 
   <!-- The text of a button goes on a second line rather than out of the button (long words, large letters). -->

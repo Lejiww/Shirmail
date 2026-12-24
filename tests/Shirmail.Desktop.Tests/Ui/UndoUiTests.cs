@@ -66,8 +66,17 @@ public sealed class UndoUiTests
         list.Selection.Select(1);
         UiHarness.Pump();
 
+        // Noted when it is offered: on a busy machine, so short a delay may be over before the next line.
+        var offered = new List<string>();
+        shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(shell.Undo) && shell.Undo is { } undo)
+            {
+                offered.Add(undo.Text);
+            }
+        };
         UiHarness.Run(() => mailbox.MoveToCommand.ExecuteAsync(mailbox.UserFolders.First(f => f.Folder.Path == "Clients")));
-        Assert.Equal("2 messages moved to Clients.", shell.Undo!.Text);
+        Assert.Equal(["2 messages moved to Clients."], offered);
         UiHarness.WaitUntil(() => harness.Server["Clients"].Messages.Count == 2, "moved once the delay is over");
         Assert.False(shell.HasUndo);
         Assert.False(mailbox.HasPendingRemoval);

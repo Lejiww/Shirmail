@@ -57,6 +57,9 @@ public sealed partial class NotificationScope : ObservableObject
 
     public string AccessibleName => DisplayText.List(_localizer, Label, StateText);
 
+    /// <summary>What a screen reader says of the choice in force.</summary>
+    public override string ToString() => Label;
+
     internal void Show(AccountSettingsItemViewModel item)
     {
         Item = item;

@@ -98,6 +98,34 @@ public sealed class AccountPictureUiTests
         window.Close();
     }
 
+    /// <summary>The image replaced is destroyed: a list that still showed it could not be laid out any more.</summary>
+    [AvaloniaFact]
+    public void A_picture_renewed_while_the_accounts_are_listed_is_shown_there_too()
+    {
+        var (harness, shell, window) = Open(arrange: h => h.PictureSource.DomainIcon = SquarePng(Colors.SteelBlue));
+        using var _ = harness;
+        UiHarness.Run(() => shell.OpenAccountsCommand.ExecuteAsync(null));
+        UiHarness.Settle();
+        AssertListed();
+
+        harness.PictureSource.DomainIcon = SquarePng(Colors.DarkOrange);
+        UiHarness.Run(() => shell.RefreshAccountPicturesAsync(force: true, CancellationToken.None));
+        window.Width += 40;
+        UiHarness.Settle();
+        AssertListed();
+        window.Close();
+
+        void AssertListed()
+        {
+            var listed = Assert.Single(window.GetVisualDescendantsOf<AccountsView>()).GetVisualDescendantsOf<AccountAvatar>();
+            var avatar = Assert.Single(listed);
+            Assert.NotNull(avatar.Picture);
+            Assert.Same(shell.CurrentAccount!.Picture, avatar.Picture);
+            Assert.True(avatar.Picture.Size.Width > 0);
+            Assert.True(avatar.IsLogo);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(AppTheme.Light)]
     [InlineData(AppTheme.Dark)]

@@ -274,11 +274,14 @@ public sealed class SubscriptionsUiTests
         var (harness, shell, window) = Open();
         using var _ = harness;
         harness.OneClick.Refuse = true;
+        harness.OneClick.Hold = new TaskCompletionSource();
         var page = OpenPage(shell);
         page.SelectedSender = Row(page, "offers@deals.test");
         page.UnsubscribeCommand.Execute(null);
         UiHarness.Run(() => page.ConfirmUnsubscribeCommand.ExecuteAsync(null));
         page.CloseCommand.Execute(null);
+        // Refused only once the page is closed: open, it would show the result itself.
+        harness.OneClick.Hold.SetResult();
 
         UiHarness.WaitUntil(() => shell.HasToast, "notification");
         Assert.Equal(UnsubscribeWorker.MaxAttempts, harness.OneClick.Requests.Count);

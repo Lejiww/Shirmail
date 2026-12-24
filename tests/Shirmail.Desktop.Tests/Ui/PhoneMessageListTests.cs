@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
 using Shirmail.Desktop.ViewModels;
+using Shirmail.Domain.Mail;
 using Shirmail.Mobile.Controls;
 using Shirmail.Mobile.Views;
 
@@ -27,12 +28,12 @@ public sealed class PhoneMessageListTests
 
     public static bool Requested => PhoneShowcaseScreenshotTests.Requested;
 
-    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, double textScale = 1, Action<TestMailServer>? fill = null, bool secondAccount = false)
+    private static (UiHarness Harness, ShellViewModel Shell, Window Window) Open(AppTheme theme, double textScale = 1, Action<TestMailServer>? fill = null, bool secondAccount = false, TimeSpan undoWindow = default)
     {
         var server = ShowcaseScreenshotTests.Mailbox(UiHarness.Now);
         server["INBOX"].Add("A sender whose name is far too long for the width of a phone", "long@example.org", "A subject that is far too long for the width of a phone, and is cut with an ellipsis", "Text.", UiHarness.Now.AddMinutes(2), attachment: true, flagged: true);
         fill?.Invoke(server);
-        var harness = new UiHarness("en", theme, server: server);
+        var harness = new UiHarness("en", theme, server: server) { UndoWindow = undoWindow };
         harness.Localizer.DeviceVariant = "phone";
         harness.Localizer.HidesKeyboardShortcuts = true;
         DeviceTraits.IsPhone = true;
@@ -82,6 +83,112 @@ public sealed class PhoneMessageListTests
         using var _ = harness;
         UiHarness.Run(() => shell.ShowAllInboxesCommand.ExecuteAsync(null));
         UiHarness.Capture(window, "phone-list-all-inboxes");
+        window.Close();
+    }
+
+    /// <summary>
+    /// On a phone the message is a page over the list: dealt with from there, the list comes back with what can be undone
+    /// (or what was done) in sight, and no other message is opened, which would mark it read unasked.
+    /// </summary>
+    [AvaloniaTheory(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    [InlineData("delete")]
+    [InlineData("archive")]
+    [InlineData("snooze")]
+    public void A_message_dealt_with_from_its_page_gives_the_list_back(string action)
+    {
+        var (harness, shell, window) = Open(AppTheme.Light, fill: s => s.Add("Archive", SpecialFolder.Archive), undoWindow: TimeSpan.FromMinutes(5));
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        var message = mailbox.Messages[1];
+        var others = mailbox.Messages.Where(m => m.IsUnread && m != message).ToList();
+        Assert.NotEmpty(others);
+        mailbox.SelectedMessage = message;
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Settle();
+        Assert.True(UiHarness.Find<Border>(window, "ReadingPage").IsVisible);
+
+        if (action == "snooze")
+        {
+            var snoozing = shell.SnoozeCommand.ExecuteAsync(null);
+            UiHarness.WaitUntil(() => shell.Overlay is ScheduleSendViewModel, "snooze dialog");
+            ((ScheduleSendViewModel)shell.Overlay!).ConfirmCommand.Execute(null);
+            UiHarness.Run(() => snoozing);
+        }
+        else
+        {
+            UiHarness.Run(() => (action == "delete" ? mailbox.DeleteCommand : mailbox.ArchiveCommand).ExecuteAsync(null));
+        }
+
+        UiHarness.Settle();
+        UiHarness.Capture(window, "phone-list-after-" + action);
+        Assert.DoesNotContain(message, mailbox.Messages);
+        Assert.Null(mailbox.SelectedMessage);
+        Assert.False(UiHarness.Find<Border>(window, "ReadingPage").IsVisible);
+        Assert.True(UiHarness.Find<Border>(window, action == "snooze" ? "StatusBanner" : "UndoBar").IsEffectivelyVisible);
+        if (action != "snooze")
+        {
+            AssertClear(window, "UndoBar");
+            shell.Undo!.UndoCommand.Execute(null);
+            UiHarness.Settle();
+            Assert.Same(message, mailbox.Messages[1]);
+            Assert.Null(mailbox.SelectedMessage);
+        }
+
+        Assert.All(others, m => Assert.True(m.IsUnread));
+        window.Close();
+    }
+
+    /// <summary>The button of a new message does not cover what the list says at its foot, and comes back down after it.</summary>
+    private static void AssertClear(Window window, string bar)
+    {
+        Rect Place(Control control) => new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+        var said = Place(UiHarness.Find<Border>(window, bar));
+        var button = Place(UiHarness.Find<Button>(window, "ComposeFab"));
+        Assert.True(said.Height > 0);
+        Assert.True(button.Bottom <= said.Top, $"{button} covers {said}");
+    }
+
+    [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    public void The_progress_of_a_first_download_is_not_covered()
+    {
+        var (harness, _, window) = Open(AppTheme.Light);
+        using var _ = harness;
+        var button = UiHarness.Find<Button>(window, "ComposeFab");
+        var usual = button.Bounds;
+        var card = UiHarness.Find<Border>(window, "FirstDownloadCard");
+        card.IsVisible = true;
+        UiHarness.Settle();
+        UiHarness.Capture(window, "phone-list-first-download");
+        AssertClear(window, "FirstDownloadCard");
+        card.IsVisible = false;
+        UiHarness.Settle();
+        Assert.Equal(usual, button.Bounds);
+        window.Close();
+    }
+
+    [AvaloniaFact(SkipUnless = nameof(Requested), Skip = "Phone screens: set SHIRMAIL_PHONE_SHOWCASE=1")]
+    public void What_an_action_answers_is_said_under_the_message_too()
+    {
+        var (harness, shell, window) = Open(AppTheme.Light, undoWindow: TimeSpan.FromSeconds(8));
+        using var _ = harness;
+        var mailbox = shell.Mailbox!;
+        mailbox.SelectedMessage = mailbox.Messages[1];
+        UiHarness.WaitUntil(() => mailbox.Reading.IsLoaded, "message loaded");
+        UiHarness.Settle();
+        var notice = UiHarness.Find<NoticeBar>(window, "ReadingNotice");
+        Assert.Equal(0, notice.Bounds.Height);
+
+        // No Archive folder in this mailbox: the message stays, and the page says why.
+        UiHarness.Run(() => mailbox.ArchiveCommand.ExecuteAsync(null));
+        UiHarness.Settle();
+        UiHarness.Capture(window, "phone-message-notice");
+        Assert.NotNull(mailbox.SelectedMessage);
+        Assert.Equal(harness.Localizer["action.noTarget.Archive"], notice.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "NoticeText").Text);
+        Assert.True(notice.Bounds.Height > 0);
+        Assert.True(UiHarness.Find<Shirmail.Desktop.Views.ReadingView>(window, "ReadingView").Bounds.Bottom <= notice.Bounds.Top);
+
+        harness.Time.Advance(ShellViewModel.NotificationDuration);
+        UiHarness.WaitUntil(() => notice.Bounds.Height == 0, "said");
         window.Close();
     }
 

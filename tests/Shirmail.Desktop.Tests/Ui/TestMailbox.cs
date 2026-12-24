@@ -29,6 +29,9 @@ internal sealed class TestMailServer : IImapSessionFactory
 
     public ProbeOutcome? FailWith { get; set; }
 
+    /// <summary>Thrown when the content of a message is asked for: a failure nothing expects.</summary>
+    public Exception? ContentFailure { get; set; }
+
     /// <summary>When set, reading message digests (the clean-up analysis) waits until it completes.</summary>
     public TaskCompletionSource? DigestGate { get; set; }
 
@@ -306,6 +309,11 @@ internal sealed class TestMailServer : IImapSessionFactory
                 Interlocked.Increment(ref server._serverCallsOnUiThread);
             }
 
+            if (server.ContentFailure is { } failure)
+            {
+                return Task.FromException<RemoteContent?>(failure);
+            }
+
             // A sender declared as a mailing list sends its List-Unsubscribe header with every message.
             return Task.FromResult<RemoteContent?>(_open!.Messages.TryGetValue(uid, out var m)
                 ? m.Content with { ListUnsubscribe = server.Lists.GetValueOrDefault(m.Message.From?.Address ?? string.Empty), OneClickUnsubscribe = server.Lists.ContainsKey(m.Message.From?.Address ?? string.Empty) }
@@ -331,18 +339,35 @@ internal sealed class TestMailServer : IImapSessionFactory
         public async Task<uint> SelectForReadingAsync(string path, CancellationToken cancellationToken) =>
             (await OpenFolderAsync(path, cancellationToken)).UidValidity;
 
-        public async Task<InboxChange> WaitForInboxChangeAsync(TimeSpan renewEvery, CancellationToken cancellationToken)
+        public async Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken)
         {
+            ThrowIfDown();
             if (!server.SupportsIdle)
             {
-                return InboxChange.Unsupported;
+                return new InboxWait(InboxChange.Unsupported);
             }
 
+            var announced = server._inboxChange.Task;
+            var found = new InboxMark(1, (uint)server["INBOX"].Messages.Count + 1);
+            if (watch.Known is { } known && (known.UidValidity != found.UidValidity || found.UidNext > known.UidNext))
+            {
+                return new InboxWait(InboxChange.Changed, found);
+            }
+
+            using var ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, watch.Renew);
+            watch.Waiting?.Invoke();
             Interlocked.Increment(ref server._watching);
             try
             {
-                await server._inboxChange.Task.WaitAsync(cancellationToken);
-                return InboxChange.Changed;
+                await announced.WaitAsync(ended.Token);
+                watch.Woken?.Invoke();
+                return new InboxWait(InboxChange.Changed, found);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                watch.Woken?.Invoke();
+                ThrowIfDown();
+                return new InboxWait(InboxChange.None, found);
             }
             finally
             {

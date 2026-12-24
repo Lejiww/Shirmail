@@ -725,7 +725,7 @@
     </Style>
   </Window.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*">
+  <c:LayeredGrid RowDefinitions="Auto,Auto,*">
     <!-- Window bar (our own title bar): drag to move, double-click to maximize; the window buttons are Windows 11's. -->
     <Border Grid.Row="0" Name="Header" Background="{DynamicResource Brush.Header}" Height="{DynamicResource Size.Header}"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
@@ -1708,7 +1708,7 @@
     </Grid>
 
     <!-- Dialog overlay -->
-    <Border Grid.RowSpan="3" Name="OverlayHost" IsVisible="{Binding HasOverlay}"
+    <Border Grid.RowSpan="3" Name="OverlayHost" c:LayeredGrid.Covers="True" IsVisible="{Binding HasOverlay}"
             Background="{DynamicResource Brush.Surface.Overlay}">
       <ContentControl Classes="dialogHost" Content="{Binding Overlay}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
     </Border>
@@ -1790,6 +1790,6 @@
     </Border>
 
     <!-- Loading screen: over everything, window bar included, until the local data is open -->
-    <v:LoadingView Grid.RowSpan="3" Name="LoadingScreen" IsActive="{Binding IsStarting}" />
-  </Grid>
+    <v:LoadingView Grid.RowSpan="3" Name="LoadingScreen" c:LayeredGrid.Covers="True" IsActive="{Binding IsStarting}" />
+  </c:LayeredGrid>
 </Window>

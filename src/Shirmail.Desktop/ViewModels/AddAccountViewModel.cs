@@ -22,40 +22,6 @@ public enum ConnectionTestState
 }
 
 /// <summary>
-/// A certificate the server presented and Shirmail refused. The user may decide to trust exactly
-/// this certificate after reading its details; nothing is trusted implicitly.
-/// </summary>
-public sealed partial class CertificatePromptViewModel : ObservableObject
-{
-    public CertificatePromptViewModel(ServerRole role, ServerCertificateInfo certificate, Localizer localizer)
-    {
-        Role = role;
-        Certificate = certificate;
-        Title = localizer[role == ServerRole.Incoming ? "account.cert.title.incoming" : "account.cert.title.outgoing"];
-        Details = localizer.Format(
-            "account.cert.details",
-            ("subject", certificate.Subject),
-            ("issuer", certificate.Issuer),
-            ("from", certificate.NotBefore.ToString("d", localizer.Culture)),
-            ("to", certificate.NotAfter.ToString("d", localizer.Culture)));
-        Fingerprint = string.Join(':', Enumerable.Range(0, certificate.Sha256Fingerprint.Length / 2).Select(i => certificate.Sha256Fingerprint.Substring(i * 2, 2)));
-    }
-
-    public ServerRole Role { get; }
-
-    public ServerCertificateInfo Certificate { get; }
-
-    public string Title { get; }
-
-    public string Details { get; }
-
-    public string Fingerprint { get; }
-
-    [ObservableProperty]
-    public partial bool IsTrusted { get; set; }
-}
-
-/// <summary>
 /// Add-account dialog. The user types an address (and a password unless the address belongs to
 /// Google or Microsoft); Shirmail finds and tests the servers, shows "Configuration found" in green,
 /// and keeps the technical settings behind a gear button, opened by itself when nothing is found.
@@ -91,6 +57,8 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
         _addAccount = addAccount;
         _oauth = oauth;
         _localizer = localizer;
+        CertificatePrompts = new CertificatePrompts(localizer);
+        CertificatePrompts.Changed += (_, _) => OnPropertyChanged(nameof(HasCertificatePrompts));
         SecurityOptions = ServerSettingsForm.SecurityOptions(localizer);
         IncomingSecurity = SecurityOptions[0];
         OutgoingSecurity = SecurityOptions[0];
@@ -186,7 +154,7 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
     [ObservableProperty]
     public partial string SignInText { get; set; } = string.Empty;
 
-    public ObservableCollection<CertificatePromptViewModel> CertificatePrompts { get; } = [];
+    public CertificatePrompts CertificatePrompts { get; }
 
     public bool HasCertificatePrompts => CertificatePrompts.Count > 0;
 
@@ -265,8 +233,8 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
         DisplayName,
         EmailAddress,
         string.IsNullOrWhiteSpace(UserName) ? EmailAddress.Trim() : UserName,
-        new ServerEndpoint(IncomingHost, ServerSettingsForm.ToPort(IncomingPort), IncomingSecurity.Value, TrustedPin(ServerRole.Incoming)),
-        new ServerEndpoint(OutgoingHost, ServerSettingsForm.ToPort(OutgoingPort), OutgoingSecurity.Value, TrustedPin(ServerRole.Outgoing)));
+        CertificatePrompts.Trusted(ServerRole.Incoming, new ServerEndpoint(IncomingHost, ServerSettingsForm.ToPort(IncomingPort), IncomingSecurity.Value)),
+        CertificatePrompts.Trusted(ServerRole.Outgoing, new ServerEndpoint(OutgoingHost, ServerSettingsForm.ToPort(OutgoingPort), OutgoingSecurity.Value)));
 
     /// <summary>
     /// The main button: sign in for a Google or Microsoft address, search the settings for any
@@ -351,7 +319,7 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
                 break;
         }
 
-        UpdateCertificatePrompts();
+        CertificatePrompts.Show(_lastReport);
         RefreshTexts();
     }
 
@@ -571,7 +539,7 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
             State = ConnectionTestState.Cancelled;
         }
 
-        UpdateCertificatePrompts();
+        CertificatePrompts.Show(_lastReport);
         RefreshTexts();
     }
 
@@ -646,13 +614,13 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
 
     partial void OnIncomingHostChanged(string value)
     {
-        ForgetPrompt(ServerRole.Incoming);
+        CertificatePrompts.Forget(ServerRole.Incoming);
         ForgetVerification();
     }
 
     partial void OnOutgoingHostChanged(string value)
     {
-        ForgetPrompt(ServerRole.Outgoing);
+        CertificatePrompts.Forget(ServerRole.Outgoing);
         ForgetVerification();
     }
 
@@ -667,53 +635,6 @@ public sealed partial class AddAccountViewModel : ObservableObject, IDisposable,
         IsVerified = false;
         State = ConnectionTestState.Idle;
         RefreshTexts();
-    }
-
-
-    private string? TrustedPin(ServerRole role) =>
-        CertificatePrompts.FirstOrDefault(p => p.Role == role && p.IsTrusted)?.Certificate.Sha256Fingerprint;
-
-    private void ForgetPrompt(ServerRole role)
-    {
-        var prompt = CertificatePrompts.FirstOrDefault(p => p.Role == role);
-        if (prompt is not null)
-        {
-            CertificatePrompts.Remove(prompt);
-            OnPropertyChanged(nameof(HasCertificatePrompts));
-        }
-    }
-
-    private void UpdateCertificatePrompts()
-    {
-        if (_lastReport is null)
-        {
-            return;
-        }
-
-        Sync(ServerRole.Incoming, _lastReport.Incoming);
-        Sync(ServerRole.Outgoing, _lastReport.Outgoing);
-        OnPropertyChanged(nameof(HasCertificatePrompts));
-
-        void Sync(ServerRole role, ProbeResult? result)
-        {
-            var existing = CertificatePrompts.FirstOrDefault(p => p.Role == role);
-            if (result?.RejectedCertificate is { Sha256Fingerprint.Length: > 0 } certificate)
-            {
-                if (existing?.Certificate.Sha256Fingerprint != certificate.Sha256Fingerprint)
-                {
-                    if (existing is not null)
-                    {
-                        CertificatePrompts.Remove(existing);
-                    }
-
-                    CertificatePrompts.Add(new CertificatePromptViewModel(role, certificate, _localizer));
-                }
-            }
-            else if (existing is not null && result is not null && result.Outcome != ProbeOutcome.CertificateRejected && !existing.IsTrusted)
-            {
-                CertificatePrompts.Remove(existing);
-            }
-        }
     }
 
     private string Server(ServerEndpoint endpoint) => _localizer.Format(

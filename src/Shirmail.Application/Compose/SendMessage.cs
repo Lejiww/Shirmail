@@ -283,6 +283,9 @@ public sealed partial class SendMessage
     [LoggerMessage(Level = LogLevel.Warning, Message = "Message of account {AccountId} not queued: {IssueCount} S/MIME problem(s)")]
     private partial void LogSmimeRefused(Domain.Accounts.AccountId accountId, int issueCount);
 
+    /// <summary>When the next message to send later leaves, of any account (null: none).</summary>
+    public Task<DateTimeOffset?> NextScheduledAsync(CancellationToken cancellationToken) => _drafts.GetNextScheduledAsync(cancellationToken);
+
     /// <summary>
     /// "Send later": sends the drafts of an account whose scheduled time has come, except the ones open in an
     /// editor right now (<paramref name="skip"/>; they leave once closed). A draft that can no longer be sent

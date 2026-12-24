@@ -9,7 +9,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
-  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <!-- Reminders of the calendar at their time, and the watch of the mail: given at installation from Android 13 on, a choice before. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <!-- Updates: the verified APK of a new version is handed to Android's installer, which asks the user. -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

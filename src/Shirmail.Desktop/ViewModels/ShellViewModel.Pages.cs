@@ -51,6 +51,135 @@ public sealed partial class ShellViewModel
             return;
         }
 
+        if (Services.DeviceTraits.IsPhone)
+        {
+            await ShowSettingsPageAsync(section);
+            return;
+        }
+
+        var dialog = await CreateSettingsAsync();
+        if (section is { } shown)
+        {
+            dialog.Show(shown);
+        }
+
+        SettingsWindows.Add(dialog);
+    }
+
+    // ---- The settings of a phone: a page kept ready, shown at once ----
+
+    /// <summary>
+    /// The settings of a phone, built ahead of time (<see cref="PrepareSettingsAsync"/>) and kept once closed, so that they
+    /// open at once. Null: built when they are asked for.
+    /// </summary>
+    [ObservableProperty]
+    public partial SettingsViewModel? ReadySettings { get; private set; }
+
+    // Opened and not closed yet, perhaps under a page they led to.
+    private bool _settingsOpen;
+
+    /// <summary>Builds the settings of a phone before they are asked for (nothing when they are ready).</summary>
+    public async Task PrepareSettingsAsync()
+    {
+        if (!Services.DeviceTraits.IsPhone || ReadySettings is not null)
+        {
+            return;
+        }
+
+        var prepared = await CreateSettingsAsync();
+        if (ReadySettings is null)
+        {
+            ReadySettings = prepared;
+        }
+        else
+        {
+            // Opened meanwhile.
+            prepared.Dispose();
+        }
+    }
+
+    private async Task ShowSettingsPageAsync(SettingsSection? section)
+    {
+        if (ReadySettings is not { IsUpToDate: true } dialog)
+        {
+            var outdated = ReadySettings;
+            dialog = await CreateSettingsAsync();
+            ReadySettings = dialog;
+            outdated?.Dispose();
+        }
+        else if (!ReferenceEquals(Overlay, dialog))
+        {
+            // From the list of the sections, even left without being closed (a notification opened its message), or
+            // still being prepared.
+            dialog.Rewind();
+
+            // Shown first: what may have changed (accounts, space used) is read behind.
+            UiTasks.Observe(RefreshReadySettingsAsync(dialog));
+        }
+
+        if (section is { } shown)
+        {
+            dialog.Show(shown);
+        }
+
+        _settingsOpen = true;
+        Overlay = dialog;
+    }
+
+    private async Task RefreshReadySettingsAsync(SettingsViewModel dialog)
+    {
+        dialog.Links = SettingsLinks();
+        await dialog.LoadStorageAsync();
+        if (dialog.AccountsSection is { } accounts)
+        {
+            await accounts.LoadAsync(CancellationToken.None);
+        }
+    }
+
+    private void CloseSettingsPage(SettingsViewModel dialog)
+    {
+        if (!ReferenceEquals(ReadySettings, dialog))
+        {
+            RemoveOverlay(dialog);
+            return;
+        }
+
+        _settingsOpen = false;
+        if (ReferenceEquals(Overlay, dialog))
+        {
+            Overlay = null;
+        }
+
+        if (dialog.IsUpToDate)
+        {
+            dialog.Rewind();
+        }
+        else
+        {
+            DropReadySettings();
+        }
+    }
+
+    /// <summary>What the settings kept ready show was changed elsewhere: they are built again (not while they are open).</summary>
+    private void DropOutdatedSettings()
+    {
+        if (!_settingsOpen && ReadySettings is { IsUpToDate: false })
+        {
+            DropReadySettings();
+        }
+    }
+
+    private void DropReadySettings()
+    {
+        var dropped = ReadySettings;
+        ReadySettings = null;
+        dropped?.Dispose();
+    }
+
+    // ---- What the settings are made of ----
+
+    private async Task<SettingsViewModel> CreateSettingsAsync()
+    {
         var windowed = !Services.DeviceTraits.IsPhone;
         var dialog = _services.CreateSettings();
         dialog.Files ??= _services.Files;
@@ -67,7 +196,7 @@ public sealed partial class ShellViewModel
             }
             else
             {
-                RemoveOverlay(dialog);
+                CloseSettingsPage(dialog);
             }
         };
         // Settings read from a file: the page is opened again, on the values it now has.
@@ -96,6 +225,15 @@ public sealed partial class ShellViewModel
         };
         dialog.UseNotificationAccounts(_services.ManageAccounts, _services.Notifier);
         dialog.AccountsSection = accounts;
+        dialog.Links = SettingsLinks();
+        dialog.LinkRequested += (_, link) => UiTasks.Observe(OpenFromSettingsAsync(dialog, link));
+        dialog.ShowExample = ShowExampleNotification;
+        return dialog;
+    }
+
+    /// <summary>The pages the settings lead to, as things are now.</summary>
+    private HashSet<SettingsLink> SettingsLinks()
+    {
         var links = new HashSet<SettingsLink> { SettingsLink.AddAccount, SettingsLink.ManageAccounts };
         if (HasTemplates)
         {
@@ -117,22 +255,7 @@ public sealed partial class ShellViewModel
             links.Add(SettingsLink.Cleanup);
         }
 
-        dialog.Links = links;
-        dialog.LinkRequested += (_, link) => UiTasks.Observe(OpenFromSettingsAsync(dialog, link));
-        dialog.ShowExample = ShowExampleNotification;
-        if (section is { } shown)
-        {
-            dialog.Show(shown);
-        }
-
-        if (windowed)
-        {
-            SettingsWindows.Add(dialog);
-        }
-        else
-        {
-            Overlay = dialog;
-        }
+        return links;
     }
 
     /// <summary>A page asked for from the settings window opens in the main window, which comes forward.</summary>
@@ -344,6 +467,8 @@ public sealed partial class ShellViewModel
         var woken = await Task.Run(() => snooze.WakeAsync(cancellationToken), cancellationToken);
         if (woken.Back > 0 || woken.Answered > 0)
         {
+            // Out of sight, a line in the window says nothing: they are told as mail that arrives.
+            await NotifySnoozedAsync(woken, cancellationToken);
             // The list is shown again first: it clears the message of the status bar.
             await AfterSnoozeChangeAsync(cancellationToken);
             Notify(woken.Back > 0 ? _services.Localizer.Plural("snooze.back", woken.Back) : _services.Localizer.Plural("snooze.answered", woken.Answered));

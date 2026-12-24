@@ -81,6 +81,9 @@ public sealed record ShellServices(
     /// <summary>Rules and automatic clean-up (none when not provided).</summary>
     public MailRules? Rules { get; init; }
 
+    /// <summary>Keeps the device awake while something started must be finished (a phone).</summary>
+    public IDeviceAwake Awake { get; init; } = AlwaysAwake.Instance;
+
     /// <summary>Snooze (none when not provided).</summary>
     public SnoozeMessages? Snooze { get; init; }
 
@@ -190,6 +193,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
     private void OnPreferencesChanged(object? sender, EventArgs e)
     {
         ApplyDownloadSettings();
+        DropOutdatedSettings();
         OnLayoutChanged();
         OnPropertyChanged(nameof(ShowsListPreview));
         OnPropertyChanged(nameof(ShowsTwoLinePreview));
@@ -731,6 +735,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
         DisposeCalendar();
         _services.Network.NetworkAvailable -= OnNetworkAvailable;
         _services.Preferences.Changed -= OnPreferencesChanged;
+        DropReadySettings();
         _services.Actions.ServerReplied -= OnServerReplied;
         if (_services.ContactNames is { } names)
         {
@@ -996,6 +1001,12 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
 
         if (!ReferenceEquals(mailbox, Mailbox))
         {
+            // Another account is shown by now: the new mail of this one is told all the same.
+            foreach (var (account, sorted) in unifiedNew)
+            {
+                await NotifyNewMessagesAsync(account, sorted, cancellationToken);
+            }
+
             return;
         }
 

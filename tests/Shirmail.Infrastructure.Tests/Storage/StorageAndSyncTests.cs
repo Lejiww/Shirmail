@@ -200,6 +200,88 @@ public sealed class StorageAndSyncTests : IAsyncLifetime
         Assert.False(messages.Single(m => m.Subject == "Keep").IsUnread);
     }
 
+    private Task<Arrivals> ArrivalsAsync() => _db.Mail.GetArrivalsAsync(_account.Id, 3, Ct);
+
+    [Fact]
+    public async Task New_mail_of_the_inbox_waits_to_be_told_whoever_read_it()
+    {
+        _server["INBOX"].Add("Before");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        Assert.Empty((await ArrivalsAsync()).Keys);
+
+        // Read by the list that opens, then by a pass that finds nothing more.
+        _server["INBOX"].Add("One");
+        _server["INBOX"].Add("Read elsewhere", flags: MessageMarks.Seen);
+        Assert.Equal(2, (await Sync().SyncFolderNowAsync(_account.Id, (await InboxAsync()).Id, null, Ct)).NewMessages);
+        Assert.Equal(0, (await Sync().ExecuteAsync(_account.Id, null, Ct)).NewMessages);
+
+        var arrivals = await ArrivalsAsync();
+        Assert.Equal(1, arrivals.Count);
+        Assert.Equal("One", Assert.Single(arrivals.Newest).Subject);
+
+        await _db.Mail.ForgetArrivalsAsync(arrivals.Keys, Ct);
+        Assert.Empty((await ArrivalsAsync()).Keys);
+    }
+
+    [Fact]
+    public async Task New_mail_read_or_removed_before_it_was_told_is_not_told()
+    {
+        _server["INBOX"].Add("Before");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        var read = _server["INBOX"].Add("Read later");
+        var gone = _server["INBOX"].Add("Gone");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        Assert.Equal(["Gone", "Read later"], (await ArrivalsAsync()).Newest.Select(m => m.Subject));
+
+        _server["INBOX"].SetFlags(read, MessageMarks.Seen);
+        _server["INBOX"].Messages.Remove(gone);
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+
+        Assert.Equal(0, (await ArrivalsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task New_mail_in_an_inbox_left_empty_is_new_mail()
+    {
+        var last = _server["INBOX"].Add("Before");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        _server["INBOX"].Messages.Remove(last);
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        Assert.Empty(await Queries().GetMessagesAsync((await InboxAsync()).Id, 0, 50, Ct));
+
+        _server["INBOX"].Add("After");
+        var report = await Sync().ExecuteAsync(_account.Id, null, Ct);
+
+        Assert.Equal(1, report.NewMessages);
+        Assert.Equal("After", Assert.Single((await ArrivalsAsync()).Newest).Subject);
+    }
+
+    [Fact]
+    public async Task New_mail_in_an_inbox_that_was_never_used_is_new_mail()
+    {
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+
+        _server["INBOX"].Add("First");
+
+        Assert.Equal(1, (await Sync().ExecuteAsync(_account.Id, null, Ct)).NewMessages);
+        Assert.Equal(1, (await ArrivalsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Mail_of_a_first_download_or_of_another_folder_is_not_new_mail()
+    {
+        _server.AddFolder("News", SpecialFolder.None);
+        _server["INBOX"].Add("Before");
+        _server["News"].Add("Old");
+        await Sync().ExecuteAsync(_account.Id, null, Ct);
+        var news = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Path == "News");
+        await Sync().ExecuteAsync(_account.Id, news.Id, Ct);
+        _server["News"].Add("Letter");
+        await Sync().ExecuteAsync(_account.Id, news.Id, Ct);
+
+        Assert.Empty((await ArrivalsAsync()).Keys);
+    }
+
     private List<string> FlagReads()
     {
         lock (_server.Commands)

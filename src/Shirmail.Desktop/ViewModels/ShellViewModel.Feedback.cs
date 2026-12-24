@@ -307,15 +307,29 @@ public sealed partial class ShellViewModel
     {
         ArgumentNullException.ThrowIfNull(sorted);
         ShowSortedByRules(account, sorted.Rules.Placements);
-        if (sorted.Rules.Notices.Count == 0 && sorted.NewMessagesToNotify <= 0)
+        // Two passes that end together: the second one finds what the first one told, and tells it no more.
+        await _telling.WaitAsync(cancellationToken);
+        try
         {
-            return;
-        }
+            var arrivals = await _services.Mail.GetArrivalsAsync(account.Id, NewMailNotification.Named, cancellationToken, sorted.Arrivals);
+            if (sorted.Rules.Notices.Count == 0 && sorted.Rules.Placements.Count == 0 && arrivals.Keys.Count == 0)
+            {
+                return;
+            }
 
-        account = await AsSavedAsync(account, cancellationToken);
-        await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken);
-        await NotifyNewMessagesAsync(account, sorted.NewMessagesToNotify, sorted.Rules.Placements, cancellationToken);
+            account = await AsSavedAsync(account, cancellationToken);
+            await NotifyRuleNoticesAsync(account, sorted.Rules.Notices, cancellationToken);
+            await NotifyNewMessagesAsync(account, arrivals, sorted.Rules.Placements, cancellationToken);
+            // Told, seen in the window, or not wanted: only now, so that nothing is lost if Shirmail stops before.
+            await _services.Mail.ForgetArrivalsAsync(arrivals.Keys, CancellationToken.None);
+        }
+        finally
+        {
+            _telling.Release();
+        }
     }
+
+    private readonly SemaphoreSlim _telling = new(1, 1);
 
     // Work of the shell that outlives a pass (reading the folders the rules filled): stopped when it closes.
     private readonly CancellationTokenSource _lifetime = new();
@@ -404,15 +418,47 @@ public sealed partial class ShellViewModel
         }
     }
 
-    internal async Task NotifyNewMessagesAsync(Account account, int count, IReadOnlyList<RulePlacement> placed, CancellationToken cancellationToken)
+    private async Task NotifyNewMessagesAsync(Account account, Arrivals arrivals, IReadOnlyList<RulePlacement> placed, CancellationToken cancellationToken)
     {
         if (IsWindowActive
-            || await NewMailNotification.PrepareAsync(_services.Mail, account, count, placed, _services.Preferences.Current, _services.Localizer, cancellationToken, _services.ContactNames) is not { } alert)
+            || await NewMailNotification.PrepareAsync(_services.Mail, account, arrivals, placed, _services.Preferences.Current, _services.Localizer, cancellationToken, _services.ContactNames) is not { } alert)
         {
             return;
         }
 
         ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(account.Id, alert.Target)), await NewMailActionsAsync(account.Id, alert.ActsOn, cancellationToken), alert.Target.ToRoute(account.Id), account);
+    }
+
+    /// <summary>The snoozed messages that came back while the window is not in front, one notification for each account.</summary>
+    private async Task NotifySnoozedAsync(SnoozeWake woken, CancellationToken cancellationToken)
+    {
+        if (IsWindowActive)
+        {
+            return;
+        }
+
+        foreach (var (accountId, keys) in woken.Messages)
+        {
+            if (Accounts.FirstOrDefault(a => a.Account.Id == accountId)?.Account is not { } known)
+            {
+                continue;
+            }
+
+            var messages = new List<Domain.Mail.MessageSummary>();
+            foreach (var key in keys)
+            {
+                if (await _services.Mail.GetMessageAsync(key, cancellationToken) is { } message)
+                {
+                    messages.Add(message);
+                }
+            }
+
+            var account = await AsSavedAsync(known, cancellationToken);
+            if (await NewMailNotification.PrepareBackAsync(account, [.. messages.OrderByDescending(m => m.Date)], _services.Preferences.Current, _services.Localizer, cancellationToken, _services.ContactNames) is { } alert)
+            {
+                ShowNotification(NotificationKind.NewMail, alert.Title, alert.Body, () => UiTasks.Observe(OpenNotifiedMailAsync(accountId, alert.Target)), await NewMailActionsAsync(accountId, alert.ActsOn, cancellationToken), alert.Target.ToRoute(accountId), account);
+            }
+        }
     }
 
     /// <summary>

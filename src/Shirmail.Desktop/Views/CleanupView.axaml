@@ -127,14 +127,8 @@
           <TextBlock Name="CleanupTitle" Classes="readingTitle" Text="{l:Tr cleanup.title}" />
           <TextBlock Classes="secondary" Text="{l:Tr cleanup.intro}" TextWrapping="Wrap" />
         </StackPanel>
-        <ComboBox Grid.Column="1" Name="CleanupAccount" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding HasSeveralAccounts}"
-                  VerticalAlignment="Top" Margin="12,0" MinWidth="220" AutomationProperties.Name="{l:Tr cleanup.account}">
-          <ComboBox.ItemTemplate>
-            <DataTemplate>
-              <TextBlock Text="{Binding EmailAddress}" />
-            </DataTemplate>
-          </ComboBox.ItemTemplate>
-        </ComboBox>
+        <ComboBox Grid.Column="1" Name="CleanupAccount" ItemsSource="{Binding AccountChoices}" SelectedItem="{Binding SelectedAccountChoice}" IsVisible="{Binding HasSeveralAccounts}"
+                  VerticalAlignment="Top" Margin="12,0" MinWidth="220" AutomationProperties.Name="{l:Tr cleanup.account}" />
         <Button Grid.Column="2" Name="CleanupClose" Classes="icon close" Command="{Binding CloseCommand}" Content="{ui:Icon Close}" VerticalAlignment="Top"
                 AutomationProperties.Name="{l:Tr account.close}" ToolTip.Tip="{l:Tr account.close}" />
       </Grid>

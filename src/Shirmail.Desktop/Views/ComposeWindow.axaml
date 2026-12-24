@@ -6,6 +6,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Shirmail.Desktop.ViewModels"
+        xmlns:c="clr-namespace:Shirmail.Desktop.Controls"
         xmlns:v="clr-namespace:Shirmail.Desktop.Views"
         x:Class="Shirmail.Desktop.Views.ComposeWindow"
         x:DataType="vm:ComposeWindowViewModel"
@@ -31,14 +32,14 @@
   </Window.DataTemplates>
   <DockPanel>
     <v:WindowBar DockPanel.Dock="Top" />
-  <Panel>
+  <c:LayeredGrid>
     <v:ComposeView Name="Editor" DataContext="{Binding Compose}" />
-    <Border Name="ComposeDialog" IsVisible="{Binding HasDialog}" Background="{DynamicResource Brush.Surface.Overlay}">
+    <Border Name="ComposeDialog" c:LayeredGrid.Covers="True" IsVisible="{Binding HasDialog}" Background="{DynamicResource Brush.Surface.Overlay}">
       <ContentControl Classes="dialogHost" Content="{Binding Dialog}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
     </Border>
-    <Border Name="ComposeOverlay" IsVisible="{Binding HasOverlay}" Background="{DynamicResource Brush.Surface.Overlay}">
+    <Border Name="ComposeOverlay" c:LayeredGrid.Covers="True" IsVisible="{Binding HasOverlay}" Background="{DynamicResource Brush.Surface.Overlay}">
       <ContentControl Classes="dialogHost" Content="{Binding Overlay}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" />
     </Border>
-  </Panel>
+  </c:LayeredGrid>
   </DockPanel>
 </Window>

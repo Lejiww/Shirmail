@@ -842,6 +842,26 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             UiTasks.Observe(thread);
             return;
         }
+#pragma warning disable CA1031 // Whatever fails, the pane never stays on "Loading message…".
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            UiTasks.Report(ex);
+            if (!ReferenceEquals(_pending, message))
+            {
+                UiTasks.Observe(thread);
+                return;
+            }
+
+            // The text and the attachments are there: only an extra (invitation, code) is missing. Otherwise, the pane says so.
+            if (Content is null)
+            {
+                UiTasks.Observe(thread);
+                ErrorText = _localizer["reading.unavailable"];
+                State = ReadingState.Unavailable;
+                return;
+            }
+        }
 
         State = ReadingState.Loaded;
         RaiseThreadChanged();
@@ -982,10 +1002,24 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             Show(blocked);
         }
 
+        if (content.Cc.Count > 0)
+        {
+            DetailsText += "\n" + _localizer.Format("reading.details.cc", ("recipients", DisplayText.List(_localizer, content.Cc.Select(a => a.Address))));
+        }
+
+        foreach (var attachment in content.Attachments)
+        {
+            Attachments.Add(new AttachmentItemViewModel(attachment, _localizer) { Open = OpenAttachmentCommand, Save = SaveAttachmentCommand });
+        }
+
+        // The message is whole from here on: what follows are extras, which it is shown without when they fail.
         Content = content;
-        FindLoginCode(message, content);
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(ShowAttachmentsPanel));
+        OnPropertyChanged(nameof(AttachmentsTitle));
         OnPropertyChanged(nameof(UnsubscribeOptions));
         OnPropertyChanged(nameof(CanUnsubscribe));
+        FindLoginCode(message, content);
         if (Meetings is { } meetings && content.Calendar is not null)
         {
             var card = await InvitationCardViewModel.CreateAsync(content.Calendar, _account, meetings, _feedback, _localizer, CalendarZone, message.Summary.From?.Address, cancellationToken);
@@ -997,19 +1031,6 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             Invitation = card;
         }
 
-        if (content.Cc.Count > 0)
-        {
-            DetailsText += "\n" + _localizer.Format("reading.details.cc", ("recipients", DisplayText.List(_localizer, content.Cc.Select(a => a.Address))));
-        }
-
-        foreach (var attachment in content.Attachments)
-        {
-            Attachments.Add(new AttachmentItemViewModel(attachment, _localizer) { Open = OpenAttachmentCommand, Save = SaveAttachmentCommand });
-        }
-
-        OnPropertyChanged(nameof(HasAttachments));
-        OnPropertyChanged(nameof(ShowAttachmentsPanel));
-        OnPropertyChanged(nameof(AttachmentsTitle));
         return true;
     }
 
