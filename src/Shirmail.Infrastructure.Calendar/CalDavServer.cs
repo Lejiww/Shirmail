@@ -76,6 +76,8 @@ public sealed partial class CalDavServer : ICalendarServer
         UseCookies = false,
         AutomaticDecompression = DecompressionMethods.All,
         ConnectTimeout = TimeSpan.FromSeconds(15),
+        // Closed while the radio of a phone is still on: a minute later, closing it would wake the radio up again.
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(5),
     };
 
     public async Task<Uri?> DiscoverAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)

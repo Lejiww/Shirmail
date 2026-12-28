@@ -38,6 +38,23 @@ internal static class AndroidComposition
     // Starts the shell (on the UI thread, once).
     private static Func<Task>? _startShell;
 
+    /// <summary>What the phone allows the mail to use.</summary>
+    internal static MailPace? Pace { get; private set; }
+
+    /// <summary>Shirmail comes on screen, or leaves it.</summary>
+    internal static void SetInSight(bool isInSight)
+    {
+        if (Shell is { } shell)
+        {
+            shell.IsWindowActive = isInSight;
+        }
+
+        if (Pace is { } pace)
+        {
+            pace.IsInSight = isInSight;
+        }
+    }
+
     /// <summary>Shirmail is at work, on screen or not, or its screen is starting it.</summary>
     internal static bool IsRunning => Shell is { IsStarting: false } || MainActivity.Current is not null;
 
@@ -55,6 +72,7 @@ internal static class AndroidComposition
             return;
         }
 
+        (_services?.GetService<INetworkMonitor>() as AndroidNetworkMonitor)?.Look();
         if (!shell.IsStarting)
         {
             // On screen, Shirmail checks the mail by itself.
@@ -158,6 +176,10 @@ internal static class AndroidComposition
         services.AddSingleton<IDeviceContacts>(contacts);
         services.AddSingleton<IDevicePermissions>(permissions);
         Permissions = permissions;
+        // Out of sight until its screen shows: Android may be starting Shirmail only to read the mail.
+        var pace = new MailPace { IsInSight = false };
+        Pace = pace;
+        services.AddSingleton(pace);
         // Screen off, the phone is kept awake for as long as a message is being fetched.
         services.AddSingleton<IDeviceAwake>(new AndroidAwake(application));
         services.AddShirmailCore(paths, bundle);
@@ -165,7 +187,7 @@ internal static class AndroidComposition
         services.AddSingleton<ISecretVault>(new AndroidKeystoreVault(Path.Combine(paths.Root, "secrets")));
         services.AddSingleton<IFileDialogs>(new AndroidFileDialogs(new AvaloniaFileDialogs(), application, () => MainActivity.Current));
         services.AddSingleton<IDesktopNotifier>(new AndroidNotifier(context.ApplicationContext ?? context, () => Localizer.Current?["phone.notifications.channel"] ?? "Mail"));
-        services.AddSingleton<INetworkMonitor>(new AndroidNetworkMonitor(application));
+        services.AddSingleton<INetworkMonitor>(new AndroidNetworkMonitor(application, pace));
         services.AddSingleton(StartupRegistration.CreateForCurrentPlatform());
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
@@ -191,6 +213,8 @@ internal static class AndroidComposition
         Startup = startup;
         // The mail is checked in the background too, about every quarter of an hour.
         MailCheckJob.Schedule(application);
+        AndroidScreen.Follow(application, pace);
+        pace.Changed += (_, _) => MailWatchService.PlanAgain(application);
         MailWatchService.EnsureStarted(application);
         return startup;
     }

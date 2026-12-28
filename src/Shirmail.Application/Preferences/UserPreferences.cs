@@ -237,6 +237,12 @@ public sealed record UserPreferences
     /// <summary>The time between two checks of the mail.</summary>
     public TimeSpan MailCheckInterval() => TimeSpan.FromMinutes(MailCheckMinutes);
 
+    /// <summary>
+    /// With the screen off on mobile data, a phone goes on listening to the servers: new mail is announced at once, and
+    /// the battery drains faster. Off by default: the mail is then checked from time to time (<see cref="Mail.MailPace"/>).
+    /// </summary>
+    public bool InstantMailOnMobileData { get; init; }
+
     /// <summary>The durations offered for a notification, in seconds; 0 means until it is closed.</summary>
     public static IReadOnlyList<int> NotificationDurations { get; } = [5, 10, 20, 30, 60, 0];
 

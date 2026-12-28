@@ -440,12 +440,15 @@
   "settings.accent.text": "Kolor przycisku Nowa wiadomość, linków, zaznaczenia, podświetleń menu i obramowania okien dialogowych. Odcienie są z niego wyprowadzane, aby pozostał czytelny w obu motywach.",
   "settings.mailCheck.title": "Sprawdzanie nowej poczty",
   "settings.mailCheck.text": "Jak często sprawdzane jest każde konto. Serwery, które same ogłaszają nową pocztę, jak serwer Gmaila, są słyszane od razu, niezależnie od tego wyboru.",
+  "settings.mailCheck.text.phone": "Jak często sprawdzane jest każde konto. Serwery, które same ogłaszają nową pocztę, jak serwer Gmaila, są słyszane od razu, niezależnie od tego wyboru. Przy wyłączonym ekranie i na danych komórkowych decyduje opcja poniżej.",
   "settings.mailCheck.every": {
     "one": "Co {count} minutę",
     "few": "Co {count} minuty",
     "many": "Co {count} minut",
     "other": "Co {count} minut"
   },
+  "settings.instantMail.title": "Poczta natychmiast przy wyłączonym ekranie i na danych komórkowych",
+  "settings.instantMail.text": "Włączone: nowa poczta jest ogłaszana od razu, a bateria rozładowuje się szybciej. Wyłączone: przy wyłączonym ekranie i na danych komórkowych każde konto jest sprawdzane co 15 minut lub w odstępie podanym wyżej, jeśli jest dłuższy.",
   "phone.watch.channel": "Sprawdzanie poczty",
   "phone.watch.text": {
     "one": "Nasłuchiwanie nowej poczty, sprawdzanie co {count} minutę",

@@ -127,7 +127,7 @@ public sealed class WatchInboxTests
 
     // ---- Against a server with an inbox of its own ----
 
-    private sealed record Live(WatchInbox Watch, AccountId Account, LiveServer Server, InboxMarks Inboxes, TestAwake Awake, TestTime Time, MailAccess Access) : IAsyncDisposable
+    private sealed record Live(WatchInbox Watch, AccountId Account, LiveServer Server, InboxMarks Inboxes, TestAwake Awake, TestTime Time, MailAccess Access, MailPace Pace) : IAsyncDisposable
     {
         private readonly CancellationTokenSource _stop = new();
         private Task? _running;
@@ -170,8 +170,9 @@ public sealed class WatchInboxTests
         inboxes.Set(account.Id, server.Inbox);
         var awake = new TestAwake();
         var time = new TestTime(delaysPass);
-        var access = new MailAccess(repository, TestCredentials.For(vault), server, NullLogger<MailAccess>.Instance, time);
-        return new Live(new WatchInbox(access, inboxes, awake, time, NullLogger<WatchInbox>.Instance), account.Id, server, inboxes, awake, time, access);
+        var pace = new MailPace { IsInSight = false, IsOnMobileData = true };
+        var access = new MailAccess(repository, TestCredentials.For(vault), server, NullLogger<MailAccess>.Instance, time, pace);
+        return new Live(new WatchInbox(access, inboxes, awake, time, NullLogger<WatchInbox>.Instance, pace), account.Id, server, inboxes, awake, time, access, pace);
     }
 
     [Fact]
@@ -430,6 +431,95 @@ public sealed class WatchInboxTests
         Assert.All(live.Awake.Longest, longest => Assert.Equal(WatchInbox.LongestWork, longest));
     }
 
+    [Fact]
+    public async Task With_the_screen_off_on_mobile_data_nothing_waits_and_no_connection_is_open()
+    {
+        await using var live = await LiveAsync();
+        live.Start();
+        await live.Server.WaitingAsync();
+        Assert.Equal(1, live.Server.Open);
+
+        live.Pace.IsScreenOn = false;
+
+        await UntilAsync(() => live.Server.Open == 0 && live.Awake.Held == 0);
+        Assert.Null(live.Watch.UntilNextRenewal());
+        Assert.Single(live.Server.Waits);
+        Assert.Empty(live.Changes);
+
+        // Neither the clock nor another network makes it listen.
+        live.Time.Now += TimeSpan.FromHours(1);
+        live.Watch.Renew(all: false);
+        live.Watch.Renew(all: true);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Single(live.Server.Waits);
+        Assert.Equal(0, live.Server.Open);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listening_again_reports_at_once_what_arrived_meanwhile_and_only_if_something_did(bool arrived)
+    {
+        await using var live = await LiveAsync();
+        live.Start();
+        await live.Server.WaitingAsync();
+        live.Pace.IsScreenOn = false;
+        await UntilAsync(() => live.Server.Open == 0);
+        if (arrived)
+        {
+            live.Server.Arrive(announced: false);
+        }
+
+        live.Pace.IsScreenOn = true;
+        await live.Server.WaitingAsync();
+
+        Assert.Equal(arrived ? [new InboxMark(1, 6)] : [], live.Changes);
+        Assert.Equal(WatchInbox.RenewEvery, live.Watch.UntilNextRenewal());
+    }
+
+    [Fact]
+    public async Task A_watch_begun_while_nothing_listens_waits_to_be_allowed()
+    {
+        await using var live = await LiveAsync();
+        live.Pace.IsScreenOn = false;
+        live.Start();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(0, live.Server.Connections);
+        Assert.Equal(0, live.Awake.Held);
+
+        live.Pace.IsOnMobileData = false;
+        await live.Server.WaitingAsync();
+
+        Assert.Equal(1, live.Server.Connections);
+    }
+
+    [Fact]
+    public async Task Asked_to_rest_during_the_delay_before_another_attempt_nothing_is_attempted()
+    {
+        await using var live = await LiveAsync(delaysPass: false);
+        live.Server.Refuses = true;
+        live.Start();
+        await live.Time.DelayedAsync();
+
+        live.Pace.IsScreenOn = false;
+        await UntilAsync(() => live.Watch.UntilNextRenewal() is null && live.Awake.Held == 0);
+        Assert.Equal(1, live.Server.Connections);
+
+        live.Server.Refuses = false;
+        live.Pace.IsScreenOn = true;
+        await live.Server.WaitingAsync();
+        Assert.Equal(2, live.Server.Connections);
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; !condition(); i++)
+        {
+            Assert.True(i < 1000, "waited for 10 s");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
     /// <summary>Counts what keeps the device awake.</summary>
     private sealed class TestAwake : IDeviceAwake
     {
@@ -502,10 +592,14 @@ public sealed class WatchInboxTests
         private readonly SemaphoreSlim _waiting = new(0);
         private TaskCompletionSource<ProbeOutcome?> _event = NewEvent();
         private int _connections;
+        private int _open;
 
         public InboxMark Inbox { get; private set; } = new(1, 5);
 
         public int Connections => Volatile.Read(ref _connections);
+
+        /// <summary>Connections made and not closed yet.</summary>
+        public int Open => Volatile.Read(ref _open);
 
         /// <summary>No connection gets through.</summary>
         public bool Refuses { get; set; }
@@ -535,7 +629,13 @@ public sealed class WatchInboxTests
         public Task<IImapSession> OpenAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _connections);
-            return Refuses ? throw new MailServerException(ProbeOutcome.Unreachable) : Task.FromResult<IImapSession>(new Session(WaitAsync, () => Answers));
+            if (Refuses)
+            {
+                throw new MailServerException(ProbeOutcome.Unreachable);
+            }
+
+            Interlocked.Increment(ref _open);
+            return Task.FromResult<IImapSession>(new Session(WaitAsync, () => Answers, () => Interlocked.Decrement(ref _open)));
         }
 
         private static TaskCompletionSource<ProbeOutcome?> NewEvent() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -612,11 +712,15 @@ public sealed class WatchInboxTests
     }
 
     /// <summary>A connection that only waits for new mail.</summary>
-    private sealed class Session(Func<InboxWatch, CancellationToken, Task<InboxWait>> wait, Func<bool>? answers = null) : IImapSession
+    private sealed class Session(Func<InboxWatch, CancellationToken, Task<InboxWait>> wait, Func<bool>? answers = null, Action? closed = null) : IImapSession
     {
         public Task<InboxWait> WaitForInboxChangeAsync(InboxWatch watch, CancellationToken cancellationToken) => wait(watch, cancellationToken);
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            closed?.Invoke();
+            return ValueTask.CompletedTask;
+        }
 
         public Task<bool> IsAliveAsync(CancellationToken cancellationToken) => Task.FromResult(answers?.Invoke() ?? true);
 

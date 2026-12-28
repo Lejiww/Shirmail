@@ -41,6 +41,10 @@ public enum WatchEnd
 /// A phone sleeps with its timers stopped: it is kept awake from the moment a wait ends until the next one begins, and
 /// whoever wakes it up calls <see cref="Renew"/>, at the latest after <see cref="UntilNextRenewal"/>.
 /// </para>
+/// <para>
+/// While <see cref="MailPace.Listens"/> is false, nothing is waited for and no connection is open. Listening again begins
+/// by comparing the inbox, as any wait: what arrived meanwhile is reported at once.
+/// </para>
 /// </summary>
 public sealed partial class WatchInbox
 {
@@ -68,18 +72,35 @@ public sealed partial class WatchInbox
     private readonly InboxMarks _inboxes;
     private readonly IDeviceAwake _awake;
     private readonly TimeProvider _time;
+    private readonly MailPace _pace;
     private readonly ILogger<WatchInbox> _logger;
     private readonly ConcurrentDictionary<Watch, byte> _watches = new();
 
-    public WatchInbox(MailAccess access, InboxMarks inboxes, IDeviceAwake awake, TimeProvider time, ILogger<WatchInbox> logger)
+    public WatchInbox(MailAccess access, InboxMarks inboxes, IDeviceAwake awake, TimeProvider time, ILogger<WatchInbox> logger, MailPace? pace = null)
     {
         _access = access;
         _inboxes = inboxes;
         _awake = awake;
         _time = time;
         _logger = logger;
+        _pace = pace ?? new MailPace();
+        _pace.Changed += (_, _) => RestIfAsked();
         access.ConnectionLost += (_, accountId) => Prove(accountId);
         inboxes.Moved += (_, accountId) => Prove(accountId);
+    }
+
+    /// <summary>Nothing is to be listened to any more: every wait ends now.</summary>
+    private void RestIfAsked()
+    {
+        if (_pace.Listens)
+        {
+            return;
+        }
+
+        foreach (var watch in _watches.Keys)
+        {
+            watch.End();
+        }
     }
 
     /// <summary>The wait of this account, if there is one, is renewed now: a connection that no longer answers is replaced.</summary>
@@ -153,8 +174,23 @@ public sealed partial class WatchInbox
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!_pace.Listens)
+            {
+                watch.Rest();
+                await _pace.WhenListeningAsync(cancellationToken).ConfigureAwait(false);
+
+                // The failures from before say nothing about now.
+                failures = 0;
+            }
+
             var ended = new InboxWait(InboxChange.Unsupported);
             var renew = watch.Begin();
+            if (!_pace.Listens)
+            {
+                // Asked to rest just before it began: the end asked for was forgotten with the former wait.
+                continue;
+            }
+
             SyncReport report;
             try
             {
@@ -169,7 +205,8 @@ public sealed partial class WatchInbox
                         return new SyncReport(SyncStatus.Success);
                     },
                     cancellationToken,
-                    endsWithNetwork: true).ConfigureAwait(false);
+                    endsWithNetwork: true,
+                    listens: true).ConfigureAwait(false);
                 if (report.Succeeded && ended.Change != InboxChange.Unsupported)
                 {
                     if (ended.Change == InboxChange.Changed)
@@ -332,6 +369,39 @@ public sealed partial class WatchInbox
             }
         }
 
+        /// <summary>Nothing is waited for until <see cref="Begin"/>: nothing is due, and the device may sleep.</summary>
+        public void Rest()
+        {
+            lock (_gate)
+            {
+                _due = null;
+                _waitingSince = null;
+                Release();
+            }
+        }
+
+        /// <summary>Ends the wait, or the delay before the next attempt, whenever it was to be renewed.</summary>
+        public void End()
+        {
+            CancellationTokenSource wake;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (_due is not null)
+                {
+                    Hold();
+                }
+
+                wake = _wake;
+            }
+
+            Cancel(wake);
+        }
+
         public void Wake(DateTimeOffset limit, bool networkChanged)
         {
             CancellationTokenSource wake;
@@ -357,6 +427,11 @@ public sealed partial class WatchInbox
                 wake = _wake;
             }
 
+            Cancel(wake);
+        }
+
+        private static void Cancel(CancellationTokenSource wake)
+        {
             try
             {
                 // Ending the wait writes to the server: never on the thread of the caller, which may be the interface.

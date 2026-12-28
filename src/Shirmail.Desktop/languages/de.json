@@ -422,10 +422,13 @@
   "settings.accent.text": "Die Farbe der Schaltfläche „Neue Nachricht“, von Links, Auswahl, Hervorhebungen im Menü und der Linie um Dialoge. Abstufungen werden daraus abgeleitet, damit sie in beiden Designs lesbar bleibt.",
   "settings.mailCheck.title": "Auf neue E-Mails prüfen",
   "settings.mailCheck.text": "Wie oft jedes Konto geprüft wird. Server, die neue E-Mails selbst melden, wie der von Gmail, werden sofort gehört, unabhängig von dieser Auswahl.",
+  "settings.mailCheck.text.phone": "Wie oft jedes Konto geprüft wird. Server, die neue E-Mails selbst melden, wie der von Gmail, werden sofort gehört, unabhängig von dieser Auswahl. Bei ausgeschaltetem Bildschirm und mobilen Daten entscheidet die Auswahl darunter.",
   "settings.mailCheck.every": {
     "one": "Jede Minute",
     "other": "Alle {count} Minuten"
   },
+  "settings.instantMail.title": "Sofortige E-Mails bei ausgeschaltetem Bildschirm und mobilen Daten",
+  "settings.instantMail.text": "Ein: Neue E-Mails werden sofort gemeldet, und der Akku leert sich schneller. Aus: Bei ausgeschaltetem Bildschirm und mobilen Daten wird jedes Konto alle 15 Minuten geprüft, oder im Abstand darüber, falls er länger ist.",
   "phone.watch.channel": "E-Mail-Prüfung",
   "phone.watch.text": {
     "one": "Wartet auf neue E-Mails, mit einer Prüfung jede Minute",

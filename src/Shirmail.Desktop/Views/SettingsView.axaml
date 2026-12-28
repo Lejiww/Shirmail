@@ -934,6 +934,15 @@
                       </ComboBox>
                     </Grid>
                     <Border Classes="rowDivider" IsVisible="{Binding !IsNotificationAccount}" />
+                    <Grid Name="InstantMailRow" Classes="row" ColumnDefinitions="*,Auto" IsVisible="{Binding ShowsMobileDataChoice}">
+                      <StackPanel Classes="rowLabel">
+                        <TextBlock Classes="rowTitle" Text="{l:Tr settings.instantMail.title}" />
+                        <TextBlock Classes="rowText" Text="{l:Tr settings.instantMail.text}" />
+                      </StackPanel>
+                      <ToggleSwitch Grid.Column="1" Name="InstantMailBox" IsChecked="{Binding InstantMailOnMobileData}" OnContent="{x:Null}" OffContent="{x:Null}"
+                                    AutomationProperties.Name="{l:Tr settings.instantMail.title}" />
+                    </Grid>
+                    <Border Classes="rowDivider" IsVisible="{Binding ShowsMobileDataChoice}" />
                     <Grid Classes="row" ColumnDefinitions="*,Auto">
                       <StackPanel Classes="rowLabel">
                         <TextBlock Classes="rowTitle" Text="{l:Tr settings.notifications.enabled.title}" />

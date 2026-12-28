@@ -422,10 +422,13 @@
   "settings.accent.text": "De kleur van de knop Nieuw bericht, links, de selectie, het aanwijzen in het menu en de rand rond dialoogvensters. Er worden tinten van afgeleid zodat ze in beide thema's leesbaar blijft.",
   "settings.mailCheck.title": "Controleren op nieuwe mail",
   "settings.mailCheck.text": "Hoe vaak elk account wordt gecontroleerd. Servers die zelf nieuwe mail melden, zoals die van Gmail, worden meteen gehoord, ongeacht deze keuze.",
+  "settings.mailCheck.text.phone": "Hoe vaak elk account wordt gecontroleerd. Servers die zelf nieuwe mail melden, zoals die van Gmail, worden meteen gehoord, ongeacht deze keuze. Met het scherm uit en mobiele data beslist de keuze hieronder.",
   "settings.mailCheck.every": {
     "one": "Elke minuut",
     "other": "Elke {count} minuten"
   },
+  "settings.instantMail.title": "Directe mail met het scherm uit en mobiele data",
+  "settings.instantMail.text": "Aan: nieuwe mail wordt meteen gemeld en de batterij loopt sneller leeg. Uit: met het scherm uit en mobiele data wordt elk account om de 15 minuten gecontroleerd, of met de tussentijd hierboven als die langer is.",
   "phone.watch.channel": "Mailcontrole",
   "phone.watch.text": {
     "one": "Luistert naar nieuwe mail, met elke minuut een controle",

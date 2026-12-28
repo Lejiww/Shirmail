@@ -37,11 +37,19 @@ public sealed class LargeMailboxUiTests(ITestOutputHelper output)
     private void LoadAll(Window window, Shirmail.Desktop.ViewModels.MailboxViewModel mailbox)
     {
         var watch = Stopwatch.StartNew();
+        var refused = 0;
         while (mailbox.Messages.Count < MessageCount)
         {
             var before = mailbox.Messages.Count;
             UiHarness.Run(() => mailbox.LoadMoreCommand.ExecuteAsync(null));
-            Assert.True(mailbox.Messages.Count > before, $"stuck at {before} messages");
+
+            // A page read while the list was being refreshed is left out, and asked for again as the user scrolls.
+            refused = mailbox.Messages.Count > before ? 0 : refused + 1;
+            Assert.True(refused < 20, $"stuck at {before} messages");
+            if (refused > 0)
+            {
+                UiHarness.Settle(50);
+            }
         }
 
         output.WriteLine($"Loaded {mailbox.Messages.Count} messages in {watch.ElapsedMilliseconds} ms; realized rows: {RealizedRows(window)}");

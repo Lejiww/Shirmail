@@ -29,7 +29,7 @@ public sealed class MailAccessPoolTests
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static async Task<(MailAccess Access, AccountId Account, Sessions Server, Clock Clock)> CreateAsync()
+    private static async Task<(MailAccess Access, AccountId Account, Sessions Server, Clock Clock)> CreateAsync(MailPace? pace = null)
     {
         var account = Account.Create(Settings, DateTimeOffset.UtcNow);
         var repository = new MemoryAccounts();
@@ -38,7 +38,7 @@ public sealed class MailAccessPoolTests
         await vault.StoreAsync(new SecretKey(account.Id, SecretPurpose.Password), "pw", TestContext.Current.CancellationToken);
         var server = new Sessions();
         var clock = new Clock();
-        return (new MailAccess(repository, TestCredentials.For(vault), server, NullLogger<MailAccess>.Instance, clock), account.Id, server, clock);
+        return (new MailAccess(repository, TestCredentials.For(vault), server, NullLogger<MailAccess>.Instance, clock, pace), account.Id, server, clock);
     }
 
     private static Task<SyncReport> Succeed(Account account, IImapSession session, CancellationToken cancellationToken) => Task.FromResult(Ok);
@@ -231,9 +231,115 @@ public sealed class MailAccessPoolTests
         Assert.All(server.Opened, s => Assert.True(s.Disposed));
     }
 
+    /// <summary>Several operations at the same time, each on a connection of its own.</summary>
+    private static async Task TogetherAsync(MailAccess access, AccountId account, Sessions server, int count)
+    {
+        var gate = new TaskCompletionSource();
+        var before = server.InUse;
+        var running = Enumerable.Range(0, count)
+            .Select(_ => access.RunAsync(account, async (_, _, _) => { server.Enter(); await gate.Task; server.Leave(); return Ok; }, TestContext.Current.CancellationToken))
+            .ToList();
+        await UntilAsync(() => server.InUse == before + count);
+        gate.SetResult();
+        await Task.WhenAll(running);
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; !condition(); i++)
+        {
+            Assert.True(i < 1000, "waited for 10 s");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Out_of_sight_one_connection_is_kept_for_the_next_check_and_the_others_are_closed()
+    {
+        var pace = new MailPace();
+        var (access, account, server, _) = await CreateAsync(pace);
+        await TogetherAsync(access, account, server, 3);
+        Assert.Equal(3, server.Open);
+
+        pace.IsInSight = false;
+        await UntilAsync(() => server.Open == 1);
+
+        await TogetherAsync(access, account, server, 3);
+        Assert.Equal(1, server.Open);
+    }
+
+    [Fact]
+    public async Task While_nothing_listens_a_check_shares_one_connection_and_leaves_none_open()
+    {
+        var pace = new MailPace { IsInSight = false, IsScreenOn = false, IsOnMobileData = true };
+        var (access, account, server, _) = await CreateAsync(pace);
+
+        await using (access.BeginWork())
+        {
+            await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+            await using (access.BeginWork())
+            {
+                await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+            }
+
+            await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+            Assert.Equal(1, server.Open);
+        }
+
+        Assert.Equal(0, server.Open);
+        Assert.Single(server.Opened);
+
+        // Alone, an operation closes what it opened.
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+        Assert.Equal(0, server.Open);
+    }
+
+    [Fact]
+    public async Task The_connections_kept_are_closed_as_soon_as_nothing_listens()
+    {
+        var pace = new MailPace { IsInSight = false, IsOnMobileData = true };
+        var (access, account, server, _) = await CreateAsync(pace);
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+        Assert.Equal(1, server.Open);
+
+        pace.IsScreenOn = false;
+
+        await UntilAsync(() => server.Open == 0);
+    }
+
+    [Fact]
+    public async Task Out_of_sight_the_connection_that_listens_is_kept_beside_the_one_of_the_checks()
+    {
+        var pace = new MailPace { IsInSight = false };
+        var (access, account, server, _) = await CreateAsync(pace);
+        await access.RunAsync(account, async (_, _, _) => await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken, listens: true);
+
+        Assert.Equal(2, server.Open);
+    }
+
     private sealed class Sessions : IImapSessionFactory
     {
+        private int _inUse;
+
         public List<Session> Opened { get; } = [];
+
+        /// <summary>Connections not closed yet.</summary>
+        public int Open
+        {
+            get
+            {
+                lock (Opened)
+                {
+                    return Opened.Count(s => !s.Disposed);
+                }
+            }
+        }
+
+        public int InUse => Volatile.Read(ref _inUse);
+
+        public void Enter() => Interlocked.Increment(ref _inUse);
+
+        public void Leave() => Interlocked.Decrement(ref _inUse);
 
         public Task<IImapSession> OpenAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)
         {

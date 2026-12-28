@@ -422,10 +422,13 @@
   "settings.accent.text": "Il colore del pulsante Nuovo messaggio, dei link, della selezione, del passaggio del mouse sul menu e del bordo delle finestre di dialogo. Le sfumature ne derivano, così resta leggibile in entrambi i temi.",
   "settings.mailCheck.title": "Controlla nuova posta",
   "settings.mailCheck.text": "Ogni quanto viene controllato ciascun account. I server che annunciano da soli la nuova posta, come quello di Gmail, vengono ascoltati subito, qualunque sia questa scelta.",
+  "settings.mailCheck.text.phone": "Ogni quanto viene controllato ciascun account. I server che annunciano da soli la nuova posta, come quello di Gmail, vengono ascoltati subito, qualunque sia questa scelta. A schermo spento e con i dati mobili decide la scelta qui sotto.",
   "settings.mailCheck.every": {
     "one": "Ogni minuto",
     "other": "Ogni {count} minuti"
   },
+  "settings.instantMail.title": "Posta istantanea a schermo spento con i dati mobili",
+  "settings.instantMail.text": "Attivo: la nuova posta viene annunciata subito e la batteria si scarica più in fretta. Disattivato: a schermo spento e con i dati mobili, ogni account viene controllato ogni 15 minuti, o all’intervallo qui sopra se è più lungo.",
   "phone.watch.channel": "Controllo della posta",
   "phone.watch.text": {
     "one": "In ascolto di nuova posta, con un controllo ogni minuto",

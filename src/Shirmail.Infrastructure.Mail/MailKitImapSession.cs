@@ -214,7 +214,12 @@ internal sealed partial class MailKitImapSession : IImapSession
     public Task<IReadOnlyDictionary<string, FolderCounts>> GetCountsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) => GuardAsync(async ct =>
     {
         var result = new Dictionary<string, FolderCounts>(StringComparer.Ordinal);
-        foreach (var path in paths)
+        if (paths.Count > 1 && _client.Capabilities.HasFlag(ImapCapabilities.ListStatus))
+        {
+            await ListCountsAsync([.. paths], result, ct).ConfigureAwait(false);
+        }
+
+        foreach (var path in paths.Where(p => !result.ContainsKey(p)))
         {
             try
             {
@@ -230,6 +235,32 @@ internal sealed partial class MailKitImapSession : IImapSession
 
         return (IReadOnlyDictionary<string, FolderCounts>)result;
     }, cancellationToken);
+
+    /// <summary>
+    /// The counts of every folder in one answer (LIST-STATUS, RFC 5819) instead of a question for each: with dozens of
+    /// folders, most of what a check exchanges. A folder the server left out, or could not describe, is not in the result.
+    /// </summary>
+    private async Task ListCountsAsync(HashSet<string> paths, Dictionary<string, FolderCounts> result, CancellationToken cancellationToken)
+    {
+        foreach (var ns in _client.PersonalNamespaces)
+        {
+            try
+            {
+                // UIDVALIDITY tells a folder that was described (never 0) from one that was only listed.
+                foreach (var folder in await _client.GetFoldersAsync(ns, StatusItems.Count | StatusItems.Unread | StatusItems.UidValidity, subscribedOnly: false, cancellationToken).ConfigureAwait(false))
+                {
+                    if (folder.UidValidity != 0 && paths.Contains(folder.FullName))
+                    {
+                        result[folder.FullName] = new FolderCounts(folder.Count, folder.Unread);
+                    }
+                }
+            }
+            catch (ImapCommandException)
+            {
+                // Refused: the folders are asked for one by one.
+            }
+        }
+    }
 
     public Task<FolderStatus> OpenFolderAsync(string path, CancellationToken cancellationToken) => GuardAsync(async ct =>
     {

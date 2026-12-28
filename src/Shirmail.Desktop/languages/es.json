@@ -422,10 +422,13 @@
   "settings.accent.text": "El color del botón Nuevo mensaje, los enlaces, la selección, el resaltado al pasar por el menú y el borde de los cuadros de diálogo. Se derivan tonos de él para que siga siendo legible en ambos temas.",
   "settings.mailCheck.title": "Comprobar correo nuevo",
   "settings.mailCheck.text": "Cada cuánto se comprueba cada cuenta. Los servidores que anuncian ellos mismos el correo nuevo, como el de Gmail, se atienden al instante, sea cual sea esta opción.",
+  "settings.mailCheck.text.phone": "Cada cuánto se comprueba cada cuenta. Los servidores que anuncian ellos mismos el correo nuevo, como el de Gmail, se atienden al instante, sea cual sea esta opción. Con la pantalla apagada y datos móviles, decide la opción de abajo.",
   "settings.mailCheck.every": {
     "one": "Cada minuto",
     "other": "Cada {count} minutos"
   },
+  "settings.instantMail.title": "Correo instantáneo con la pantalla apagada y datos móviles",
+  "settings.instantMail.text": "Activado: el correo nuevo se anuncia al instante y la batería se gasta más rápido. Desactivado: con la pantalla apagada y datos móviles, cada cuenta se comprueba cada 15 minutos, o con el intervalo de arriba si es más largo.",
   "phone.watch.channel": "Comprobación del correo",
   "phone.watch.text": {
     "one": "A la espera de correo nuevo, con una comprobación cada minuto",

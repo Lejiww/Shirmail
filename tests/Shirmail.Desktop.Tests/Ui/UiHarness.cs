@@ -44,6 +44,8 @@ internal sealed class UiHarness : IDisposable
         Probe = probe ?? new ScriptedProbe(ProbeOutcome.Success, ProbeOutcome.Success);
         // No undo delay for sending by default, so that a sent message leaves at once (undo tests set one).
         Session = new PreferencesSession(new UserPreferences { Theme = theme, Language = language, UndoSendSeconds = 0 });
+        // As the composition of the application does it: how the mail is listened to follows the setting.
+        Session.Changed += (_, _) => Pace.ListensOnMobileData = Session.Current.InstantMailOnMobileData;
         Store = new MemoryPreferencesStore();
         Appearance = new AppearanceService();
         Appearance.Apply(Session.Current);
@@ -57,12 +59,13 @@ internal sealed class UiHarness : IDisposable
         Accounts = new SqliteAccountRepository(database);
         var mailStore = new SqliteMailStore(database);
         MailStore = mailStore;
-        var access = new MailAccess(Accounts, Credentials, Server, NullLogger<MailAccess>.Instance);
+        var access = new MailAccess(Accounts, Credentials, Server, NullLogger<MailAccess>.Instance, pace: Pace);
+        Access = access;
         Operations = new SqlitePendingOperationStore(database);
         var processor = new OperationProcessor(access, Operations, mailStore, NullLogger<OperationProcessor>.Instance);
         var inboxes = new InboxMarks();
-        Sync = new SynchronizeAccount(access, mailStore, processor, NullLogger<SynchronizeAccount>.Instance, inboxes: inboxes);
-        Watch = new WatchInbox(access, inboxes, Awake, Time, NullLogger<WatchInbox>.Instance);
+        Sync = new SynchronizeAccount(access, mailStore, processor, NullLogger<SynchronizeAccount>.Instance, inboxes: inboxes, pace: Pace, time: Time);
+        Watch = new WatchInbox(access, inboxes, Awake, Time, NullLogger<WatchInbox>.Instance, Pace);
         // S/MIME keys live in the test folder; certificates are checked against the real clock (they are issued now).
         SmimeKeys = new Shirmail.Infrastructure.Mail.Smime.FileSmimeKeyStore(Path.Combine(_directory, "smime"), Vault);
         Smime = new Shirmail.Infrastructure.Mail.Smime.MimeKitSmime(SmimeKeys);
@@ -119,6 +122,19 @@ internal sealed class UiHarness : IDisposable
         ManageAccounts = new ManageAccounts(Accounts, Vault, test, NullLogger<ManageAccounts>.Instance, connection: Connection, pictures: Pictures, smime: SmimeKeys);
         SignIn = new OAuthSignIn(OAuth, test, Accounts, Vault, Credentials, Time, NullLogger<OAuthSignIn>.Instance);
     }
+
+    /// <summary>The server of the calendars (none by default: nothing is synchronized).</summary>
+    public ICalendarServer? CalendarServer { get; set; }
+
+    private CalendarServices CalendarWithServer() => CalendarServer is not { } server ? Calendar : Calendar with
+    {
+        Sync = new CalendarSync(CalendarStore, CalendarStore, server, new Shirmail.Infrastructure.Calendar.IcalCalendarCodec(), Credentials, CalendarEvents, Time, NullLogger<CalendarSync>.Instance),
+    };
+
+    /// <summary>What a phone says of itself (nothing by default, as on a computer).</summary>
+    public MailPace Pace { get; } = new();
+
+    public MailAccess Access { get; }
 
     /// <summary>Simulated OAuth provider: Google configured, Microsoft not, sign-ins scripted by each test.</summary>
     public ScriptedOAuth OAuth { get; }
@@ -344,7 +360,7 @@ internal sealed class UiHarness : IDisposable
     }
 
     private ShellViewModel NewShell() =>
-        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts, ContactNames), Contacts = Contacts, ContactNames = ContactNames, Permissions = Permissions, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = Calendar, ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store, SmimeKeys = SmimeKeys, SmimeProtector = Smime, SmimeReader = Smime });
+        new(new ShellServices(new AccountQueries(Accounts), Queries, Sync, Watch, Actions, Search, ManageAccounts, SignIn, Downloads, MessageImages, Composer, Send, OutboxActions, OutboxProcessor, Files, Notifier, Network, Session, Localizer, Time, CreateAddAccount, CreateSettings) { Recipients = new RecipientSuggestions(MailStore, Accounts, Time, Contacts, ContactNames), Contacts = Contacts, ContactNames = ContactNames, Permissions = Permissions, UndoWindow = UndoWindow, HtmlEditor = WebView, Templates = Templates, Senders = Senders, Cleanup = Cleanup, Unsubscriber = Unsubscriber, UnsubscribeWorker = UnsubscribeWorker, Rules = Rules, Snooze = Snooze, Headers = Headers, Folders = Folders, Connection = Connection, Pictures = Pictures, Calendar = CalendarWithServer(), ShowsWelcome = ShowsWelcome, Updates = Updates, PreferencesStore = Store, SmimeKeys = SmimeKeys, SmimeProtector = Smime, SmimeReader = Smime, Pace = Pace, Access = Access });
 
     /// <summary>Registers the test account (settings in SQLite, password in the fake vault).</summary>
     public Task<Account> AddAccountAsync() => AddAccountAsync("Hélène", "helene@example.org");

@@ -422,10 +422,13 @@
   "settings.accent.text": "A cor do botão Nova mensagem, dos links, da seleção, do realce ao passar o mouse no menu e da linha em volta das caixas de diálogo. Os tons são derivados dela para que continue legível nos dois temas.",
   "settings.mailCheck.title": "Verificar novos e-mails",
   "settings.mailCheck.text": "Com que frequência cada conta é verificada. Servidores que anunciam novos e-mails por conta própria, como o do Gmail, são ouvidos na hora, seja qual for esta escolha.",
+  "settings.mailCheck.text.phone": "Com que frequência cada conta é verificada. Servidores que anunciam novos e-mails por conta própria, como o do Gmail, são ouvidos na hora, seja qual for esta escolha. Com a tela desligada e nos dados móveis, a escolha abaixo decide.",
   "settings.mailCheck.every": {
     "one": "A cada {count} minuto",
     "other": "A cada {count} minutos"
   },
+  "settings.instantMail.title": "E-mail instantâneo com a tela desligada e nos dados móveis",
+  "settings.instantMail.text": "Ativado: novos e-mails são anunciados na hora, e a bateria acaba mais rápido. Desativado: com a tela desligada e nos dados móveis, cada conta é verificada a cada 15 minutos, ou no intervalo acima, se for maior.",
   "phone.watch.channel": "Verificação de e-mails",
   "phone.watch.text": {
     "one": "Aguardando novos e-mails, com uma verificação a cada {count} minuto",

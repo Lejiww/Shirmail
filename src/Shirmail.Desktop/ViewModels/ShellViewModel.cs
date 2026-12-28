@@ -84,6 +84,12 @@ public sealed record ShellServices(
     /// <summary>Keeps the device awake while something started must be finished (a phone).</summary>
     public IDeviceAwake Awake { get; init; } = AlwaysAwake.Instance;
 
+    /// <summary>How much of the network the mail may use (everything when not provided).</summary>
+    public MailPace Pace { get; init; } = new();
+
+    /// <summary>The connections to the servers, shared by the steps of a check (none when not provided: each step finds its own).</summary>
+    public MailAccess? Access { get; init; }
+
     /// <summary>Snooze (none when not provided).</summary>
     public SnoozeMessages? Snooze { get; init; }
 
@@ -168,6 +174,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
     {
         _services = services;
         _services.Network.NetworkAvailable += OnNetworkAvailable;
+        _services.Pace.Changed += OnPaceChanged;
         _services.Preferences.Changed += OnPreferencesChanged;
         _services.Actions.ServerReplied += OnServerReplied;
         if (_services.UnsubscribeWorker is { } worker)
@@ -734,6 +741,7 @@ public sealed partial class ShellViewModel : ObservableObject, IShellFeedback, I
 
         DisposeCalendar();
         _services.Network.NetworkAvailable -= OnNetworkAvailable;
+        _services.Pace.Changed -= OnPaceChanged;
         _services.Preferences.Changed -= OnPreferencesChanged;
         DropReadySettings();
         _services.Actions.ServerReplied -= OnServerReplied;

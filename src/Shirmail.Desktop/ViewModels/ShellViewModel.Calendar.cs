@@ -56,7 +56,10 @@ public sealed partial class ShellViewModel : ICalendarHost
         UiTasks.Observe(SyncCalendarsAsync(CancellationToken.None));
     }
 
-    /// <summary>How often the calendars are synchronized with their servers in the background.</summary>
+    /// <summary>
+    /// How often the calendars are synchronized with their servers in the background. While nothing listens
+    /// (<see cref="Application.Mail.MailPace"/>), they are synchronized with each check of the mail instead.
+    /// </summary>
     public static readonly TimeSpan CalendarSyncInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>A change made here goes to the server this long after the last one (several changes, one pass).</summary>
@@ -64,7 +67,19 @@ public sealed partial class ShellViewModel : ICalendarHost
 
     private DateTimeOffset _lastCalendarSync = DateTimeOffset.MinValue;
 
-    private bool IsCalendarSyncDue => _services.Time.GetUtcNow() - _lastCalendarSync >= CalendarSyncInterval;
+    // With a check of the mail, a little less than its interval is enough: the last synchronization ended after that check began.
+    private bool IsCalendarSyncDue =>
+        _services.Time.GetUtcNow() - _lastCalendarSync >= (_services.Pace.Listens ? CalendarSyncInterval : CheckInterval * MinCheckSpacing);
+
+    /// <summary>
+    /// Synchronizes the calendars when their time has come; <paramref name="withMail"/>: the mail has just been checked,
+    /// and the network is in use already. While nothing listens, they wait for that moment.
+    /// </summary>
+    internal Task SyncCalendarsIfDueAsync(bool withMail, CancellationToken cancellationToken) =>
+        IsCalendarSyncDue && (withMail || _services.Pace.Listens)
+            ? RunPassAsync("calendar", () => SyncCalendarsAsync(cancellationToken), cancellationToken)
+            : Task.CompletedTask;
+
     private bool _calendarSyncScheduled;
     private readonly HashSet<Domain.Accounts.AccountId> _calendarProblemsShown = [];
 
@@ -227,11 +242,7 @@ public sealed partial class ShellViewModel : ICalendarHost
                 {
                     // Each pass on its own: a failed check or synchronization never stops the reminders.
                     await RunPassAsync("reminders", () => CheckRemindersAsync(token), token);
-                    if (IsCalendarSyncDue)
-                    {
-                        await RunPassAsync("calendar", () => SyncCalendarsAsync(token), token);
-                    }
-
+                    await SyncCalendarsIfDueAsync(withMail: false, token);
                     await Task.Delay(ReminderInterval, _services.Time, token);
                 }
             }

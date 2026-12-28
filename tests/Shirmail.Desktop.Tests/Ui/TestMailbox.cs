@@ -156,9 +156,21 @@ internal sealed class TestMailServer : IImapSessionFactory
     /// <summary>Other mailboxes by account address: empty by default, every account then reads this one.</summary>
     public Dictionary<string, TestMailServer> ByAccount { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public Task<IImapSession> OpenAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken) =>
-        ByAccount.TryGetValue(account.EmailAddress, out var other) ? other.OpenAsync(account, credentials, cancellationToken)
-        : FailWith is { } outcome ? throw new MailServerException(outcome) : Task.FromResult<IImapSession>(new Session(this));
+    private int _connections;
+
+    /// <summary>Connections asked for since the start, refused ones included.</summary>
+    public int Connections => Volatile.Read(ref _connections);
+
+    public Task<IImapSession> OpenAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)
+    {
+        if (ByAccount.TryGetValue(account.EmailAddress, out var other))
+        {
+            return other.OpenAsync(account, credentials, cancellationToken);
+        }
+
+        Interlocked.Increment(ref _connections);
+        return FailWith is { } outcome ? throw new MailServerException(outcome) : Task.FromResult<IImapSession>(new Session(this));
+    }
 
     internal sealed class Folder(string path, SpecialFolder role)
     {

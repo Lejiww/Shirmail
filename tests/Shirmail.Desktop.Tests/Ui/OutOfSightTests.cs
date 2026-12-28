@@ -3,6 +3,8 @@
 // Based on Shirmail, created by Lejiww
 
 using Avalonia.Headless.XUnit;
+using Shirmail.Application.Accounts;
+using Shirmail.Application.Calendar;
 using Shirmail.Application.Mail;
 using Shirmail.Application.Preferences;
 using Shirmail.Desktop.Services;
@@ -21,6 +23,7 @@ public sealed class OutOfSightTests
     {
         var shell = harness.CreateShell();
         shell.IsWindowActive = false;
+        harness.Pace.IsInSight = false;
         UiHarness.Run(() => shell.InitializeAsync(CancellationToken.None));
         UiHarness.WaitUntil(() => harness.Server.Watching >= shell.Accounts.Count, "every INBOX watched");
         harness.Notifier.Shown.Clear();
@@ -226,6 +229,202 @@ public sealed class OutOfSightTests
 
         Check(harness, shell);
         Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+    }
+
+    /// <summary>The screen goes off on mobile data: no server is listened to any more.</summary>
+    private static void Rest(UiHarness harness)
+    {
+        harness.Pace.IsOnMobileData = true;
+        harness.Pace.IsScreenOn = false;
+        UiHarness.WaitUntil(() => harness.Server.Watching == 0, "nothing listened to");
+    }
+
+    [AvaloniaFact]
+    public void With_the_screen_off_on_mobile_data_new_mail_is_notified_by_the_check_a_quarter_of_an_hour_later()
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = Start(harness);
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+        Rest(harness);
+        Assert.Equal(TimeSpan.FromMinutes(15), shell.CheckInterval);
+        Assert.Equal(TimeSpan.FromMinutes(15), UiHarness.Run(() => shell.UntilNextDueAsync(shell.CheckInterval, CancellationToken.None)));
+
+        // At the interval of the settings, nothing is asked to the server.
+        Receive(harness);
+        harness.Server.AnnounceInboxChange();
+        harness.Time.Advance(harness.Session.Current.MailCheckInterval());
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+        Assert.Empty(harness.Notifier.Shown);
+
+        harness.Time.Advance(TimeSpan.FromMinutes(10));
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+
+        Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+        Assert.Equal(0, harness.Server.Watching);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mail_that_arrived_with_the_screen_off_on_mobile_data_is_notified_once_the_screen_is_on_or_Wi_Fi_is_back(bool screen)
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        Start(harness);
+        Rest(harness);
+        Receive(harness);
+
+        if (screen)
+        {
+            harness.Pace.IsScreenOn = true;
+        }
+        else
+        {
+            harness.Pace.IsOnMobileData = false;
+        }
+
+        UiHarness.WaitUntil(() => harness.Notifier.Shown.Count > 0, "new mail notified");
+        Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+    }
+
+    [AvaloniaFact]
+    public void Who_prefers_instant_mail_is_told_at_once_with_the_screen_off_on_mobile_data()
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = Start(harness);
+        Rest(harness);
+
+        harness.Session.Current = harness.Session.Current with { InstantMailOnMobileData = true };
+        UiHarness.WaitUntil(() => harness.Server.Watching >= shell.Accounts.Count, "every INBOX watched");
+        Assert.Equal(harness.Session.Current.MailCheckInterval(), shell.CheckInterval);
+        Receive(harness);
+        harness.Server.AnnounceInboxChange();
+        UiHarness.WaitUntil(() => harness.Notifier.Shown.Count > 0, "new mail notified");
+        Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+
+        // Changed back, the servers are left alone again.
+        harness.Session.Current = harness.Session.Current with { InstantMailOnMobileData = false };
+        UiHarness.WaitUntil(() => harness.Server.Watching == 0, "nothing listened to");
+        Assert.Equal(TimeSpan.FromMinutes(15), shell.CheckInterval);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Without_a_network_no_server_is_tried_and_the_mail_is_notified_once_it_is_back(bool screenOff)
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = Start(harness);
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+        if (screenOff)
+        {
+            Rest(harness);
+        }
+
+        // The phone cuts mobile data for the night.
+        harness.Server.FailWith = ProbeOutcome.Unreachable;
+        harness.Pace.HasNetwork = false;
+        UiHarness.WaitUntil(() => harness.Server.Watching == 0, "nothing listened to");
+        Receive(harness);
+        var tried = harness.Server.Connections;
+        for (var i = 0; i < 3; i++)
+        {
+            harness.Time.Advance(TimeSpan.FromMinutes(15));
+            UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+        }
+
+        Assert.Equal(tried, harness.Server.Connections);
+        Assert.Empty(harness.Notifier.Shown);
+
+        harness.Server.FailWith = null;
+        harness.Network.RaiseAvailable();
+        harness.Pace.HasNetwork = true;
+
+        UiHarness.WaitUntil(() => harness.Notifier.Shown.Count > 0, "new mail notified");
+        Assert.Equal("1 new message", Assert.Single(harness.Notifier.Shown).Body);
+    }
+
+    /// <summary>Counts how many times the calendars are asked for.</summary>
+    private sealed class CountingCalendars : ICalendarServer
+    {
+        private int _asked;
+
+        public int Asked => Volatile.Read(ref _asked);
+
+        public Task<Uri?> DiscoverAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken) =>
+            Task.FromResult<Uri?>(new Uri("https://calendars.example.org/ada/"));
+
+        public Task<IReadOnlyList<RemoteCalendar>> ListCalendarsAsync(Uri home, MailCredentials credentials, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _asked);
+            return Task.FromResult<IReadOnlyList<RemoteCalendar>>([]);
+        }
+
+        public Task<IReadOnlyList<RemoteObject>> ListObjectsAsync(Uri calendar, MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<RemoteObject>> GetObjectsAsync(Uri calendar, IReadOnlyList<Uri> hrefs, MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<RemoteWrite> PutAsync(Uri href, string data, string? etag, MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteAsync(Uri href, string? etag, MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    [AvaloniaFact]
+    public void With_the_screen_off_on_mobile_data_the_calendars_are_synchronized_with_the_checks_of_the_mail_only()
+    {
+        using var harness = new UiHarness();
+        var calendars = new CountingCalendars();
+        harness.CalendarServer = calendars;
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = Start(harness);
+        UiHarness.WaitUntil(() => calendars.Asked == 1, "calendars synchronized at the start");
+
+        // Listening, they follow their own interval.
+        harness.Time.Advance(ShellViewModel.CalendarSyncInterval);
+        UiHarness.Run(() => shell.SyncCalendarsIfDueAsync(withMail: false, CancellationToken.None));
+        Assert.Equal(2, calendars.Asked);
+        Rest(harness);
+
+        // The phone wakes up for something else: nothing is asked to the server.
+        for (var i = 0; i < 2; i++)
+        {
+            harness.Time.Advance(ShellViewModel.CalendarSyncInterval);
+            UiHarness.Run(() => shell.SyncCalendarsIfDueAsync(withMail: false, CancellationToken.None));
+            UiHarness.Run(() => shell.CatchUpAsync(checksMail: false, CancellationToken.None));
+        }
+
+        Assert.Equal(2, calendars.Asked);
+
+        harness.Time.Advance(ShellViewModel.CalendarSyncInterval);
+        UiHarness.Run(() => shell.CatchUpAsync(checksMail: true, CancellationToken.None));
+        Assert.Equal(3, calendars.Asked);
+
+        // Listening again, they are read without waiting for the mail.
+        harness.Time.Advance(ShellViewModel.CalendarSyncInterval);
+        harness.Pace.IsScreenOn = true;
+        UiHarness.Run(() => shell.SyncCalendarsIfDueAsync(withMail: false, CancellationToken.None));
+        Assert.Equal(4, calendars.Asked);
+    }
+
+    [AvaloniaFact]
+    public void Back_in_sight_the_counters_left_aside_by_the_checks_are_read()
+    {
+        using var harness = new UiHarness();
+        UiHarness.Run(harness.AddAccountAsync);
+        var shell = Start(harness);
+        Check(harness, shell);
+        harness.Server["Drafts"].Add("Ada", "ada@example.org", "Another draft", "Draft body.", UiHarness.Now, seen: true);
+        Check(harness, shell);
+        int Drafts() => UiHarness.Run(() => harness.MailStore.GetAllFoldersAsync(CancellationToken.None)).Single(f => f.Path == "Drafts").TotalCount;
+        var before = Drafts();
+
+        harness.Pace.IsInSight = true;
+        shell.IsWindowActive = true;
+
+        UiHarness.WaitUntil(() => Drafts() == before + 1, "the counters read again");
     }
 
     [AvaloniaFact]

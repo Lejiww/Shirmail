@@ -152,10 +152,7 @@ public sealed class MainActivity : AvaloniaMainActivity
         base.OnResume();
         AndroidNotifier.RemoveSeen(this);
         AndroidComposition.Permissions?.ReadAgain();
-        if (AndroidComposition.Shell is { } shell)
-        {
-            shell.IsWindowActive = true;
-        }
+        AndroidComposition.SetInSight(true);
     }
 
     public override bool DispatchTouchEvent(global::Android.Views.MotionEvent? ev)
@@ -167,10 +164,7 @@ public sealed class MainActivity : AvaloniaMainActivity
     protected override void OnPause()
     {
         _smoothTouch?.Stop();
-        if (AndroidComposition.Shell is { } shell)
-        {
-            shell.IsWindowActive = false;
-        }
+        AndroidComposition.SetInSight(false);
 
         // What was asked for on screen (a reminder, a message to send later, another interval) counts from now on.
         MailWatchService.Start(this);

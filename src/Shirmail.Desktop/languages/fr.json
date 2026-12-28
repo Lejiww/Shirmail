@@ -422,10 +422,13 @@
   "settings.accent.text": "La couleur du bouton Nouveau message, des liens, de la sélection, des survols du menu et du liseré des fenêtres. Ses nuances en sont tirées pour rester lisibles dans les deux thèmes.",
   "settings.mailCheck.title": "Relever le courrier",
   "settings.mailCheck.text": "La fréquence à laquelle chaque compte est relevé. Les serveurs qui annoncent eux-mêmes un nouveau message, comme celui de Gmail, sont entendus aussitôt, quel que soit ce choix.",
+  "settings.mailCheck.text.phone": "La fréquence à laquelle chaque compte est relevé. Les serveurs qui annoncent eux-mêmes un nouveau message, comme celui de Gmail, sont entendus aussitôt, quel que soit ce choix. Écran éteint et en données mobiles, c’est le choix ci-dessous qui décide.",
   "settings.mailCheck.every": {
     "one": "Toutes les minutes",
     "other": "Toutes les {count} minutes"
   },
+  "settings.instantMail.title": "Courrier instantané écran éteint, en données mobiles",
+  "settings.instantMail.text": "Activé : un nouveau message est annoncé aussitôt, et la batterie se vide plus vite. Désactivé : écran éteint et en données mobiles, chaque compte est relevé toutes les 15 minutes, ou à l’intervalle ci-dessus s’il est plus long.",
   "phone.watch.channel": "Relève du courrier",
   "phone.watch.text": {
     "one": "À l’écoute du nouveau courrier, avec une relève toutes les minutes",

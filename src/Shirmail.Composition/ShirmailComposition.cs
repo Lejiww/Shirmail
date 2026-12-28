@@ -136,6 +136,8 @@ public static class ShirmailComposition
         services.AddSingleton<AccountCredentials>();
         services.AddTransient<OAuthSignIn>();
         services.AddSingleton<AccountQueries>();
+        // A phone says when nobody looks, and on which network; a computer never does.
+        services.TryAddSingleton<MailPace>();
         services.AddSingleton<MailAccess>();
         services.AddSingleton<MailQueries>();
         services.AddSingleton<AccountLocks>();
@@ -218,6 +220,10 @@ public static class ShirmailComposition
             session.Changed += (_, _) => names.IsWanted = session.Current.DeviceContactNames;
         }
 
+        var pace = services.GetRequiredService<MailPace>();
+        pace.ListensOnMobileData = session.Current.InstantMailOnMobileData;
+        session.Changed += (_, _) => pace.ListensOnMobileData = session.Current.InstantMailOnMobileData;
+
         var updates = new UpdateViewModel(services.GetRequiredService<AppUpdates>(), session, localizer, UpdateViewModel.AppVersion(), services.GetRequiredService<TimeProvider>());
 
         var assistants = CreateAssistants(services, session, localizer);
@@ -282,6 +288,8 @@ public static class ShirmailComposition
             Rules = services.GetRequiredService<MailRules>(),
             Snooze = services.GetRequiredService<SnoozeMessages>(),
             Awake = services.GetRequiredService<IDeviceAwake>(),
+            Pace = pace,
+            Access = services.GetRequiredService<MailAccess>(),
             SyncAndSort = services.GetRequiredService<SynchronizeAndSort>(),
             Headers = services.GetRequiredService<MessageHeaders>(),
             SmimeReader = services.GetRequiredService<ISmimeReader>(),

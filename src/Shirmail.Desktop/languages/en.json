@@ -422,10 +422,13 @@
   "settings.accent.text": "The colour of the New message button, links, selection, hovers of the menu and the line around dialogs. Shades are drawn from it so that it stays readable in both themes.",
   "settings.mailCheck.title": "Check for new mail",
   "settings.mailCheck.text": "How often every account is checked. Servers that announce new mail themselves, such as Gmail's, are heard at once, whatever this choice.",
+  "settings.mailCheck.text.phone": "How often every account is checked. Servers that announce new mail themselves, such as Gmail's, are heard at once, whatever this choice. With the screen off on mobile data, the choice below decides.",
   "settings.mailCheck.every": {
     "one": "Every minute",
     "other": "Every {count} minutes"
   },
+  "settings.instantMail.title": "Instant mail with the screen off on mobile data",
+  "settings.instantMail.text": "On: new mail is announced at once, and the battery drains faster. Off: with the screen off on mobile data, every account is checked every 15 minutes, or at the interval above if it is longer.",
   "phone.watch.channel": "Mail check",
   "phone.watch.text": {
     "one": "Listening for new mail, with a check every minute",

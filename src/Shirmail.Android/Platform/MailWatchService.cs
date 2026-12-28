@@ -6,6 +6,7 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Shirmail.Application.Mail;
 using Shirmail.Desktop.Localization;
 using Shirmail.Desktop.Services;
 
@@ -17,7 +18,8 @@ namespace Shirmail.Android.Platform;
 /// new mail are heard at once. Started by Android with nothing on screen (the phone restarted, Shirmail was stopped to
 /// make room), it starts Shirmail out of sight. The timers of a sleeping phone stand still: an alarm wakes it up at the
 /// next thing to do, whether the check of the settings, a connection to renew, a reminder, a snoozed or a scheduled
-/// message. The periodic job of <see cref="MailCheckJob"/> stays as a safety net.
+/// message. With the screen off on mobile data, the servers are not listened to and the checks are further apart,
+/// unless the user prefers instant mail (<see cref="MailPace"/>). The periodic job of <see cref="MailCheckJob"/> stays as a safety net.
 /// </summary>
 [Service(Name = "io.github.lejiww.shirmail.MailWatchService", Exported = false,
     ForegroundServiceType = ForegroundService.TypeRemoteMessaging)]
@@ -87,8 +89,20 @@ public sealed class MailWatchService : Service
         return StartCommandResult.Sticky;
     }
 
-    private static TimeSpan Interval =>
+    /// <summary>The interval of the settings, as the notification says it: it only shows while the screen is on.</summary>
+    private static TimeSpan ChosenInterval =>
         AndroidComposition.Startup?.Preferences.Current.MailCheckInterval() ?? MailCheckJob.Interval;
+
+    private static TimeSpan Interval => AndroidComposition.Pace?.CheckInterval(ChosenInterval) ?? ChosenInterval;
+
+    /// <summary>What the phone allows has changed, and with it the next time it must wake up.</summary>
+    internal static void PlanAgain(Context context)
+    {
+        if (AndroidComposition.IsRunning)
+        {
+            UiTasks.Observe(Task.Run(() => PlanAsync(context)));
+        }
+    }
 
     private void ShowForeground()
     {
@@ -102,7 +116,7 @@ public sealed class MailWatchService : Service
         {
             LockscreenVisibility = NotificationVisibility.Secret,
         });
-        var minutes = (int)Math.Max(1, Interval.TotalMinutes);
+        var minutes = (int)Math.Max(1, ChosenInterval.TotalMinutes);
         var open = PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop), PendingIntentFlags.Immutable);
         var notification = new Notification.Builder(this, ChannelId)
             .SetSmallIcon(Resource.Drawable.ic_envelope)
@@ -164,7 +178,9 @@ public sealed class MailWatchService : Service
     {
         if (checksMail)
         {
-            Interlocked.Exchange(ref _lastCheck, SystemClock.ElapsedRealtime());
+            // One that ended a moment ago is not done again: the next one counts from it.
+            var since = AndroidComposition.Shell is { } shell && shell.CheckedRecently() ? shell.SinceLastCheck ?? TimeSpan.Zero : TimeSpan.Zero;
+            Interlocked.Exchange(ref _lastCheck, SystemClock.ElapsedRealtime() - (long)since.TotalMilliseconds);
         }
 
         await AndroidComposition.CatchUpAsync(checksMail, cancellationToken);

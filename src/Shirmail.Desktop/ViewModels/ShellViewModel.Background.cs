@@ -27,6 +27,9 @@ public sealed partial class ShellViewModel
     // network monitor raises its event on a thread of the system, at any moment.
     private TaskCompletionSource _wakeSignal = NewWakeSignal();
 
+    // Completed when the interval between two checks may have changed. Replaced, never disposed, as the one above.
+    private TaskCompletionSource _paceSignal = NewWakeSignal();
+
     // One IMAP IDLE watcher per account (new mail at once); periodic synchronization remains the fallback.
     private CancellationTokenSource? _watchers;
 
@@ -76,10 +79,14 @@ public sealed partial class ShellViewModel
 
         var token = _autoSync?.Token ?? CancellationToken.None;
         var options = DownloadOptions;
+
+        // From now on: the connection of the check that asks for this download serves it too.
+        var work = _services.Access?.BeginWork();
         var running = Task.Run(async () =>
         {
             // Out of sight, the device would fall asleep in the middle.
             using var awake = _services.Awake.Hold(WatchInbox.LongestWork);
+            await using var _ = work;
             try
             {
                 await _services.Mail.PrefetchInboxAsync(accountId, options, token);
@@ -182,24 +189,23 @@ public sealed partial class ShellViewModel
 
     /// <summary>
     /// The device slept, its timers stopped, and the system woke it up: what is due is done now (reminders, snoozed and
-    /// scheduled messages, connections to renew), then the mail is checked when asked for.
+    /// scheduled messages, connections to renew), then the mail is checked when asked for and a network is there: once it
+    /// comes back, <see cref="OnNetworkAvailable"/> makes up for the check.
     /// </summary>
     public async Task CatchUpAsync(bool checksMail, CancellationToken cancellationToken)
     {
+        await using var work = _services.Access?.BeginWork();
         _services.Watch.Renew(all: false);
         await RunPassAsync("reminders", () => CheckRemindersAsync(cancellationToken), cancellationToken);
         await RunPassAsync("snoozed", () => WakeSnoozedAsync(cancellationToken), cancellationToken);
         await RunPassAsync("scheduled", () => SendScheduledAsync(cancellationToken), cancellationToken);
-        if (!checksMail)
+        if (!checksMail || !_services.Pace.CanCheck)
         {
             return;
         }
 
         await RunPassAsync("sync", () => CheckMailAsync(cancellationToken), cancellationToken);
-        if (IsCalendarSyncDue)
-        {
-            await RunPassAsync("calendar", () => SyncCalendarsAsync(cancellationToken), cancellationToken);
-        }
+        await SyncCalendarsIfDueAsync(withMail: true, cancellationToken);
     }
 
     /// <summary>
@@ -246,13 +252,15 @@ public sealed partial class ShellViewModel
     /// </summary>
     internal const double MinCheckSpacing = 0.6;
 
+    /// <summary>Time between two automatic checks: the interval of the settings, or more when the device asks for it.</summary>
+    public TimeSpan CheckInterval => _services.Pace.CheckInterval(_services.Preferences.Current.MailCheckInterval());
+
+    /// <summary>Time since the last automatic check of every account ended (null: none yet).</summary>
+    public TimeSpan? SinceLastCheck =>
+        Interlocked.Read(ref _lastCheckEnded) is var last and not 0 ? TimeSpan.FromTicks(_services.Time.GetUtcNow().UtcTicks - last) : null;
+
     /// <summary>Whether an automatic check of every account ended a moment ago (less than <see cref="MinCheckSpacing"/> of the interval).</summary>
-    internal bool CheckedRecently()
-    {
-        var last = Interlocked.Read(ref _lastCheckEnded);
-        return last != 0
-            && _services.Time.GetUtcNow().UtcTicks - last < (_services.Preferences.Current.MailCheckInterval() * MinCheckSpacing).Ticks;
-    }
+    public bool CheckedRecently() => SinceLastCheck < CheckInterval * MinCheckSpacing;
 
     private void MarkCheckEnded() => Interlocked.Exchange(ref _lastCheckEnded, _services.Time.GetUtcNow().UtcTicks);
 
@@ -289,7 +297,7 @@ public sealed partial class ShellViewModel
     internal TimeSpan NextSyncDelay()
     {
         // The interval chosen in the settings (every few minutes by default).
-        var interval = _services.Preferences.Current.MailCheckInterval();
+        var interval = CheckInterval;
         var failures = Volatile.Read(ref _consecutiveFailures);
         if (failures == 0)
         {
@@ -302,28 +310,68 @@ public sealed partial class ShellViewModel
 
     private void OnNetworkAvailable(object? sender, EventArgs e)
     {
-        // Network back: wake the synchronization loop right away (raised on a thread of the system).
-        Volatile.Write(ref _consecutiveFailures, 0);
-        Volatile.Read(ref _wakeSignal).TrySetResult();
+        // Network back: wake the synchronization loop right away (raised on a thread of the system). While nothing
+        // listens, a network that comes and goes (a train) does not bring the checks closer: only a failed one is redone.
+        var failures = Interlocked.Exchange(ref _consecutiveFailures, 0);
+        if (_services.Pace.Listens || failures > 0 || !CheckedRecently())
+        {
+            Volatile.Read(ref _wakeSignal).TrySetResult();
+        }
+
         // The connections waiting for new mail belong to the network that is gone.
         _services.Watch.Renew(all: true);
     }
 
-    /// <summary>Waits for the next automatic pass, or less when the network comes back (then true).</summary>
+    /// <summary>The device allows more, or less, than a moment ago (raised on a thread of the system, or on the one of the interface).</summary>
+    private void OnPaceChanged(object? sender, EventArgs e)
+    {
+        Volatile.Read(ref _paceSignal).TrySetResult();
+        if (!_services.Pace.IsSparing)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (Accounts.Any(a => _services.Sync.IsBehind(a.Account.Id)))
+                {
+                    // Back in sight: what the checks left aside meanwhile (counters, folders, Sent) is read now.
+                    Volatile.Read(ref _wakeSignal).TrySetResult();
+                }
+            });
+        }
+    }
+
+    /// <summary>Waits for the next automatic pass, or less when the network or the user comes back (then true).</summary>
     private async Task<bool> WaitForNextPassAsync(CancellationToken cancellationToken)
     {
-        var wake = Volatile.Read(ref _wakeSignal);
-        var delay = Task.Delay(NextSyncDelay(), _services.Time, cancellationToken);
-        await Task.WhenAny(delay, wake.Task);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (wake.Task.IsCompleted)
+        var since = _services.Time.GetUtcNow();
+        while (true)
         {
-            // Woken up early: the next wait starts from a fresh signal.
-            Interlocked.CompareExchange(ref _wakeSignal, NewWakeSignal(), wake);
-            return true;
-        }
+            var wake = Volatile.Read(ref _wakeSignal);
+            var pace = Volatile.Read(ref _paceSignal);
+            var left = since + NextSyncDelay() - _services.Time.GetUtcNow();
+            using (var over = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                var delay = Task.Delay(left > TimeSpan.Zero ? left : TimeSpan.Zero, _services.Time, over.Token);
+                await Task.WhenAny(delay, wake.Task, pace.Task);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (wake.Task.IsCompleted)
+                {
+                    // Woken up early: the next wait starts from a fresh signal.
+                    Interlocked.CompareExchange(ref _wakeSignal, NewWakeSignal(), wake);
+                    await over.CancelAsync();
+                    return true;
+                }
 
-        return false;
+                if (delay.IsCompleted)
+                {
+                    return false;
+                }
+
+                await over.CancelAsync();
+            }
+
+            // Another interval holds from now on, counted from the same moment.
+            Interlocked.CompareExchange(ref _paceSignal, NewWakeSignal(), pace);
+        }
     }
 
     /// <summary>(Re)starts one INBOX watcher per account, for example after an account was added or removed.</summary>
@@ -437,8 +485,15 @@ public sealed partial class ShellViewModel
                     continue;
                 }
 
+                if (!networkBack && !_services.Pace.CanCheck)
+                {
+                    // No network (phone): the check is made as soon as there is one.
+                    continue;
+                }
+
                 try
                 {
+                    await using var work = _services.Access?.BeginWork();
                     await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                     {
                         if (networkBack && SyncNowCommand.ExecutionTask is { IsCompleted: false } ending)

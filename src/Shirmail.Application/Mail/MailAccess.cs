@@ -39,6 +39,10 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     private readonly IImapSessionFactory _sessions;
     private readonly ILogger<MailAccess> _logger;
     private readonly TimeProvider _time;
+    private readonly MailPace _pace;
+
+    // Pieces of work in progress that use several connections in a row (BeginWork).
+    private int _working;
 
     // Opening a connection (TLS, certificate checks, sign-in) takes from one to several seconds: a
     // healthy connection goes back here after each operation and is reused once it answers NOOP.
@@ -50,13 +54,80 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     // Once disposed, a connection handed back is closed instead of kept.
     private volatile bool _disposed;
 
-    public MailAccess(IAccountRepository accounts, AccountCredentials credentials, IImapSessionFactory sessions, ILogger<MailAccess> logger, TimeProvider? time = null)
+    public MailAccess(IAccountRepository accounts, AccountCredentials credentials, IImapSessionFactory sessions, ILogger<MailAccess> logger, TimeProvider? time = null, MailPace? pace = null)
     {
         _accounts = accounts;
         _credentials = credentials;
         _sessions = sessions;
         _logger = logger;
         _time = time ?? TimeProvider.System;
+        _pace = pace ?? new MailPace();
+
+        // Never on the thread that says so, which may be the interface.
+        _pace.Changed += (_, _) => _ = Task.Run(CloseUnneededAsync);
+    }
+
+    /// <summary>
+    /// How many unused connections each account keeps. Out of sight, one serves every check. When nothing listens, a
+    /// connection left open would be written to by its server for nothing: one is kept from a step of a piece of work
+    /// to the next, none after it.
+    /// </summary>
+    private int Kept => !_pace.IsSparing ? MaxIdleSessions : _pace.Listens || Volatile.Read(ref _working) > 0 ? 1 : 0;
+
+    /// <summary>
+    /// Several operations follow each other (a check of the mail, a download): they share their connections even when
+    /// none is to be kept. Disposing the result ends the work, and closes what is not needed any more.
+    /// </summary>
+    public IAsyncDisposable BeginWork()
+    {
+        Interlocked.Increment(ref _working);
+        return new Work(this);
+    }
+
+    private sealed class Work(MailAccess access) : IAsyncDisposable
+    {
+        private int _ended;
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0 && Interlocked.Decrement(ref access._working) == 0)
+            {
+                await access.CloseUnneededAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Closes the unused connections above <see cref="Kept"/>, the oldest first.</summary>
+    private async Task CloseUnneededAsync()
+    {
+        var unneeded = new List<IImapSession>();
+        foreach (var stack in _idle.Values)
+        {
+            // With the lock of ReturnAsync: none is handed back meanwhile.
+            lock (stack)
+            {
+                var kept = new Stack<(IImapSession Session, DateTimeOffset Returned)>();
+                var limit = Kept;
+                while (stack.TryPop(out var idle))
+                {
+                    if (kept.Count < limit)
+                    {
+                        kept.Push(idle);
+                    }
+                    else
+                    {
+                        unneeded.Add(idle.Session);
+                    }
+                }
+
+                foreach (var idle in kept)
+                {
+                    stack.Push(idle);
+                }
+            }
+        }
+
+        await Task.WhenAll(unneeded.Select(CloseAsync)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -175,7 +246,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         }
     }
 
-    private async Task ReturnAsync(AccountId accountId, IImapSession session, CancellationTokenSource network)
+    private async Task ReturnAsync(AccountId accountId, IImapSession session, CancellationTokenSource network, bool listens)
     {
         if (_disposed)
         {
@@ -187,7 +258,8 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         bool kept;
         lock (stack)
         {
-            kept = stack.Count < MaxIdleSessions && ReferenceEquals(network, Volatile.Read(ref _network));
+            // The one that listens comes back for a moment only, to be taken again.
+            kept = stack.Count < (listens && _pace.Listens ? MaxIdleSessions : Kept) && ReferenceEquals(network, Volatile.Read(ref _network));
             if (kept)
             {
                 stack.Push((session, _time.GetUtcNow()));
@@ -215,12 +287,14 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     /// <summary>
     /// Runs <paramref name="operation"/> on a connection of the account. With <paramref name="endsWithNetwork"/> (reading
     /// only: what writes is never cut short), it ends when the network changes (<see cref="ChangeNetwork"/>).
+    /// <paramref name="listens"/>: the operation waits for what the server announces, and begins again as soon as it ends.
     /// </summary>
     public async Task<SyncReport> RunAsync(
         AccountId accountId,
         Func<Account, IImapSession, CancellationToken, Task<SyncReport>> operation,
         CancellationToken cancellationToken,
-        bool endsWithNetwork = false)
+        bool endsWithNetwork = false,
+        bool listens = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         var account = await _accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
@@ -255,7 +329,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                     // A connection that failed or was interrupted is never reused.
                     if (healthy && !cancellationToken.IsCancellationRequested)
                     {
-                        await ReturnAsync(account.Id, session, network).ConfigureAwait(false);
+                        await ReturnAsync(account.Id, session, network, listens).ConfigureAwait(false);
                     }
                     else
                     {

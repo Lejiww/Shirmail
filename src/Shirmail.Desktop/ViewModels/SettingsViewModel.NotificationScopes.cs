@@ -104,7 +104,7 @@ public sealed partial class SettingsViewModel
     public bool HasNotificationScopes => NotificationScopes.Count > 2 || NotificationScopes.Any(s => s.IsApart);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotificationAccount), nameof(ShowsNotificationChoices), nameof(ShowsNotificationStyle), nameof(ShowsNotificationDisplay), nameof(ShowsAccountsApart),
+    [NotifyPropertyChangedFor(nameof(IsNotificationAccount), nameof(ShowsMobileDataChoice), nameof(ShowsNotificationChoices), nameof(ShowsNotificationStyle), nameof(ShowsNotificationDisplay), nameof(ShowsAccountsApart),
         nameof(ShowsSystemNotificationSettings), nameof(SystemNotificationText))]
     public partial NotificationScope? SelectedNotificationScope { get; set; }
 

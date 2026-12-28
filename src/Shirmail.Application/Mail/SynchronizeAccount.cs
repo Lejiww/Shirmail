@@ -42,6 +42,11 @@ public sealed record SyncProgress(SyncStep Step, FolderId? FolderId = null, int 
 /// <summary>
 /// Use case: refresh the folder list of an account and synchronize a folder (INBOX by default).
 /// One pass at a time per account; passes are idempotent and safe to retry after any failure.
+/// <para>
+/// Out of sight (<see cref="MailPace.IsSparing"/>), a pass reads the new mail of INBOX only, and nothing more than its
+/// state when nothing moved. The folder list, the counters and Sent wait for <see cref="FullPassEvery"/>, or for the
+/// user to come back (<see cref="IsBehind"/>).
+/// </para>
 /// </summary>
 public sealed partial class SynchronizeAccount
 {
@@ -75,10 +80,25 @@ public sealed partial class SynchronizeAccount
     private readonly ILogger<SynchronizeAccount> _logger;
     private readonly AccountLocks _locks;
     private readonly InboxMarks? _inboxes;
+    private readonly MailPace _pace;
+    private readonly TimeProvider _time;
+
+    /// <summary>Out of sight, how long an account goes without a pass that reads everything.</summary>
+    public static readonly TimeSpan FullPassEvery = TimeSpan.FromHours(1);
+
+    /// <summary>When everything was last read, for the accounts read since this process started.</summary>
+    private readonly ConcurrentDictionary<AccountId, DateTimeOffset> _fullPasses = new();
+
+    /// <summary>The accounts whose new mail only was read since then.</summary>
+    private readonly ConcurrentDictionary<AccountId, byte> _behind = new();
+
+    /// <summary>Each folder as the server described it when it was last read: the same description means nothing moved.</summary>
+    private readonly ConcurrentDictionary<FolderId, FolderStatus> _lastRead = new();
 
     /// <param name="locks">The account locks shared with the clean-up and the folder changes (<see cref="AccountLocks.Shared"/> by default).</param>
     /// <param name="inboxes">Told how far each inbox was read, for those who watch it.</param>
-    public SynchronizeAccount(MailAccess access, IMailStore store, OperationProcessor operations, ILogger<SynchronizeAccount> logger, AccountLocks? locks = null, InboxMarks? inboxes = null)
+    /// <param name="pace">What the device allows (everything by default).</param>
+    public SynchronizeAccount(MailAccess access, IMailStore store, OperationProcessor operations, ILogger<SynchronizeAccount> logger, AccountLocks? locks = null, InboxMarks? inboxes = null, MailPace? pace = null, TimeProvider? time = null)
     {
         _access = access;
         _store = store;
@@ -86,7 +106,12 @@ public sealed partial class SynchronizeAccount
         _logger = logger;
         _locks = locks ?? AccountLocks.Shared;
         _inboxes = inboxes;
+        _pace = pace ?? new MailPace();
+        _time = time ?? TimeProvider.System;
     }
+
+    /// <summary>Whether the last pass on this account read its new mail only.</summary>
+    public bool IsBehind(AccountId accountId) => _behind.ContainsKey(accountId);
 
     /// <summary>The new messages of the inbox the user was not told about.</summary>
     internal async Task<IReadOnlyList<MessageKey>> GetArrivalsAsync(AccountId accountId, CancellationToken cancellationToken) =>
@@ -106,6 +131,14 @@ public sealed partial class SynchronizeAccount
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_pace.IsSparing
+                && _fullPasses.TryGetValue(accountId, out var last)
+                && _time.GetUtcNow() - last < FullPassEvery
+                && (await _store.GetFoldersAsync(accountId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(f => f.Role == SpecialFolder.Inbox && f.IsSelectable) is { } inbox)
+            {
+                return await ReadNewMailAsync(accountId, inbox, cancellationToken).ConfigureAwait(false);
+            }
+
             IReadOnlyList<MailFolder> folders = [];
             var listed = await _access.RunAsync(accountId, async (account, session, ct) =>
             {
@@ -127,10 +160,10 @@ public sealed partial class SynchronizeAccount
             var others = folders.Where(f => f.IsSelectable && f.Id != target?.Id).ToList();
 
             var added = 0;
-            var passes = new List<Task<SyncReport>>();
+            var passes = new List<Func<Task<SyncReport>>>();
             if (target is { IsSelectable: true })
             {
-                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                passes.Add(() => _access.RunAsync(accountId, async (_, session, ct) =>
                 {
                     added = await SyncFolderAsync(session, target, progress, ct).ConfigureAwait(false);
                     await ThreadCachedMessagesAsync(session, target, ct).ConfigureAwait(false);
@@ -140,7 +173,7 @@ public sealed partial class SynchronizeAccount
 
             if (others.Count > 0)
             {
-                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                passes.Add(() => _access.RunAsync(accountId, async (_, session, ct) =>
                 {
                     await UpdateCountsAsync(session, accountId, others, ct).ConfigureAwait(false);
                     return new SyncReport(SyncStatus.Success);
@@ -150,7 +183,7 @@ public sealed partial class SynchronizeAccount
             // Conversations include the user's replies: Sent follows INBOX.
             if (target?.Role == SpecialFolder.Inbox && folders.FirstOrDefault(f => f.Role == SpecialFolder.Sent && f.IsSelectable) is { } sent)
             {
-                passes.Add(_access.RunAsync(accountId, async (_, session, ct) =>
+                passes.Add(() => _access.RunAsync(accountId, async (_, session, ct) =>
                 {
                     await SyncFolderAsync(session, sent, null, ct).ConfigureAwait(false);
                     await ThreadCachedMessagesAsync(session, sent, ct).ConfigureAwait(false);
@@ -158,12 +191,16 @@ public sealed partial class SynchronizeAccount
                 }, cancellationToken, endsWithNetwork: true));
             }
 
-            var reports = await Task.WhenAll(passes).ConfigureAwait(false);
+            var reports = _pace.IsSparing
+                ? await OneByOneAsync(passes).ConfigureAwait(false)
+                : await Task.WhenAll(passes.Select(pass => pass())).ConfigureAwait(false);
             if (reports.FirstOrDefault(r => !r.Succeeded) is { } failed)
             {
                 return failed;
             }
 
+            _fullPasses[accountId] = _time.GetUtcNow();
+            _behind.TryRemove(accountId, out _);
             LogSynced(accountId, folders.Count, added);
             return new SyncReport(SyncStatus.Success, NewMessages: added);
         }
@@ -171,6 +208,47 @@ public sealed partial class SynchronizeAccount
         {
             gate.Release();
         }
+    }
+
+    /// <summary>Nobody waits for the result: one connection does everything, up to the first failure.</summary>
+    private static async Task<IReadOnlyList<SyncReport>> OneByOneAsync(List<Func<Task<SyncReport>>> passes)
+    {
+        var reports = new List<SyncReport>(passes.Count);
+        foreach (var pass in passes)
+        {
+            reports.Add(await pass().ConfigureAwait(false));
+            if (!reports[^1].Succeeded)
+            {
+                break;
+            }
+        }
+
+        return reports;
+    }
+
+    /// <summary>The pass of an account nobody looks at: what was changed here is sent, then the new mail of INBOX is read.</summary>
+    private async Task<SyncReport> ReadNewMailAsync(AccountId accountId, MailFolder inbox, CancellationToken cancellationToken)
+    {
+        var added = 0;
+        var report = await _access.RunAsync(accountId, async (account, session, ct) =>
+        {
+            await _operations.ApplyPendingAsync(account.Id, session, cancellationToken).ConfigureAwait(false);
+            added = await SyncFolderAsync(session, inbox, null, ct, onlyIfMoved: true).ConfigureAwait(false);
+            if (added > 0)
+            {
+                await ThreadCachedMessagesAsync(session, inbox, ct).ConfigureAwait(false);
+            }
+
+            return new SyncReport(SyncStatus.Success);
+        }, cancellationToken, endsWithNetwork: true).ConfigureAwait(false);
+        if (!report.Succeeded)
+        {
+            return report;
+        }
+
+        _behind[accountId] = 0;
+        LogNewMailRead(accountId, added);
+        return report with { NewMessages = added };
     }
 
     /// <summary>
@@ -326,7 +404,8 @@ public sealed partial class SynchronizeAccount
             cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<int> SyncFolderAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    /// <param name="onlyIfMoved">Nothing more is asked when the server describes the folder as it did when it was last read.</param>
+    internal async Task<int> SyncFolderAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken, bool onlyIfMoved = false)
     {
         // A folder downloaded at once (opened) and by a pass at the same time: one after the other,
         // the second continues from what the first saved.
@@ -334,7 +413,7 @@ public sealed partial class SynchronizeAccount
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await SyncFolderLockedAsync(session, folder, progress, cancellationToken).ConfigureAwait(false);
+            return await SyncFolderLockedAsync(session, folder, progress, onlyIfMoved, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -342,7 +421,7 @@ public sealed partial class SynchronizeAccount
         }
     }
 
-    private async Task<int> SyncFolderLockedAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, CancellationToken cancellationToken)
+    private async Task<int> SyncFolderLockedAsync(IImapSession session, MailFolder folder, IProgress<SyncProgress>? progress, bool onlyIfMoved, CancellationToken cancellationToken)
     {
         // What this device changes from now on, then the queue, both before the server: a change made or sent while the
         // server answers is recognized, never reverted.
@@ -350,6 +429,14 @@ public sealed partial class SynchronizeAccount
         var waiting = await _operations.PendingAsync(folder.AccountId, cancellationToken).ConfigureAwait(false);
         var state = await _store.GetSyncStateAsync(folder.Id, cancellationToken).ConfigureAwait(false);
         var status = await session.OpenFolderAsync(folder.Path, cancellationToken).ConfigureAwait(false);
+        if (onlyIfMoved && waiting.Count == 0 && status.UidNext > 0 && _lastRead.TryGetValue(folder.Id, out var known) && known == status)
+        {
+            MarkRead(folder, status);
+            return 0;
+        }
+
+        // Until it is read whole, it counts as not read.
+        _lastRead.TryRemove(folder.Id, out _);
         var sameMailbox = state.UidValidity == status.UidValidity;
         var continuing = state.CachedCount > 0 && sameMailbox;
 
@@ -418,6 +505,7 @@ public sealed partial class SynchronizeAccount
                 progress?.Report(new SyncProgress(SyncStep.MessagesSaved, folder.Id, saved, newUids.Count));
             }
 
+            _lastRead[folder.Id] = status;
             MarkRead(folder, status);
             return CountFrom(newUids, newFrom);
         }
@@ -425,6 +513,12 @@ public sealed partial class SynchronizeAccount
         var messages = await FetchInPagesAsync(session, newUids, cancellationToken).ConfigureAwait(false);
         await _store.ApplySyncAsync(new FolderSyncBatch(folder.Id, status, messages, window) { FlagsModSeq = flagsModSeq, LocalChanges = localChanges, ReadUpTo = ReadUpTo(status, newUids), NewFrom = newFrom }, cancellationToken).ConfigureAwait(false);
         CountPass(folder.Id, incremental, flagsModSeq is not null);
+        if (window is not { Pending.Count: > 0 })
+        {
+            // A message left as changed locally was not read: the next pass looks at it again.
+            _lastRead[folder.Id] = status;
+        }
+
         MarkRead(folder, status);
         return CountFrom([.. messages.Select(m => m.Uid)], newFrom);
     }
@@ -522,4 +616,7 @@ public sealed partial class SynchronizeAccount
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {AccountId} synchronized: {FolderCount} folders, {NewMessages} new messages")]
     private partial void LogSynced(AccountId accountId, int folderCount, int newMessages);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {AccountId}: new mail read out of sight, {NewMessages} new messages")]
+    private partial void LogNewMailRead(AccountId accountId, int newMessages);
 }

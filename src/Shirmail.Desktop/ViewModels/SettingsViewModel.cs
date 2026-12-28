@@ -93,6 +93,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
         ShowNotificationChoices();
         SelectedNotificationStyle = NotificationStyleOptions.First(o => o.Value == Preferences.NotificationStyle);
         SelectedMailCheck = MailCheckOptions.FirstOrDefault(o => o.Value == Preferences.MailCheckMinutes) ?? MailCheckOptions.First(o => o.Value == UserPreferences.DefaultMailCheckMinutes);
+        InstantMailOnMobileData = Preferences.InstantMailOnMobileData;
         CloseToTray = Preferences.CloseToTray;
         UpdateCheckEnabled = Preferences.UpdateCheckEnabled;
         UpdateAutoDownload = Preferences.UpdateAutoDownload;
@@ -121,7 +122,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
             new(SettingsSection.Notifications, IconKind.Bell, localizer, "settings.notifications.enabled.title", "settings.notifications.content.title",
                 "settings.notifications.detail.Account", "settings.notifications.detail.Sender", "settings.notifications.detail.SenderAndSubject", "settings.notifications.detail.Everything",
                 "settings.notifications.style", "settings.notifications.duration", "settings.reminders.title", "settings.reminders.enabled.title",
-                "settings.ruleNotices.title", "settings.notifications.try", "settings.notifications.scope", "settings.notifications.scope.share.title", "settings.notifications.system.title"),
+                "settings.ruleNotices.title", "settings.notifications.try", "settings.notifications.scope", "settings.notifications.scope.share.title", "settings.notifications.system.title", HasWindows ? "settings.mailCheck.title" : "settings.instantMail.title"),
             new(SettingsSection.Reading, IconKind.Shield, localizer, "settings.conversations.title", "settings.privacy.remoteImages.title",
                 "settings.privacy.blockTrackers.title", "settings.privacy.warnTrackers.title"),
             new(SettingsSection.Writing, IconKind.Compose, localizer, "settings.sending.undo", "settings.signature.title", "settings.templates.title"),
@@ -649,6 +650,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable, I
 
     partial void OnSelectedMailCheckChanged(OptionItem<int>? value) =>
         Update(p => value is null ? p : p with { MailCheckMinutes = value.Value });
+
+    /// <summary>On a phone: mail announced at once with the screen off on mobile data, rather than a spared battery.</summary>
+    [ObservableProperty]
+    public partial bool InstantMailOnMobileData { get; set; }
+
+    partial void OnInstantMailOnMobileDataChanged(bool value) => Update(p => p with { InstantMailOnMobileData = value });
+
+    /// <summary>The choice belongs to the phone, not to one account; a computer listens in any case.</summary>
+    public bool ShowsMobileDataChoice => !HasWindows && !IsNotificationAccount;
 
     /// <summary>The durations offered, the same for every kind: a few seconds, a minute, or until closed.</summary>
     public IReadOnlyList<OptionItem<int>> NewMailDurationOptions { get; }
