@@ -312,9 +312,102 @@ public sealed class MailAccessPoolTests
     {
         var pace = new MailPace { IsInSight = false };
         var (access, account, server, _) = await CreateAsync(pace);
-        await access.RunAsync(account, async (_, _, _) => await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken, listens: true);
+        await access.ListenAsync(account, async (_, _, _) => await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, server.Open);
+    }
+
+    /// <summary>An account signed in with an access token that lasts an hour, renewed as "access 1", "access 2"…</summary>
+    private static async Task<(MailAccess Access, AccountId Account, Sessions Server, Clock Clock, FakeOAuth Provider)> CreateOAuthAsync()
+    {
+        var clock = new Clock();
+        var account = Account.CreateOAuth(OAuthProvider.Microsoft, "Ada", "ada@example.org", clock.Now);
+        var repository = new MemoryAccounts();
+        await repository.AddAsync(account, TestContext.Current.CancellationToken);
+        var vault = new MemoryVault();
+        await vault.StoreAsync(new SecretKey(account.Id, SecretPurpose.RefreshToken), "refresh", TestContext.Current.CancellationToken);
+        var provider = new FakeOAuth { NextRefresh = new OAuthTokens("access 1", clock.Now.AddHours(1), null) };
+        var credentials = new AccountCredentials(vault, provider, clock, NullLogger<AccountCredentials>.Instance);
+        var server = new Sessions();
+        return (new MailAccess(repository, credentials, server, NullLogger<MailAccess>.Instance, clock), account.Id, server, clock, provider);
+    }
+
+    [Fact]
+    public async Task A_connection_signed_in_with_a_former_access_token_is_never_used_again_even_if_it_still_answers()
+    {
+        var (access, account, server, clock, provider) = await CreateOAuthAsync();
+        await TogetherAsync(access, account, server, 3);
+        Assert.Equal(3, server.Open);
+
+        // The same token: the connections are reused.
+        clock.Now += TimeSpan.FromMinutes(20);
+        await TogetherAsync(access, account, server, 3);
+        Assert.Equal(3, server.Opened.Count);
+
+        clock.Now += TimeSpan.FromMinutes(20);
+        await TogetherAsync(access, account, server, 3);
+        Assert.Equal(3, server.Opened.Count);
+
+        // Past the end of the token, the server answers NOOP but refuses the rest.
+        var pings = server.Opened.Sum(s => s.Pings);
+        provider.NextRefresh = new OAuthTokens("access 2", clock.Now.AddHours(1.5), null);
+        clock.Now += TimeSpan.FromMinutes(20);
+        var lost = 0;
+        access.ConnectionLost += (_, _) => lost++;
+        Assert.True((await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken)).Succeeded);
+
+        Assert.Equal(["access 1", "access 1", "access 1", "access 2"], server.Opened.Select(s => s.Secret));
+        Assert.Equal(1, server.Open);
+        Assert.All(server.Opened.Take(3), s => Assert.True(s.Disposed));
+
+        // Nothing was asked of them, and nothing is said against the network.
+        Assert.Equal(pings, server.Opened.Sum(s => s.Pings));
+        Assert.Equal(0, lost);
+    }
+
+    [Fact]
+    public async Task A_token_renewed_while_a_connection_is_in_use_does_not_let_it_be_used_again()
+    {
+        var (access, account, server, clock, provider) = await CreateOAuthAsync();
+        var gate = new TaskCompletionSource();
+        var running = access.RunAsync(account, async (_, _, _) => { await gate.Task; return Ok; }, TestContext.Current.CancellationToken);
+        await UntilAsync(() => server.Open == 1);
+
+        provider.NextRefresh = new OAuthTokens("access 2", clock.Now.AddHours(2), null);
+        clock.Now += TimeSpan.FromMinutes(59);
+        gate.SetResult();
+        Assert.True((await running).Succeeded);
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["access 1", "access 2"], server.Opened.Select(s => s.Secret));
+        Assert.True(server.Opened[0].Disposed);
+    }
+
+    [Theory]
+    [InlineData(0, 58 * 60)]
+    [InlineData(50, 8 * 60)]
+    [InlineData(57.75, 30)]
+    public async Task What_listens_knows_how_long_its_connection_stays_signed_in(double minutesLater, int seconds)
+    {
+        var (access, account, _, clock, _) = await CreateOAuthAsync();
+        await access.RunAsync(account, Succeed, TestContext.Current.CancellationToken);
+        clock.Now += TimeSpan.FromMinutes(minutesLater);
+
+        TimeSpan? told = null;
+        await access.ListenAsync(account, (_, signedInFor, _) => { told = signedInFor; return Task.FromResult(Ok); }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(TimeSpan.FromSeconds(seconds), told);
+    }
+
+    [Fact]
+    public async Task A_connection_signed_in_with_a_password_has_no_end()
+    {
+        var (access, account, _, _) = await CreateAsync();
+        TimeSpan? told = TimeSpan.Zero;
+
+        await access.ListenAsync(account, (_, signedInFor, _) => { told = signedInFor; return Task.FromResult(Ok); }, TestContext.Current.CancellationToken);
+
+        Assert.Null(told);
     }
 
     private sealed class Sessions : IImapSessionFactory
@@ -343,7 +436,7 @@ public sealed class MailAccessPoolTests
 
         public Task<IImapSession> OpenAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)
         {
-            var session = new Session();
+            var session = new Session(credentials.Secret);
             lock (Opened)
             {
                 Opened.Add(session);
@@ -353,8 +446,11 @@ public sealed class MailAccessPoolTests
         }
     }
 
-    private sealed class Session : IImapSession
+    private sealed class Session(string secret) : IImapSession
     {
+        /// <summary>What it signed in with.</summary>
+        public string Secret { get; } = secret;
+
         public bool Alive { get; set; } = true;
 
         /// <summary>The check itself fails, as on a broken socket.</summary>

@@ -433,12 +433,6 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
         var previewsPdf = WebView?.ShowsPdf ?? false;
         var mode = AttachmentOpening.ModeOf(item.Attachment, previewsPdf);
-        if (mode == AttachmentOpenMode.Preview && UsesWebView && ShowsImagesItself && ImagePreviews.IsViewable(item.FileName)
-            && await PreviewImageAsync(item, message))
-        {
-            return;
-        }
-
         if (mode == AttachmentOpenMode.Preview && UsesWebView && AttachmentOpening.PreviewFileName(item.Attachment, previewsPdf) is { } previewName)
         {
             await PreviewAttachmentAsync(item, message, previewName);
@@ -460,10 +454,12 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
 
     /// <summary>The attachment shown in place of the message body, or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPreviewing))]
+    [NotifyPropertyChangedFor(nameof(IsPreviewing), nameof(PreviewOpeningText))]
     public partial AttachmentPreview? Preview { get; private set; }
 
     public bool IsPreviewing => Preview is not null;
+
+    public string PreviewOpeningText => Preview is { IsOpening: true } opening ? _localizer.Format("attachment.opening", ("name", opening.FileName)) : string.Empty;
 
     /// <summary>
     /// Images open in the application's own viewer, with its tools (zoom, turn); a phone keeps the web view, which
@@ -475,17 +471,12 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClosePreview()
     {
-        if (Preview is not { } preview)
-        {
-            return;
-        }
-
+        var opening = _opening;
+        _opening = null;
+        opening?.Cancel();
+        var preview = Preview;
         Preview = null;
-        preview.Image?.Dispose();
-        if (preview.Address is { } address)
-        {
-            _files.DeletePreviewFile(address.LocalPath);
-        }
+        Discard(preview);
     }
 
     /// <summary>The previewed attachment, in the system's default application instead.</summary>
@@ -499,62 +490,94 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
         Preview is { } preview ? (preview.Source ?? this).SaveAttachmentCommand.ExecuteAsync(preview.Item) : Task.CompletedTask;
 
     /// <summary>
-    /// An image read into memory and decoded, shown by the viewer. False when it cannot be shown so (a damaged file, a
-    /// size it does not announce): the web view, or the system, opens it instead.
+    /// The wait before saying that an attachment is on its way: one that comes at once (opened before, a quick server)
+    /// shows by itself, without a flash of that in between.
     /// </summary>
-    private async Task<bool> PreviewImageAsync(AttachmentItemViewModel item, MessageItemViewModel message)
-    {
-        if (item.Attachment.Size > ImagePreviews.MaxBytes)
-        {
-            return false;
-        }
+    internal static readonly TimeSpan OpeningNoticeDelay = TimeSpan.FromMilliseconds(200);
 
-        var target = _previewTarget ?? this;
-        var shown = target.Message;
-        byte[] content;
-        try
-        {
-            using var buffer = new MemoryStream();
-            if (!(await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, buffer, CancellationToken.None)).Succeeded)
-            {
-                _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
-                return true;
-            }
+    /// <summary>The attachment being read to be shown here; ended by Back, another message or another attachment.</summary>
+    private CancellationTokenSource? _opening;
 
-            content = buffer.ToArray();
-        }
-        catch (IOException)
-        {
-            _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
-            return true;
-        }
-
-        var image = content.Length <= ImagePreviews.MaxBytes ? await Task.Run(() => PictureImages.DecodeForViewing(content)) : null;
-        if (image is null)
-        {
-            return false;
-        }
-
-        // The user moved to another message during the download: the preview no longer belongs here.
-        if (ReferenceEquals(Message, message) && ReferenceEquals(target.Message, shown))
-        {
-            target.ClosePreview();
-            target.Preview = new AttachmentPreview(item, null, image) { Source = this };
-        }
-        else
-        {
-            image.Dispose();
-        }
-
-        return true;
-    }
-
+    /// <summary>
+    /// Shows an attachment in place of the message body. When the server takes its time, the preview says so meanwhile,
+    /// and Back gives it up.
+    /// </summary>
     private async Task PreviewAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, string previewName)
     {
         // An attachment of another message of the conversation shows where the body is: in the pane.
         var target = _previewTarget ?? this;
         var shown = target.Message;
         target.ClosePreview();
+        using var opening = new CancellationTokenSource();
+        target._opening = opening;
+        AttachmentPreview? preview;
+        try
+        {
+            var reading = ReadPreviewAsync(item, message, previewName, opening.Token);
+            if (await Task.WhenAny(reading, Task.Delay(OpeningNoticeDelay, CancellationToken.None)) != reading && !opening.IsCancellationRequested)
+            {
+                target.Preview = new AttachmentPreview(item, null) { Source = this };
+            }
+
+            preview = await reading;
+        }
+        catch (Exception) when (!opening.IsCancellationRequested)
+        {
+            // Whatever went wrong, the message never stays behind a file that will not come.
+            target.ClosePreview();
+            throw;
+        }
+        finally
+        {
+            if (ReferenceEquals(target._opening, opening))
+            {
+                target._opening = null;
+            }
+        }
+
+        if (opening.IsCancellationRequested)
+        {
+            // Given up: what shows by now is something else.
+            Discard(preview);
+            return;
+        }
+
+        if (!ReferenceEquals(Message, message) || !ReferenceEquals(target.Message, shown))
+        {
+            // The message it belongs to left the pane during the download, and so does what said it was opening.
+            Discard(preview);
+            target.ClosePreview();
+            return;
+        }
+
+        if (preview is null)
+        {
+            target.ClosePreview();
+            _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
+            return;
+        }
+
+        target.Preview = preview;
+    }
+
+    /// <summary>The attachment, ready to be shown: an image decoded, or a temporary copy for the web view. Null: it could not be read.</summary>
+    private async Task<AttachmentPreview?> ReadPreviewAsync(AttachmentItemViewModel item, MessageItemViewModel message, string previewName, CancellationToken cancellationToken)
+    {
+        if (ShowsImagesItself && ImagePreviews.IsViewable(item.FileName) && item.Attachment.Size <= ImagePreviews.MaxBytes)
+        {
+            if (await ReadContentAsync(item, message, cancellationToken) is not { } content)
+            {
+                return null;
+            }
+
+            if (content.Length <= ImagePreviews.MaxBytes && await Task.Run(() => PictureImages.DecodeForViewing(content), CancellationToken.None) is { } image)
+            {
+                return new AttachmentPreview(item, null, image) { Source = this };
+            }
+
+            // A damaged file, or a size it does not announce: left to the web view.
+        }
+
         CreatedFile? file;
         try
         {
@@ -565,20 +588,32 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             file = null;
         }
 
-        if (file is null || !await WriteAttachmentAsync(item, message, file))
-        {
-            _feedback.Notify(_localizer.Format("attachment.openFailed", ("name", item.FileName)));
-            return;
-        }
+        return file is not null && await WriteAttachmentAsync(item, message, file, cancellationToken)
+            ? new AttachmentPreview(item, new Uri(file.Path)) { Source = this }
+            : null;
+    }
 
-        // The user moved to another message during the download: the preview no longer belongs here.
-        if (ReferenceEquals(Message, message) && ReferenceEquals(target.Message, shown))
+    /// <summary>The attachment in memory, or null when it cannot be read.</summary>
+    private async Task<byte[]?> ReadContentAsync(AttachmentItemViewModel item, MessageItemViewModel message, CancellationToken cancellationToken)
+    {
+        try
         {
-            target.Preview = new AttachmentPreview(item, new Uri(file.Path)) { Source = this };
+            using var buffer = new MemoryStream();
+            return (await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, buffer, cancellationToken)).Succeeded ? buffer.ToArray() : null;
         }
-        else
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
         {
-            _files.DeletePreviewFile(file.Path);
+            return null;
+        }
+    }
+
+    /// <summary>Lets go of what a preview holds: its image, its temporary copy.</summary>
+    private void Discard(AttachmentPreview? preview)
+    {
+        preview?.Image?.Dispose();
+        if (preview?.Address is { } address)
+        {
+            _files.DeletePreviewFile(address.LocalPath);
         }
     }
 
@@ -594,7 +629,13 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
             file = null;
         }
 
-        if (file is null || !await WriteAttachmentAsync(item, message, file))
+        var written = file is null ? Task.FromResult(false) : WriteAttachmentAsync(item, message, file, CancellationToken.None);
+        if (await Task.WhenAny(written, Task.Delay(OpeningNoticeDelay, CancellationToken.None)) != written)
+        {
+            _feedback.Notify(_localizer.Format("attachment.opening", ("name", item.FileName)));
+        }
+
+        if (!await written || file is null)
         {
             _feedback.Notify(_localizer.Format("attachment.failed", ("name", item.FileName)));
             return;
@@ -607,16 +648,16 @@ public sealed partial class ReadingViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Writes the attachment into a file just created; an incomplete file is removed.</summary>
-    private async Task<bool> WriteAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, CreatedFile file)
+    private async Task<bool> WriteAttachmentAsync(AttachmentItemViewModel item, MessageItemViewModel message, CreatedFile file, CancellationToken cancellationToken)
     {
         bool succeeded;
         await using (file.Content)
         {
             try
             {
-                succeeded = (await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, file.Content, CancellationToken.None)).Succeeded;
+                succeeded = (await _downloads.SaveAsync(_account.Id, message.Key, item.Attachment, file.Content, cancellationToken)).Succeeded;
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or OperationCanceledException)
             {
                 succeeded = false;
             }

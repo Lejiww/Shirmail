@@ -318,6 +318,9 @@ public sealed record AttachmentPreview(AttachmentItemViewModel Item, Uri? Addres
 
     public bool IsImage => Image is not null;
 
+    /// <summary>The attachment is still on its way from the server: there is nothing to show yet.</summary>
+    public bool IsOpening => Address is null && Image is null;
+
     /// <summary>The reading pane of the message it belongs to, when not the one showing it (a conversation).</summary>
     public ReadingViewModel? Source { get; init; }
 }

@@ -1221,6 +1221,7 @@
   "attachment.open": "Ouvrir",
   "attachment.open.tip": "Ouvrir {name}",
   "attachment.saveAs": "Enregistrer sous…",
+  "attachment.opening": "Ouverture de {name}…",
   "attachment.openFailed": "Impossible d'ouvrir {name}.",
   "attachment.downloaded": "{name} a été enregistré dans Téléchargements et ouvert.",
   "attachment.downloadedNotOpened": "{name} a été enregistré dans Téléchargements. Aucune application de cet ordinateur ne sait l'ouvrir.",

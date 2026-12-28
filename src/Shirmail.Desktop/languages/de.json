@@ -1220,6 +1220,7 @@
   "attachment.open": "Öffnen",
   "attachment.open.tip": "{name} öffnen",
   "attachment.saveAs": "Speichern unter…",
+  "attachment.opening": "{name} wird geöffnet…",
   "attachment.openFailed": "{name} konnte nicht geöffnet werden.",
   "attachment.downloaded": "{name} unter Downloads gespeichert und geöffnet.",
   "attachment.downloadedNotOpened": "{name} unter Downloads gespeichert. Keine App auf diesem Computer konnte die Datei öffnen.",

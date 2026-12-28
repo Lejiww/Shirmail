@@ -302,6 +302,7 @@ internal sealed class UiHarness : IDisposable
 
         // A phone test says so itself: the next one starts on a computer.
         Desktop.Services.DeviceTraits.IsPhone = false;
+        Desktop.Views.DialogFit.FillsScreen = false;
 
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try

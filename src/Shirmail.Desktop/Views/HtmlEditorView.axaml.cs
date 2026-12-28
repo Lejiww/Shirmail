@@ -72,6 +72,7 @@ public sealed partial class HtmlEditorView : UserControl
     private static bool IsCovered => DeviceTraits.IsPhone && PopupWatch.AnyOpen;
 
     private bool _shown = true;
+    private Services.WebViewEngine? _engine;
 
     private void UpdateShown()
     {
@@ -83,7 +84,7 @@ public sealed partial class HtmlEditorView : UserControl
 
         _shown = shown;
         _web.IsVisible = shown;
-        Services.HtmlEditorSupport.SetEngineVisible(_web, shown);
+        _engine?.Refresh();
     }
 
     private void OnPopupsChanged(object? sender, EventArgs e) => UpdateShown();
@@ -152,7 +153,9 @@ public sealed partial class HtmlEditorView : UserControl
             web.WebMessageReceived += OnWebMessage;
             WebHost.Child = web;
             _web = web;
+            _engine = new Services.WebViewEngine(web);
             await web.InitializeAsync();
+            _engine.Refresh();
             web.Navigate(_page);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -160,6 +163,7 @@ public sealed partial class HtmlEditorView : UserControl
             // Missing WebView2 runtime, WebKitGTK, sandbox refusal…: keep writing as plain text.
             WebHost.Child = null;
             _web = null;
+            _engine = null;
             _compose?.OnEditorUnavailable();
         }
     }

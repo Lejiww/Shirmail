@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Shirmail.Application.Accounts;
 using Shirmail.Application.Calendar;
 using Shirmail.Domain.Accounts;
 using Shirmail.Domain.Calendar;
@@ -21,6 +22,8 @@ public sealed class CalendarSyncTests : IAsyncLifetime
     private readonly FakeCalDavServer _server = new("example.org", "ada", "pw");
     private readonly IcalCalendarCodec _codec = new();
     private readonly IcalRecurrenceExpander _recurrence = new();
+    private readonly ManualTime _time = new(Start);
+    private readonly ChangingVault _vault = new() { Secret = "pw" };
     private Account _account = null!;
     private SqliteCalendarStore _store = null!;
     private ManageEvents _events = null!;
@@ -36,7 +39,7 @@ public sealed class CalendarSyncTests : IAsyncLifetime
         _store = new SqliteCalendarStore(_db.Database);
         _events = new ManageEvents(_store, _recurrence, TimeProvider.System, NullLogger<ManageEvents>.Instance);
         var caldav = new CalDavServer(new HttpClient(_server), null, NullLogger<CalDavServer>.Instance);
-        _sync = new CalendarSync(_store, _store, caldav, _codec, TestCredentials.For(new StaticVault("pw")), _events, TimeProvider.System, NullLogger<CalendarSync>.Instance);
+        _sync = new CalendarSync(_store, _store, caldav, _codec, TestCredentials.For(_vault), _events, _time, NullLogger<CalendarSync>.Instance);
         _local = (await new CalendarSetup(_store, NullLogger<CalendarSetup>.Instance).EnsureAsync([_account], Ct)).Single().Id;
     }
 
@@ -175,9 +178,130 @@ public sealed class CalendarSyncTests : IAsyncLifetime
         Assert.Equal(CalendarServerProblem.Unauthorized, report.Problem);
         Assert.False(Assert.Single(await _store.ListCalendarsAsync(Ct)).IsRemote);
 
-        _server.Password = "pw";
+        // The new password given by the user is tried at once.
+        _vault.Secret = "changed";
         Assert.Null((await _sync.SyncAsync(_account, Ct)).Problem);
         Assert.Single(_server.Calendars.Values.Single().Objects);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_login_is_sent_less_and_less_often(bool alreadyFound)
+    {
+        _server.AddCalendar("Work");
+        if (alreadyFound)
+        {
+            Assert.Null((await _sync.SyncAsync(_account, Ct)).Problem);
+        }
+
+        _server.Password = "changed";
+        var attempts = 0;
+        for (var minutes = 0; minutes < 24 * 60; minutes += 5)
+        {
+            var before = _server.Requests.Count;
+            Assert.Equal(CalendarServerProblem.Unauthorized, (await _sync.SyncAsync(_account, Ct)).Problem);
+            attempts += _server.Requests.Count > before ? 1 : 0;
+            _time.Advance(TimeSpan.FromMinutes(5));
+        }
+
+        Assert.Equal(8, attempts); // at 0, 10, 30, 70, 150, 310, 630 and 1270 minutes, instead of 288 times
+
+        // Fixed on the server: found again without anything done here.
+        _server.Password = "pw";
+        _time.Advance(CalendarSync.LongestWait);
+        Assert.Null((await _sync.SyncAsync(_account, Ct)).Problem);
+    }
+
+    [Fact]
+    public async Task A_network_cut_during_the_search_does_not_hide_the_calendars_for_a_week()
+    {
+        _server.AddCalendar("Work");
+        _server.IsDown = true;
+
+        Assert.Equal(CalendarServerProblem.Unreachable, (await _sync.SyncAsync(_account, Ct)).Problem);
+
+        _server.IsDown = false;
+        _time.Advance(CalendarSync.FirstWait);
+        Assert.Equal(CalendarServerState.Found, (await _sync.SyncAsync(_account, Ct)).State);
+    }
+
+    [Fact]
+    public async Task A_domain_that_never_answers_ends_up_without_calendar_server()
+    {
+        _server.IsDown = true;
+        var attempts = 1;
+        while ((await _sync.SyncAsync(_account, Ct)).State is null)
+        {
+            Assert.InRange(++attempts, 2, 12);
+            _time.Advance(CalendarSync.LongestWait);
+        }
+
+        // Known to have none: a cut during the weekly search changes nothing, and it waits for another week.
+        _time.Advance(CalendarSync.RediscoverAfter + TimeSpan.FromMinutes(1));
+        Assert.Equal(CalendarServerState.NotFound, (await _sync.SyncAsync(_account, Ct)).State);
+        var before = _server.Requests.Count;
+        Assert.Equal(CalendarServerState.NotFound, (await _sync.SyncAsync(_account, Ct)).State);
+        Assert.Equal(before, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_known_server_out_of_reach_is_asked_again_at_the_next_pass()
+    {
+        _server.AddCalendar("Work");
+        Assert.Null((await _sync.SyncAsync(_account, Ct)).Problem);
+
+        _server.IsDown = true;
+        Assert.Equal(CalendarServerProblem.Unreachable, (await _sync.SyncAsync(_account, Ct)).Problem);
+
+        _server.IsDown = false;
+        Assert.Null((await _sync.SyncAsync(_account, Ct)).Problem);
+    }
+
+    [Theory]
+    [InlineData(OAuthError.Unreachable, CalendarServerProblem.Unreachable)]
+    [InlineData(OAuthError.InvalidGrant, CalendarServerProblem.Unauthorized)]
+    public async Task An_authorization_is_said_refused_only_when_the_provider_refused_it(OAuthError error, CalendarServerProblem expected)
+    {
+        var account = Account.CreateOAuth(OAuthProvider.Google, "Ada", "ada@gmail.com", Start);
+        await _db.Accounts.AddAsync(account, Ct);
+        var credentials = new AccountCredentials(_vault, new FailingOAuth(error), _time, NullLogger<AccountCredentials>.Instance);
+        var sync = new CalendarSync(_store, _store, new CalDavServer(new HttpClient(_server), null, NullLogger<CalDavServer>.Instance), _codec, credentials, _events, _time, NullLogger<CalendarSync>.Instance);
+
+        Assert.Equal(expected, (await sync.SyncAsync(account, Ct)).Problem);
+        Assert.Empty(_server.Requests);
+    }
+
+    private sealed class ManualTime(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
+    }
+
+    /// <summary>The secret of the account, which the user may change.</summary>
+    private sealed class ChangingVault : ISecretVault
+    {
+        public string? Secret { get; set; }
+
+        public Task StoreAsync(SecretKey key, string secret, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<string?> GetAsync(SecretKey key, CancellationToken cancellationToken) => Task.FromResult(Secret);
+
+        public Task DeleteAsync(SecretKey key, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FailingOAuth(OAuthError error) : IOAuthClient
+    {
+        public bool IsConfigured(OAuthProvider provider) => true;
+
+        public Task<OAuthAuthorization> AuthorizeAsync(OAuthProvider provider, string? loginHint, OAuthBrowserPage page, CancellationToken cancellationToken) => throw new OAuthException(error, "Failed.");
+
+        public Task<OAuthTokens> RefreshAsync(OAuthProvider provider, string refreshToken, CancellationToken cancellationToken) => throw new OAuthException(error, "Failed.");
+
+        public Task<OAuthTokens?> GetCalendarTokenAsync(OAuthProvider provider, string refreshToken, CancellationToken cancellationToken) => throw new OAuthException(error, "Failed.");
     }
 
     [Theory]

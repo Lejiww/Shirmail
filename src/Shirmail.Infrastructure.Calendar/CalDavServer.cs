@@ -20,7 +20,8 @@ namespace Shirmail.Infrastructure.Calendar;
 /// the system; redirects followed by hand, HTTPS only. The login is sent only to the exact host that asked for it
 /// (HTTP 401), and only when that host belongs to the domain of the request: the account's mail domain during
 /// discovery, the provider's domain for a known provider, the host of the calendar otherwise. A web site that is
-/// not a calendar server never gets it. Untrusted answers: XML read without DTD, sizes bounded.
+/// not a calendar server never gets it, even when it asks for a login at every address
+/// (<see cref="TellsCalendarApartAsync"/>). Untrusted answers: XML read without DTD, sizes bounded.
 /// </summary>
 public sealed partial class CalDavServer : ICalendarServer
 {
@@ -28,6 +29,9 @@ public sealed partial class CalDavServer : ICalendarServer
     public const int MaxResponseBytes = BoundedContent.MaxBytes;
 
     private const int MaxRedirects = 5;
+
+    /// <summary>An address no server has, next to the one of the calendars.</summary>
+    internal const string MadeUpPath = "/.well-known/no-such-service";
 
     private static readonly XNamespace Dav = "DAV:";
     private static readonly XNamespace CalDav = "urn:ietf:params:xml:ns:caldav";
@@ -83,14 +87,23 @@ public sealed partial class CalDavServer : ICalendarServer
     public async Task<Uri?> DiscoverAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
-        var refused = false;
+        bool refused = false, answered = false, unsure = false;
         var domain = MailDomainOf(account);
-        foreach (var start in await CandidatesAsync(account, cancellationToken).ConfigureAwait(false))
+        foreach (var (start, announced) in await CandidatesAsync(account, cancellationToken).ConfigureAwait(false))
         {
+            Uri? principal = null;
             try
             {
                 var scope = ScopeOf(start, domain);
-                var principal = await PrincipalAsync(start, scope, credentials, cancellationToken).ConfigureAwait(false);
+                if (!announced && !await TellsCalendarApartAsync(start, scope, cancellationToken).ConfigureAwait(false))
+                {
+                    answered = true;
+                    LogProtectedSite(start.Host);
+                    continue;
+                }
+
+                principal = await PrincipalAsync(start, scope, credentials, cancellationToken).ConfigureAwait(false);
+                answered = true;
                 if (principal is null)
                 {
                     continue;
@@ -109,12 +122,43 @@ public sealed partial class CalDavServer : ICalendarServer
             }
             catch (CalendarServerException ex) when (ex.Problem is CalendarServerProblem.NotFound or CalendarServerProblem.Protocol or CalendarServerProblem.Unreachable)
             {
+                answered |= ex.Problem != CalendarServerProblem.Unreachable;
+                unsure |= ex.Problem == CalendarServerProblem.Unreachable && principal is not null;
                 LogNothingAt(start.Host, ex.Problem);
             }
         }
 
         // A server that refused the login has calendars: say it, rather than "no calendar".
-        return refused ? throw new CalendarServerException(CalendarServerProblem.Unauthorized) : null;
+        if (refused)
+        {
+            throw new CalendarServerException(CalendarServerProblem.Unauthorized);
+        }
+
+        // Nobody answered (no network, a server down): that is not "no calendar" either.
+        return answered && !unsure ? null : throw new CalendarServerException(CalendarServerProblem.Unreachable, "discovery");
+    }
+
+    /// <summary>
+    /// Whether the host of a guessed address knows calendars, asked without the login. A web site protected as a whole
+    /// asks for a login at any address, so its question says nothing of calendars. A calendar server treats its own
+    /// address differently from a made-up one (it leads to its service, or only that one exists), or names itself.
+    /// </summary>
+    private async Task<bool> TellsCalendarApartAsync(Uri start, string scope, CancellationToken cancellationToken)
+    {
+        var asked = await AskWithoutLoginAsync(start, scope, cancellationToken).ConfigureAwait(false);
+        return !asked.LoginWanted || asked.NamesCalendars
+            || asked != await AskWithoutLoginAsync(new Uri(start, MadeUpPath), scope, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What a host answers to somebody without a login, and where its redirects led (no path: the address asked for).</summary>
+    private async Task<(bool LoginWanted, bool NamesCalendars, string Host, string? Path)> AskWithoutLoginAsync(Uri url, string scope, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(new HttpMethod("PROPFIND"), url, scope, () => XmlContent(PrincipalQuery()), request => request.Headers.TryAddWithoutValidation("Depth", "0"), null, cancellationToken).ConfigureAwait(false);
+        var end = response.RequestMessage?.RequestUri ?? url;
+        return (response.StatusCode == HttpStatusCode.Unauthorized,
+            response.Headers.TryGetValues("DAV", out var features) && features.Any(f => f.Contains("calendar-access", StringComparison.OrdinalIgnoreCase)),
+            end.Authority,
+            end.AbsolutePath == url.AbsolutePath ? null : end.AbsolutePath);
     }
 
     public async Task<IReadOnlyList<RemoteCalendar>> ListCalendarsAsync(Uri home, MailCredentials credentials, CancellationToken cancellationToken)
@@ -220,8 +264,11 @@ public sealed partial class CalDavServer : ICalendarServer
         Check(response, allowNotFound: true);
     }
 
-    /// <summary>Where to look, in order: a known provider, RFC 6764 SRV, the domain's and the mail server's /.well-known/caldav.</summary>
-    private async Task<IReadOnlyList<Uri>> CandidatesAsync(Account account, CancellationToken cancellationToken)
+    /// <summary>
+    /// Where to look, in order: a known provider, RFC 6764 SRV, the domain's and the mail server's /.well-known/caldav.
+    /// The first two are announced as calendar servers; the last ones are guesses.
+    /// </summary>
+    private async Task<IReadOnlyList<(Uri Start, bool Announced)>> CandidatesAsync(Account account, CancellationToken cancellationToken)
     {
         var domain = MailDomainOf(account);
         var result = new List<Uri>();
@@ -259,6 +306,7 @@ public sealed partial class CalDavServer : ICalendarServer
             }
         }
 
+        var announced = result.Count;
         result.Add(new Uri($"https://{domain}/.well-known/caldav"));
         var mailHost = account.Incoming.Host.Trim().ToLowerInvariant();
         if (MailDomains.IsWithin(mailHost, domain) && mailHost != domain)
@@ -266,14 +314,22 @@ public sealed partial class CalDavServer : ICalendarServer
             result.Add(new Uri($"https://{mailHost}/.well-known/caldav"));
         }
 
-        return [.. result.DistinctBy(u => u.AbsoluteUri)];
+        return [.. result.Select((url, i) => (Start: url, Announced: i < announced)).DistinctBy(c => c.Start.AbsoluteUri)];
+    }
+
+    private static XDocument PrincipalQuery() => new(new XElement(Dav + "propfind", new XAttribute(XNamespace.Xmlns + "d", Dav),
+        new XElement(Dav + "prop", new XElement(Dav + "current-user-principal"), new XElement(CalDav + "calendar-home-set"))));
+
+    private static StringContent XmlContent(XDocument body)
+    {
+        var content = new StringContent(body.ToString(SaveOptions.DisableFormatting), Encoding.UTF8);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/xml") { CharSet = "utf-8" };
+        return content;
     }
 
     private async Task<Uri?> PrincipalAsync(Uri start, string scope, MailCredentials credentials, CancellationToken cancellationToken)
     {
-        var body = new XDocument(new XElement(Dav + "propfind", new XAttribute(XNamespace.Xmlns + "d", Dav),
-            new XElement(Dav + "prop", new XElement(Dav + "current-user-principal"), new XElement(CalDav + "calendar-home-set"))));
-        var (url, xml) = await SendXmlAsync("PROPFIND", start, scope, body, "0", credentials, cancellationToken).ConfigureAwait(false);
+        var (url, xml) = await SendXmlAsync("PROPFIND", start, scope, PrincipalQuery(), "0", credentials, cancellationToken).ConfigureAwait(false);
         var prop = Responses(xml).Select(OkProp).FirstOrDefault(p => p is not null);
         if (prop?.Element(CalDav + "calendar-home-set")?.Element(Dav + "href") is { } home)
         {
@@ -300,12 +356,7 @@ public sealed partial class CalDavServer : ICalendarServer
 
     private async Task<(Uri Url, XDocument Xml)> SendXmlAsync(string method, Uri url, string scope, XDocument body, string depth, MailCredentials credentials, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(new HttpMethod(method), url, scope, () =>
-        {
-            var content = new StringContent(body.ToString(SaveOptions.DisableFormatting), Encoding.UTF8);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/xml") { CharSet = "utf-8" };
-            return content;
-        }, request => request.Headers.TryAddWithoutValidation("Depth", depth), credentials, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(new HttpMethod(method), url, scope, () => XmlContent(body), request => request.Headers.TryAddWithoutValidation("Depth", depth), credentials, cancellationToken).ConfigureAwait(false);
         Check(response, allowNotFound: false);
         var final = response.RequestMessage?.RequestUri ?? url;
         var text = await BoundedContent.ReadTextAsync(response.Content, cancellationToken).ConfigureAwait(false);
@@ -323,8 +374,9 @@ public sealed partial class CalDavServer : ICalendarServer
     /// <summary>
     /// One request, following up to five HTTPS redirects. The login goes only to a host within
     /// <paramref name="scope"/>, and only once that very host asked for it (or a known provider's own host).
+    /// Without <paramref name="credentials"/>, the question about the login is the answer.
     /// </summary>
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri url, string scope, Func<HttpContent>? content, Action<HttpRequestMessage> prepare, MailCredentials credentials, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, Uri url, string scope, Func<HttpContent>? content, Action<HttpRequestMessage> prepare, MailCredentials? credentials, CancellationToken cancellationToken)
     {
         if (url.Scheme != Uri.UriSchemeHttps)
         {
@@ -335,11 +387,11 @@ public sealed partial class CalDavServer : ICalendarServer
         {
             using var request = new HttpRequestMessage(method, url) { Content = content?.Invoke() };
             prepare(request);
-            var allowed = LoginAllowed(url.Host, scope);
+            var allowed = credentials is not null && LoginAllowed(url.Host, scope);
             var withLogin = allowed && (_challenged.ContainsKey(url.Authority) || IsProviderHost(url.Host));
             if (withLogin)
             {
-                request.Headers.Authorization = credentials.Kind == CredentialKind.AccessToken
+                request.Headers.Authorization = credentials!.Kind == CredentialKind.AccessToken
                     ? new AuthenticationHeaderValue("Bearer", credentials.Secret)
                     : new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.UserName}:{credentials.Secret}")));
             }
@@ -379,6 +431,7 @@ public sealed partial class CalDavServer : ICalendarServer
                 continue;
             }
 
+            response.RequestMessage ??= request; // the last address, and whether it got the login
             return response;
         }
     }
@@ -391,9 +444,11 @@ public sealed partial class CalDavServer : ICalendarServer
             return;
         }
 
+        // Refused without having been given a login: the server wants nobody here, the login is not in question.
+        var withLogin = response.RequestMessage?.Headers.Authorization is not null;
         throw new CalendarServerException(status switch
         {
-            401 or 403 => CalendarServerProblem.Unauthorized,
+            401 or 403 when withLogin => CalendarServerProblem.Unauthorized,
             412 => CalendarServerProblem.Conflict,
             404 or 410 => CalendarServerProblem.NotFound,
             >= 500 => CalendarServerProblem.Unreachable,
@@ -432,6 +487,9 @@ public sealed partial class CalDavServer : ICalendarServer
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Calendar server at {Host} refused the login: {Status}")]
     private partial void LogRefused(string host, string status);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Host} asks for a login at any address: a protected web site, not a calendar server; the login was not sent")]
+    private partial void LogProtectedSite(string host);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "No calendar server at {Host}: {Problem}")]
     private partial void LogNothingAt(string host, CalendarServerProblem problem);

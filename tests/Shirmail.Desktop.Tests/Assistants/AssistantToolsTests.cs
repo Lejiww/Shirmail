@@ -116,6 +116,27 @@ public sealed class AssistantToolsTests
     }
 
     [AvaloniaFact]
+    public void The_search_announces_only_what_it_understands_and_takes_a_filter_alone()
+    {
+        using var harness = new UiHarness();
+        var account = UiHarness.Run(harness.AddAccountAsync);
+        var (server, _, _) = Create(harness);
+        var description = (string)Tool(server, "search_messages")["description"]!;
+
+        var announced = System.Text.RegularExpressions.Regex.Matches(description, @"\b([a-z]+):(?=[\w,])").Select(m => m.Groups[1].Value).ToList();
+        Assert.Contains("from", announced);
+        Assert.All(announced, name => Assert.NotEqual(
+            Shirmail.Application.Mail.SearchField.Any,
+            Assert.Single(Shirmail.Application.Mail.SearchSyntax.Parse(name + ":word")).Field));
+
+        Call(server, "sync", new JsonObject { ["account"] = account.EmailAddress });
+        var unread = Call(server, "search_messages", new JsonObject { ["account"] = account.EmailAddress, ["unread_only"] = true })["messages"]!.AsArray();
+        Assert.NotEmpty(unread);
+        Assert.All(unread, m => Assert.True(m!["unread"]!.GetValue<bool>()));
+        Assert.True(CallRaw(server, "search_messages", new JsonObject { ["account"] = account.EmailAddress })["result"]!["isError"]!.GetValue<bool>());
+    }
+
+    [AvaloniaFact]
     public void An_account_closed_to_assistants_is_not_shown_and_a_limited_one_only_does_what_it_allows()
     {
         using var harness = new UiHarness();

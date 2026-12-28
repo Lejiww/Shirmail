@@ -34,6 +34,9 @@ internal sealed class FakeCalDavServer : HttpMessageHandler
 
     public string Password { get; set; }
 
+    /// <summary>Nothing answers any more, whatever the host.</summary>
+    public bool IsDown { get; set; }
+
     /// <summary>Calendars by path: name, tag, read-only, objects (href path → ETag and text).</summary>
     public Dictionary<string, FakeCalendar> Calendars { get; } = new(StringComparer.Ordinal);
 
@@ -61,17 +64,14 @@ internal sealed class FakeCalDavServer : HttpMessageHandler
             LoginsSentTo.Add(url.Host);
         }
 
+        if (IsDown)
+        {
+            throw new HttpRequestException("No route to host");
+        }
+
         if (url.Host != Host)
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound);
-        }
-
-        var expected = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{User}:{Password}"));
-        if (request.Headers.Authorization is not { Scheme: "Basic" } auth || auth.Parameter != expected)
-        {
-            var challenge = new HttpResponseMessage(HttpStatusCode.Unauthorized);
-            challenge.Headers.WwwAuthenticate.Add(new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", "realm=\"calendar\""));
-            return challenge;
         }
 
         var path = url.AbsolutePath;
@@ -80,6 +80,14 @@ internal sealed class FakeCalDavServer : HttpMessageHandler
             var redirect = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
             redirect.Headers.Location = new Uri("/dav/", UriKind.Relative);
             return redirect;
+        }
+
+        var expected = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{User}:{Password}"));
+        if (request.Headers.Authorization is not { Scheme: "Basic" } auth || auth.Parameter != expected)
+        {
+            var challenge = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            challenge.Headers.WwwAuthenticate.Add(new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", "realm=\"calendar\""));
+            return challenge;
         }
 
         return request.Method.Method switch

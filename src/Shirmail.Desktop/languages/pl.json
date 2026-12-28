@@ -1330,6 +1330,7 @@
   "attachment.open": "Otwórz",
   "attachment.open.tip": "Otwórz {name}",
   "attachment.saveAs": "Zapisz jako…",
+  "attachment.opening": "Otwieranie {name}…",
   "attachment.openFailed": "Nie udało się otworzyć {name}.",
   "attachment.downloaded": "Zapisano {name} w folderze Pobrane i otwarto.",
   "attachment.downloadedNotOpened": "Zapisano {name} w folderze Pobrane. Żadna aplikacja na tym komputerze nie może go otworzyć.",

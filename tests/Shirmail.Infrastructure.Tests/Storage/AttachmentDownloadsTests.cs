@@ -51,4 +51,46 @@ public sealed class AttachmentDownloadsTests : IAsyncLifetime
         Assert.True((await downloads.SaveAsync(_account.Id, message.Key, first, wanted, Ct)).Succeeded);
         Assert.Contains($"PART {message.Uid} 2", _server.Commands);
     }
+
+    [Fact]
+    public async Task An_attachment_asked_for_again_comes_from_memory_even_when_the_server_no_longer_has_it()
+    {
+        var (message, pdf) = await MessageWithPdfAsync();
+        var downloads = new AttachmentDownloads(_db.Mail, _access);
+        using var first = new MemoryStream();
+        Assert.True((await downloads.SaveAsync(_account.Id, message.Key, pdf, first, Ct)).Succeeded);
+        var asked = _server.Commands.Count;
+
+        _server["INBOX"].Messages.Remove(message.Uid);
+        using var again = new MemoryStream();
+        Assert.True((await downloads.SaveAsync(_account.Id, message.Key, pdf, again, Ct)).Succeeded);
+
+        Assert.NotEmpty(first.ToArray());
+        Assert.Equal(first.ToArray(), again.ToArray());
+        Assert.Equal(asked, _server.Commands.Count);
+    }
+
+    [Fact]
+    public async Task A_download_that_failed_is_not_kept()
+    {
+        var (message, pdf) = await MessageWithPdfAsync();
+        var downloads = new AttachmentDownloads(_db.Mail, _access);
+        Assert.True(_server["INBOX"].Messages.Remove(message.Uid, out var original));
+        using var failed = new MemoryStream();
+        Assert.False((await downloads.SaveAsync(_account.Id, message.Key, pdf, failed, Ct)).Succeeded);
+
+        _server["INBOX"].Messages[message.Uid] = original;
+        using var wanted = new MemoryStream();
+        Assert.True((await downloads.SaveAsync(_account.Id, message.Key, pdf, wanted, Ct)).Succeeded);
+        Assert.NotEmpty(wanted.ToArray());
+    }
+
+    private async Task<(MessageSummary Message, AttachmentInfo Pdf)> MessageWithPdfAsync()
+    {
+        var inbox = (await _db.Mail.GetFoldersAsync(_account.Id, Ct)).Single(f => f.Role == SpecialFolder.Inbox);
+        var message = (await _db.Mail.GetMessagesAsync(inbox.Id, 0, 10, false, Ct)).Single();
+        var pdf = new AttachmentInfo("contract.pdf", "application/pdf", 10, "2");
+        await _db.Mail.SaveContentAsync(new MessageContent(message.Key, "Body", false, [], [pdf]), Ct);
+        return (message, pdf);
+    }
 }

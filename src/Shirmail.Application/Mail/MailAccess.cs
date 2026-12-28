@@ -34,6 +34,9 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     /// <summary>A connection used this recently is trusted without asking the server first (NOOP).</summary>
     public static readonly TimeSpan TrustedIdleTime = TimeSpan.FromSeconds(15);
 
+    /// <summary>Waiting for the server is never cut shorter than this by the end of a sign-in, whatever the lifetime of its token.</summary>
+    public static readonly TimeSpan ShortestListening = TimeSpan.FromSeconds(30);
+
     private readonly IAccountRepository _accounts;
     private readonly AccountCredentials _credentials;
     private readonly IImapSessionFactory _sessions;
@@ -45,8 +48,16 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     private int _working;
 
     // Opening a connection (TLS, certificate checks, sign-in) takes from one to several seconds: a
-    // healthy connection goes back here after each operation and is reused once it answers NOOP.
-    private readonly ConcurrentDictionary<AccountId, ConcurrentStack<(IImapSession Session, DateTimeOffset Returned)>> _idle = new();
+    // healthy connection goes back here after each operation and is reused once it answers NOOP. With OAuth, it is
+    // worth what the access token it signed in with is worth: past its expiry, the server still answers NOOP but
+    // refuses everything else. The token is kept with it, and a connection is only reused with that same token.
+    private readonly ConcurrentDictionary<AccountId, ConcurrentStack<Idle>> _idle = new();
+
+    /// <summary>An unused connection; <paramref name="AccessToken"/>: the one it signed in with, null for a password.</summary>
+    private sealed record Idle(IImapSession Session, DateTimeOffset Returned, string? AccessToken)
+    {
+        public override string ToString() => "Idle(***)";
+    }
 
     // Ends with the network the connections were made on.
     private CancellationTokenSource _network = new();
@@ -106,7 +117,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
             // With the lock of ReturnAsync: none is handed back meanwhile.
             lock (stack)
             {
-                var kept = new Stack<(IImapSession Session, DateTimeOffset Returned)>();
+                var kept = new Stack<Idle>();
                 var limit = Kept;
                 while (stack.TryPop(out var idle))
                 {
@@ -206,6 +217,13 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         {
             while (stack.TryPop(out var idle))
             {
+                if (idle.AccessToken != AccessTokenOf(credentials))
+                {
+                    // Its sign-in was renewed or replaced: it says nothing about the network, nor about the others.
+                    await CloseAsync(idle.Session).ConfigureAwait(false);
+                    continue;
+                }
+
                 var unused = _time.GetUtcNow() - idle.Returned;
                 if (unused < TrustedIdleTime || (unused < MaxIdleTime && await AnswersAsync(idle.Session, cancellationToken).ConfigureAwait(false)))
                 {
@@ -233,6 +251,9 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         return await _sessions.OpenAsync(account, credentials, cancellationToken).ConfigureAwait(false);
     }
 
+    private static string? AccessTokenOf(MailCredentials credentials) =>
+        credentials.Kind == CredentialKind.AccessToken ? credentials.Secret : null;
+
     /// <summary>Whether a kept connection still answers; one that fails to (broken socket, protocol error) does not.</summary>
     private static async Task<bool> AnswersAsync(IImapSession session, CancellationToken cancellationToken)
     {
@@ -246,7 +267,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
         }
     }
 
-    private async Task ReturnAsync(AccountId accountId, IImapSession session, CancellationTokenSource network, bool listens)
+    private async Task ReturnAsync(AccountId accountId, IImapSession session, MailCredentials credentials, CancellationTokenSource network, bool listens)
     {
         if (_disposed)
         {
@@ -254,7 +275,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
             return;
         }
 
-        var stack = _idle.GetOrAdd(accountId, _ => new ConcurrentStack<(IImapSession, DateTimeOffset)>());
+        var stack = _idle.GetOrAdd(accountId, _ => new ConcurrentStack<Idle>());
         bool kept;
         lock (stack)
         {
@@ -262,7 +283,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
             kept = stack.Count < (listens && _pace.Listens ? MaxIdleSessions : Kept) && ReferenceEquals(network, Volatile.Read(ref _network));
             if (kept)
             {
-                stack.Push((session, _time.GetUtcNow()));
+                stack.Push(new Idle(session, _time.GetUtcNow(), AccessTokenOf(credentials)));
             }
         }
 
@@ -287,16 +308,49 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     /// <summary>
     /// Runs <paramref name="operation"/> on a connection of the account. With <paramref name="endsWithNetwork"/> (reading
     /// only: what writes is never cut short), it ends when the network changes (<see cref="ChangeNetwork"/>).
-    /// <paramref name="listens"/>: the operation waits for what the server announces, and begins again as soon as it ends.
     /// </summary>
-    public async Task<SyncReport> RunAsync(
+    public Task<SyncReport> RunAsync(
         AccountId accountId,
         Func<Account, IImapSession, CancellationToken, Task<SyncReport>> operation,
         CancellationToken cancellationToken,
-        bool endsWithNetwork = false,
-        bool listens = false)
+        bool endsWithNetwork = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        return RunAsync(accountId, (account, session, _, ct) => operation(account, session, ct), endsWithNetwork, listens: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="operation"/>, which waits for what the server announces and begins again as soon as it ends.
+    /// It is given how long its connection stays signed in (null: no end): waiting longer, it would hear nothing.
+    /// </summary>
+    public Task<SyncReport> ListenAsync(
+        AccountId accountId,
+        Func<IImapSession, TimeSpan?, CancellationToken, Task<SyncReport>> operation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return RunAsync(accountId, (_, session, credentials, ct) => operation(session, SignedInFor(credentials), ct), endsWithNetwork: true, listens: true, cancellationToken);
+    }
+
+    /// <summary>Until the access token is due to be renewed, which is shortly before it expires.</summary>
+    private TimeSpan? SignedInFor(MailCredentials credentials)
+    {
+        if (credentials.ExpiresAt is not { } expiry)
+        {
+            return null;
+        }
+
+        var left = expiry - AccountCredentials.ExpiryMargin - _time.GetUtcNow();
+        return left > ShortestListening ? left : ShortestListening;
+    }
+
+    private async Task<SyncReport> RunAsync(
+        AccountId accountId,
+        Func<Account, IImapSession, MailCredentials, CancellationToken, Task<SyncReport>> operation,
+        bool endsWithNetwork,
+        bool listens,
+        CancellationToken cancellationToken)
+    {
         var account = await _accounts.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -320,7 +374,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                 var healthy = false;
                 try
                 {
-                    var result = await operation(account, session, token).ConfigureAwait(false);
+                    var result = await operation(account, session, credentials, token).ConfigureAwait(false);
                     healthy = true;
                     return result;
                 }
@@ -329,7 +383,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
                     // A connection that failed or was interrupted is never reused.
                     if (healthy && !cancellationToken.IsCancellationRequested)
                     {
-                        await ReturnAsync(account.Id, session, network, listens).ConfigureAwait(false);
+                        await ReturnAsync(account.Id, session, credentials, network, listens).ConfigureAwait(false);
                     }
                     else
                     {
@@ -348,7 +402,7 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
             }
             catch (MailServerException ex)
             {
-                LogServerError(account.Id, ex.Outcome);
+                LogServerError(account.Id, ex.Outcome, ex.InnerException?.GetType().Name);
                 return new SyncReport(SyncStatus.ServerError, ex.Outcome);
             }
         }
@@ -366,6 +420,6 @@ public sealed partial class MailAccess : IAsyncDisposable, IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "A kept mail connection could not be closed: {ExceptionType}")]
     private partial void LogCloseFailed(string exceptionType);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Mail operation for account {AccountId} failed: {Outcome}")]
-    private partial void LogServerError(AccountId accountId, ProbeOutcome outcome);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Mail operation for account {AccountId} failed: {Outcome} ({ExceptionType})")]
+    private partial void LogServerError(AccountId accountId, ProbeOutcome outcome, string? exceptionType);
 }

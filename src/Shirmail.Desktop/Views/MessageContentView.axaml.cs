@@ -52,14 +52,13 @@ public sealed partial class MessageContentView : UserControl
     private ShellViewModel? _shell;
     private Window? _window;
     private NativeWebView.Controls.NativeWebView? _web;
+    private WebViewEngine? _engine;
     private string? _readerDirectory;
     private Uri? _readerPage;
     private bool _webReady;
     private bool _webStarting;
 
-    // The page is told again what to show when the web view comes back on screen, and the
-    // conversation is sent once per burst of changes.
-    private bool _webWasShown;
+    // The conversation is sent to the page once per burst of changes.
     private bool _postScheduled;
     private string? _shownConversation;
 
@@ -68,6 +67,7 @@ public sealed partial class MessageContentView : UserControl
 
     // Attachment preview: a second web view, without scripts, that loads one file and nothing else.
     private NativeWebView.Controls.NativeWebView? _previewWeb;
+    private WebViewEngine? _previewEngine;
     private Task? _previewStarting;
     private Uri? _previewAddress;
 
@@ -245,10 +245,11 @@ public sealed partial class MessageContentView : UserControl
         ReaderHost.Child = null;
         PreviewHost.Child = null;
         _web = null;
+        _engine = null;
         _previewWeb = null;
+        _previewEngine = null;
         _previewStarting = null;
         _webReady = false;
-        _webWasShown = false;
         _shownConversation = null;
         web?.Dispose();
         preview?.Dispose();
@@ -401,22 +402,6 @@ public sealed partial class MessageContentView : UserControl
         }, DispatcherPriority.Normal);
     }
 
-    /// <summary>
-    /// The web view is hidden with its area (no message, several selected, a preview…): when it shows
-    /// again, the page is given its content once more, which makes it paint again.
-    /// </summary>
-    private void OnWebLayoutUpdated(object? sender, EventArgs e)
-    {
-        var shown = _web?.IsEffectivelyVisible == true;
-        if (shown && !_webWasShown)
-        {
-            HtmlEditorSupport.SetEngineVisible(_web, true);
-            SchedulePost();
-        }
-
-        _webWasShown = shown;
-    }
-
     /// <summary>A native view paints over everything in the window: it steps aside while a dialog is shown.</summary>
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -437,18 +422,17 @@ public sealed partial class MessageContentView : UserControl
     private void UpdateNativeVisibility()
     {
         var overlay = IsCovered(_shell);
-        var previewing = _reading?.IsPreviewing == true;
-        var webPreview = previewing && _reading?.Preview?.IsImage != true;
         if (_web is not null)
         {
-            _web.IsVisible = !overlay && !previewing;
-            HtmlEditorSupport.SetEngineVisible(_web, _web.IsEffectivelyVisible);
+            _web.IsVisible = !overlay && _reading?.IsPreviewing != true;
+            _engine?.Refresh();
         }
 
         if (_previewWeb is not null)
         {
-            _previewWeb.IsVisible = !overlay && webPreview;
-            HtmlEditorSupport.SetEngineVisible(_previewWeb, _previewWeb.IsEffectivelyVisible);
+            // Not while the file is on its way: the view would cover what says so.
+            _previewWeb.IsVisible = !overlay && _reading?.Preview?.Address is not null;
+            _previewEngine?.Refresh();
         }
     }
 
@@ -494,6 +478,7 @@ public sealed partial class MessageContentView : UserControl
             // The web view could not start: back to the message, the user can still save the file.
             PreviewHost.Child = null;
             _previewWeb = null;
+            _previewEngine = null;
             _previewStarting = null;
             if (_reading?.ClosePreviewCommand is { } close && close.CanExecute(null))
             {
@@ -515,8 +500,9 @@ public sealed partial class MessageContentView : UserControl
         web.WebResourceRequested += OnPreviewResourceRequested;
         PreviewHost.Child = web;
         _previewWeb = web;
+        var engine = _previewEngine = new WebViewEngine(web);
         await web.InitializeAsync();
-        HtmlEditorSupport.SetEngineVisible(web, web.IsEffectivelyVisible);
+        engine.Refresh();
     }
 
     /// <summary>The preview goes to its file, or to a blank page when it closes; nowhere else (a link of a PDF…).</summary>
@@ -559,13 +545,17 @@ public sealed partial class MessageContentView : UserControl
             web.WebResourceRequested += OnResourceRequested;
             web.WebMessageReceived += OnWebMessage;
             web.NavigationCompleted += OnReaderNavigationCompleted;
-            web.LayoutUpdated += OnWebLayoutUpdated;
             ReaderHost.Child = web;
             _web = web;
+
+            // The web view is hidden with its area (no message, several selected, a preview…): when it shows again, the
+            // page is given its content once more, which makes it paint again.
+            var engine = _engine = new WebViewEngine(web);
+            engine.Shown += (_, _) => SchedulePost();
             _readerPage = new Uri(page);
             await web.InitializeAsync();
             web.Navigate(_readerPage);
-            HtmlEditorSupport.SetEngineVisible(web, web.IsEffectivelyVisible);
+            engine.Refresh();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && !ReferenceEquals(_web, web))
         {
@@ -576,6 +566,7 @@ public sealed partial class MessageContentView : UserControl
             // Missing WebView2 runtime, WebKitGTK, sandbox refusal…: the built-in renderer shows the message.
             ReaderHost.Child = null;
             _web = null;
+            _engine = null;
             reading.OnWebViewFailed();
         }
         finally
@@ -605,6 +596,7 @@ public sealed partial class MessageContentView : UserControl
             // The browser process itself is gone: the built-in renderer shows the message.
             ReaderHost.Child = null;
             _web = null;
+            _engine = null;
             _reading?.OnWebViewFailed();
         }
     }
@@ -748,7 +740,7 @@ public sealed partial class MessageContentView : UserControl
         {
             case "ready":
                 _webReady = true;
-                HtmlEditorSupport.SetEngineVisible(_web, _web?.IsEffectivelyVisible == true);
+                _engine?.Refresh();
                 ShowInWeb();
                 break;
             case "link":

@@ -158,20 +158,23 @@ public sealed class WatchInboxTests
         }
     }
 
-    private static async Task<Live> LiveAsync(bool delaysPass = true, MemoryVault? vault = null)
+    private static async Task<Live> LiveAsync(bool delaysPass = true, MemoryVault? vault = null, FakeOAuth? provider = null)
     {
-        var account = Account.Create(Settings, DateTimeOffset.UtcNow);
+        var account = provider is null
+            ? Account.Create(Settings, DateTimeOffset.UtcNow)
+            : Account.CreateOAuth(OAuthProvider.Microsoft, "Ada", "ada@example.org", DateTimeOffset.UtcNow);
         var repository = new MemoryAccounts();
         await repository.AddAsync(account, TestContext.Current.CancellationToken);
         vault ??= new MemoryVault();
-        await vault.StoreAsync(new SecretKey(account.Id, SecretPurpose.Password), "pw", TestContext.Current.CancellationToken);
+        await vault.StoreAsync(new SecretKey(account.Id, provider is null ? SecretPurpose.Password : SecretPurpose.RefreshToken), "pw", TestContext.Current.CancellationToken);
         var server = new LiveServer();
         var inboxes = new InboxMarks();
         inboxes.Set(account.Id, server.Inbox);
         var awake = new TestAwake();
         var time = new TestTime(delaysPass);
         var pace = new MailPace { IsInSight = false, IsOnMobileData = true };
-        var access = new MailAccess(repository, TestCredentials.For(vault), server, NullLogger<MailAccess>.Instance, time, pace);
+        var credentials = provider is null ? TestCredentials.For(vault) : new AccountCredentials(vault, provider, time, NullLogger<AccountCredentials>.Instance);
+        var access = new MailAccess(repository, credentials, server, NullLogger<MailAccess>.Instance, time, pace);
         return new Live(new WatchInbox(access, inboxes, awake, time, NullLogger<WatchInbox>.Instance, pace), account.Id, server, inboxes, awake, time, access, pace);
     }
 
@@ -356,6 +359,37 @@ public sealed class WatchInboxTests
         await live.Server.WaitingAsync();
         Assert.Equal(WatchInbox.RenewEvery, live.Watch.UntilNextRenewal());
         Assert.Equal(1, live.Server.Connections);
+    }
+
+    [Fact]
+    public async Task A_wait_ends_before_the_sign_in_of_its_connection_and_goes_on_with_a_new_one()
+    {
+        var provider = new FakeOAuth();
+        await using var live = await LiveAsync(delaysPass: false, provider: provider);
+        provider.NextRefresh = new OAuthTokens("access 1", live.Time.Now + TimeSpan.FromMinutes(14), null);
+        live.Start();
+        await live.Server.WaitingAsync();
+        Assert.Equal(WatchInbox.RenewEvery, live.Watch.UntilNextRenewal());
+
+        // Three minutes are left before the token must be renewed: past its expiry, the server would announce nothing.
+        live.Time.Now += WatchInbox.RenewEvery;
+        live.Watch.Renew(all: false);
+        await live.Server.WaitingAsync();
+        Assert.Equal(TimeSpan.FromMinutes(3), live.Watch.UntilNextRenewal());
+        Assert.Equal(TimeSpan.FromMinutes(3), live.Server.Waits[^1].RenewEvery);
+        Assert.Equal(1, live.Server.Connections);
+
+        provider.NextRefresh = new OAuthTokens("access 2", live.Time.Now + TimeSpan.FromHours(1), null);
+        live.Time.Now += TimeSpan.FromMinutes(3);
+        live.Watch.Renew(all: false);
+        await live.Server.WaitingAsync();
+
+        // Replaced at once: no failure, no delay, the former connection closed.
+        Assert.Equal(WatchInbox.RenewEvery, live.Watch.UntilNextRenewal());
+        Assert.Equal(2, live.Server.Connections);
+        Assert.Equal(1, live.Server.Open);
+        Assert.Empty(live.Time.Delays);
+        Assert.Empty(live.Changes);
     }
 
     [Fact]

@@ -209,6 +209,9 @@ internal sealed partial class MailKitImapSession : IImapSession
         }
     }
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Attachment of {Octets} encoded bytes downloaded in {Milliseconds} ms")]
+    private partial void LogPartCopied(long octets, long milliseconds);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "IMAP subscription change refused ({Response}); the folder change goes on")]
     private partial void LogSubscriptionRefused(ImapCommandResponse response);
     public Task<IReadOnlyDictionary<string, FolderCounts>> GetCountsAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) => GuardAsync(async ct =>
@@ -373,10 +376,13 @@ internal sealed partial class MailKitImapSession : IImapSession
         }
 
         // A large attachment gets the time to arrive at a slow pace (the client still cuts a silent connection).
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         return await GuardAsync(
             async ct =>
             {
                 await CopyDecodedAsync(folder, new UniqueId(uid), part, destination, ct).ConfigureAwait(false);
+                var elapsed = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                LogPartCopied(part.Octets, elapsed);
                 return true;
             },
             cancellationToken,

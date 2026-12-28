@@ -3,6 +3,7 @@
 // Based on Shirmail, created by Lejiww
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Shirmail.Application.Accounts;
 using Shirmail.Domain.Accounts;
@@ -20,12 +21,18 @@ public sealed record CalendarSyncReport(AccountId Account, CalendarServerState? 
 /// Keeps the calendars of an account in step with its calendar server. Changes made here are
 /// sent first (each one replaces the version read, never a newer one: the server's version wins a conflict),
 /// then what changed on the server is downloaded. An account whose provider has no calendar server keeps its
-/// calendar on this computer, and the search is done again once a week.
+/// calendar on this computer, and the search is done again once a week. A refused login is not sent again and
+/// again: the wait doubles after each refusal, up to a day, and ends as soon as the user gives another login.
 /// </summary>
 public sealed partial class CalendarSync
 {
     /// <summary>How long "no calendar server" is trusted before searching again.</summary>
     public static readonly TimeSpan RediscoverAfter = TimeSpan.FromDays(7);
+
+    /// <summary>The wait after a refused login, or a search nobody answered; it doubles each time.</summary>
+    public static readonly TimeSpan FirstWait = TimeSpan.FromMinutes(10);
+
+    public static readonly TimeSpan LongestWait = TimeSpan.FromDays(1);
 
     /// <summary>Objects downloaded per request.</summary>
     public const int BatchSize = 50;
@@ -39,6 +46,9 @@ public sealed partial class CalendarSync
     private readonly TimeProvider _time;
     private readonly ILogger<CalendarSync> _logger;
     private readonly ConcurrentDictionary<AccountId, SemaphoreSlim> _gates = new();
+    private readonly ConcurrentDictionary<AccountId, Wait> _waits = new();
+
+    private sealed record Wait(CalendarServerProblem Problem, string Login, TimeSpan Length, DateTimeOffset Until);
 
     public CalendarSync(ICalendarStore store, ICalendarSyncStore sync, ICalendarServer server, ICalendarCodec codec, AccountCredentials credentials, ManageEvents events, TimeProvider time, ILogger<CalendarSync> logger)
     {
@@ -60,17 +70,36 @@ public sealed partial class CalendarSync
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await PassAsync(account, cancellationToken).ConfigureAwait(false);
-        }
-        catch (CalendarServerException ex)
-        {
-            LogFailed(account.Id, ex.Problem);
-            if (ex.Problem == CalendarServerProblem.Unauthorized)
+            if (_waits.TryGetValue(account.Id, out var wait) && _time.GetUtcNow() < wait.Until
+                && wait.Login == await _credentials.FingerprintAsync(account, cancellationToken).ConfigureAwait(false))
             {
-                _credentials.Invalidate(account.Id);
+                return new CalendarSyncReport(account.Id, null, 0, 0, 0, wait.Problem);
             }
 
-            return new CalendarSyncReport(account.Id, null, 0, 0, 0, ex.Problem);
+            var credentials = await _credentials.GetCalendarAsync(account, cancellationToken).ConfigureAwait(false);
+            if (credentials.Credentials is not { } login)
+            {
+                // Not "refused" when the provider, or the vault of this computer, is only out of reach.
+                return await FailedAsync(account, credentials.Status is CredentialStatus.ProviderUnreachable or CredentialStatus.SecretVaultUnavailable
+                    ? CalendarServerProblem.Unreachable
+                    : CalendarServerProblem.Unauthorized, cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                var report = await PassAsync(account, login, cancellationToken).ConfigureAwait(false);
+                _waits.TryRemove(account.Id, out _);
+                return report;
+            }
+            catch (CalendarServerException ex)
+            {
+                if (ex.Problem == CalendarServerProblem.Unauthorized)
+                {
+                    _credentials.Invalidate(account.Id);
+                }
+
+                return await FailedAsync(account, ex.Problem, cancellationToken).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -78,22 +107,60 @@ public sealed partial class CalendarSync
         }
     }
 
-    private async Task<CalendarSyncReport> PassAsync(Account account, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reports a failed pass. A server known to have the calendars and out of reach for now is simply asked at the next
+    /// one; a refused login, or a search nobody answered, is put off, twice as long as the last time for the same login.
+    /// </summary>
+    private async Task<CalendarSyncReport> FailedAsync(Account account, CalendarServerProblem problem, CancellationToken cancellationToken)
     {
-        var credentials = await _credentials.GetCalendarAsync(account, cancellationToken).ConfigureAwait(false);
-        if (credentials.Credentials is not { } login)
+        if (problem != CalendarServerProblem.Unauthorized
+            && await _sync.GetAccountStateAsync(account.Id, cancellationToken).ConfigureAwait(false) is { State: CalendarServerState.Found })
         {
-            return new CalendarSyncReport(account.Id, null, 0, 0, 0, CalendarServerProblem.Unauthorized);
+            LogFailed(account.Id, problem);
+        }
+        else
+        {
+            var login = await _credentials.FingerprintAsync(account, cancellationToken).ConfigureAwait(false);
+            var length = _waits.TryGetValue(account.Id, out var last) && last.Login == login
+                ? TimeSpan.FromTicks(Math.Min(last.Length.Ticks * 2, LongestWait.Ticks))
+                : FirstWait;
+            _waits[account.Id] = new Wait(problem, login, length, _time.GetUtcNow() + length);
+            LogPutOff(account.Id, problem, length.TotalMinutes.ToString("0", CultureInfo.InvariantCulture));
         }
 
+        return new CalendarSyncReport(account.Id, null, 0, 0, 0, problem);
+    }
+
+    /// <summary>
+    /// Searches the account's calendar server. A search nobody answered says nothing: it fails, to be done again later.
+    /// It counts as "none" only when the last search had found none, or once the waits between the attempts have reached a day.
+    /// </summary>
+    private async Task<CalendarAccountState> SearchAsync(Account account, CalendarAccountState? known, MailCredentials login, CancellationToken cancellationToken)
+    {
+        Uri? home;
+        try
+        {
+            home = await _server.DiscoverAsync(account, login, cancellationToken).ConfigureAwait(false);
+        }
+        catch (CalendarServerException ex) when (ex.Problem != CalendarServerProblem.Unauthorized
+            && (known?.State == CalendarServerState.NotFound || (_waits.TryGetValue(account.Id, out var wait) && wait.Length >= LongestWait)))
+        {
+            home = null;
+        }
+
+        var state = new CalendarAccountState(account.Id, home is null ? CalendarServerState.NotFound : CalendarServerState.Found, home, _time.GetUtcNow());
+        await _sync.SetAccountStateAsync(state, cancellationToken).ConfigureAwait(false);
+        LogDiscovered(account.Id, state.State, home?.Host);
+        return state;
+    }
+
+    private async Task<CalendarSyncReport> PassAsync(Account account, MailCredentials login, CancellationToken cancellationToken)
+    {
         var now = _time.GetUtcNow();
         var state = await _sync.GetAccountStateAsync(account.Id, cancellationToken).ConfigureAwait(false);
         if (state is null || (state.State == CalendarServerState.NotFound && now - state.CheckedAt > RediscoverAfter) || (state.State == CalendarServerState.Found && state.Home is null))
         {
-            var home = await _server.DiscoverAsync(account, login, cancellationToken).ConfigureAwait(false);
-            state = new CalendarAccountState(account.Id, home is null ? CalendarServerState.NotFound : CalendarServerState.Found, home, now);
-            await _sync.SetAccountStateAsync(state, cancellationToken).ConfigureAwait(false);
-            LogDiscovered(account.Id, state.State, home?.Host);
+            state = await SearchAsync(account, state, login, cancellationToken).ConfigureAwait(false);
         }
 
         if (state.State == CalendarServerState.NotFound || state.Home is not { } homeUrl)
@@ -284,6 +351,9 @@ public sealed partial class CalendarSync
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Calendar change refused by the server (changed there meanwhile) in calendar {CalendarId}: the server's version is kept")]
     private partial void LogConflict(long calendarId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Calendar synchronization of account {AccountId} failed: {Problem}; next attempt in {Minutes} min, or with another login")]
+    private partial void LogPutOff(AccountId accountId, CalendarServerProblem problem, string minutes);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Calendar synchronization of account {AccountId} failed: {Problem}")]
     private partial void LogFailed(AccountId accountId, CalendarServerProblem problem);

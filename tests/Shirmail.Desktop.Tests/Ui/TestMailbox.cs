@@ -46,6 +46,12 @@ internal sealed class TestMailServer : IImapSessionFactory
     /// <summary>The bytes of an attachment, by part; any other part downloads as a short text naming it.</summary>
     public Dictionary<string, byte[]> PartContents { get; } = [];
 
+    /// <summary>Attachments asked for, by part number.</summary>
+    public List<string> PartRequests { get; } = [];
+
+    /// <summary>The server takes its time to send an attachment: until this ends, when set.</summary>
+    public Task? PartDelay { get; set; }
+
     /// <summary>When set, each envelope request waits for one release (a slow first download, page by page).</summary>
     public SemaphoreSlim? FetchGate { get; set; }
 
@@ -502,6 +508,12 @@ internal sealed class TestMailServer : IImapSessionFactory
 
         public async Task<bool> CopyPartAsync(uint uid, string partSpecifier, Stream destination, CancellationToken cancellationToken)
         {
+            server.PartRequests.Add(partSpecifier);
+            if (server.PartDelay is { } delay)
+            {
+                await delay.WaitAsync(cancellationToken);
+            }
+
             var content = server.PartContents.TryGetValue(partSpecifier, out var bytes) ? bytes : System.Text.Encoding.UTF8.GetBytes($"content of part {partSpecifier}");
             await destination.WriteAsync(content, cancellationToken);
             return true;

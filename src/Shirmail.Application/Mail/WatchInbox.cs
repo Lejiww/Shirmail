@@ -195,18 +195,16 @@ public sealed partial class WatchInbox
             try
             {
                 var known = Newest(_inboxes.Read(accountId), watch.Reported) ?? NotRead;
-                report = await _access.RunAsync(
+                report = await _access.ListenAsync(
                     accountId,
-                    async (_, session, ct) =>
+                    async (session, signedInFor, ct) =>
                     {
                         ended = await session.WaitForInboxChangeAsync(
-                            new InboxWatch(watch.RenewEvery, known) { Renew = renew, Waiting = watch.OnWaiting, Woken = watch.OnWoken },
+                            new InboxWatch(watch.Plan(signedInFor), known) { Renew = renew, Waiting = watch.OnWaiting, Woken = watch.OnWoken },
                             ct).ConfigureAwait(false);
                         return new SyncReport(SyncStatus.Success);
                     },
-                    cancellationToken,
-                    endsWithNetwork: true,
-                    listens: true).ConfigureAwait(false);
+                    cancellationToken).ConfigureAwait(false);
                 if (report.Succeeded && ended.Change != InboxChange.Unsupported)
                 {
                     if (ended.Change == InboxChange.Changed)
@@ -296,6 +294,7 @@ public sealed partial class WatchInbox
         private IDisposable? _held;
         private DateTimeOffset? _waitingSince;
         private DateTimeOffset? _due;
+        private TimeSpan _lasts = WatchInbox.RenewEvery;
         private bool _networkChanged;
         private bool _disposed;
 
@@ -348,13 +347,25 @@ public sealed partial class WatchInbox
             }
         }
 
+        /// <summary>
+        /// How long the wait that begins lasts: as long as this network allows, and no longer than its connection stays
+        /// signed in (<paramref name="signedInFor"/>, null: no end).
+        /// </summary>
+        public TimeSpan Plan(TimeSpan? signedInFor)
+        {
+            lock (_gate)
+            {
+                return _lasts = signedInFor is { } left && left < RenewEvery ? left : RenewEvery;
+            }
+        }
+
         /// <summary>The server is about to be waited for: the device may sleep.</summary>
         public void OnWaiting()
         {
             lock (_gate)
             {
                 _waitingSince = time.GetUtcNow();
-                _due = _waitingSince + RenewEvery;
+                _due = _waitingSince + _lasts;
                 Release();
             }
         }

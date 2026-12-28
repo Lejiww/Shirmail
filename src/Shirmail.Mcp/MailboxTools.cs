@@ -68,10 +68,10 @@ public sealed partial class MailboxTools(MailboxServices services)
                 ("limit", Schema.WholeNumber($"Messages to return (default 50, at most {MaxListed})."), false),
                 ("unread_only", Schema.YesNo("Only unread messages."), false)),
             ListMessagesAsync),
-        new("search_messages", "Searches the messages of an account. Query syntax: words, \"exact phrase\", from:, to:, subject:, has:attachment, is:unread, is:starred, before:2026-01-31, after:2026-01-01, larger:5M.", AssistantAccess.Read,
+        new("search_messages", "Searches the messages of an account. Query syntax: words (every one required, found by their start), \"exact phrase\", from:, to:, cc:, subject:, -word to leave out, * and ? as wildcards. Unread, starred and with attachments are the separate options below; a date or a size cannot be searched.", AssistantAccess.Read,
             Schema.Shape(
                 ("account", Schema.Text("Account id or email address."), true),
-                ("query", Schema.Text("What to look for."), true),
+                ("query", Schema.Text("What to look for. May be left out when one of the options below is set."), false),
                 ("folder_id", Schema.WholeNumber("Only this folder."), false),
                 ("unread_only", Schema.YesNo("Only unread messages."), false),
                 ("starred_only", Schema.YesNo("Only starred messages."), false),
@@ -299,7 +299,12 @@ public sealed partial class MailboxTools(MailboxServices services)
     {
         var account = await AccountAsync(arguments.Text("account"), cancellationToken).ConfigureAwait(false);
         FolderId? folder = arguments.OptionalNumber("folder_id") is { } folderId ? (await FolderAsync(folderId, cancellationToken).ConfigureAwait(false)).Id : null;
-        var query = new SearchQuery(account.Id, arguments.Text("query"), arguments.Flag("unread_only", false), arguments.Flag("starred_only", false), arguments.Flag("with_attachments", false), folder);
+        var query = new SearchQuery(account.Id, arguments.OptionalText("query") ?? string.Empty, arguments.Flag("unread_only", false), arguments.Flag("starred_only", false), arguments.Flag("with_attachments", false), folder);
+        if (query.IsEmpty)
+        {
+            throw new ToolException("'query' is required, unless unread_only, starred_only or with_attachments is set.");
+        }
+
         if (arguments.Flag("on_server", false))
         {
             var (report, _, _) = await services.Sync.SearchServerAsync(account.Id, query, folder, cancellationToken).ConfigureAwait(false);

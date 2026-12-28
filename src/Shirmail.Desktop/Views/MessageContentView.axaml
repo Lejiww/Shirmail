@@ -346,15 +346,25 @@
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="14,0,10,0" />
         <!-- An image has these on the image itself, with its other tools -->
         <Button Grid.Column="2" Name="PreviewOpenButton" Classes="icon" Content="{ui:Icon OpenWindow}" Command="{Binding OpenPreviewExternallyCommand}"
-                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}"
+                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}" IsEnabled="{Binding !Preview.IsOpening, FallbackValue=False}"
                 AutomationProperties.Name="{l:Tr attachment.preview.openExternally}" ToolTip.Tip="{l:Tr attachment.preview.openExternally}" />
         <Button Grid.Column="3" Name="PreviewSaveButton" Classes="icon" Content="{ui:Icon Download}" Command="{Binding SavePreviewCommand}"
-                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}"
+                IsVisible="{Binding !Preview.IsImage, FallbackValue=True}" IsEnabled="{Binding !Preview.IsOpening, FallbackValue=False}"
                 AutomationProperties.Name="{l:Tr attachment.preview.save}" ToolTip.Tip="{l:Tr attachment.preview.save}" />
       </Grid>
       <Border Grid.Row="1" Name="PreviewFrame" Background="{DynamicResource Brush.Html.Background}" CornerRadius="{DynamicResource Radius.Control}"
               BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" IsVisible="{Binding !Preview.IsImage, FallbackValue=True}">
-        <Border Name="PreviewHost" />
+        <Panel>
+          <Border Name="PreviewHost" />
+          <!-- The file is on its way from the server; the web view stays hidden meanwhile, it would paint over this -->
+          <StackPanel Name="PreviewOpening" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      IsVisible="{Binding Preview.IsOpening, FallbackValue=False}">
+            <ContentControl Classes="spin" Content="{ui:Icon Spinner, SizeKey=Size.Icon.Body}" IsVisible="{Binding Preview.IsOpening, FallbackValue=False}"
+                            Foreground="{DynamicResource Brush.Html.Foreground}" VerticalAlignment="Center" />
+            <TextBlock Name="PreviewOpeningText" Text="{Binding PreviewOpeningText}" Foreground="{DynamicResource Brush.Html.Foreground}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </Panel>
       </Border>
       <v:ImagePreviewView Grid.Row="1" Name="ImagePreview" IsVisible="{Binding Preview.IsImage, FallbackValue=False}" />
     </Grid>

@@ -61,13 +61,14 @@ public sealed class HtmlEditorSupport
     /// leaving a black area for the rest of the session. Shown, the engine is made visible, and when its
     /// window is still hidden it is hidden then shown again, which brings its window back. The Windows
     /// backend hands its engine controller out as a COM handle of the managed <c>CoreWebView2Controller</c>,
-    /// whose <c>IsVisible</c> is set through that object. Elsewhere, or before the engine is ready, nothing happens.
+    /// whose <c>IsVisible</c> is set through that object. Elsewhere there is nothing to tell. False: the engine is not
+    /// ready to be told. Only <see cref="WebViewEngine"/> calls this, so that no web view is forgotten hidden.
     /// </summary>
-    public static void SetEngineVisible(NativeWebView.Controls.NativeWebView? web, bool visible)
+    internal static bool SetEngineVisible(NativeWebView.Controls.NativeWebView web, bool visible)
     {
-        if (!OperatingSystem.IsWindows() || web is null)
+        if (!OperatingSystem.IsWindows())
         {
-            return;
+            return true;
         }
 
         try
@@ -77,7 +78,7 @@ public sealed class HtmlEditorSupport
                 || System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(handle.Handle) is not { } controller
                 || controller.GetType().GetProperty("IsVisible") is not { CanWrite: true } property || property.PropertyType != typeof(bool))
             {
-                return;
+                return false;
             }
 
             if (visible && IsEngineWindowHidden(web))
@@ -86,11 +87,13 @@ public sealed class HtmlEditorSupport
             }
 
             property.SetValue(controller, visible);
+            return true;
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or ArgumentException
             or System.Reflection.TargetInvocationException or System.Runtime.InteropServices.COMException)
         {
             // The web view is closing: there is nothing left to show.
+            return false;
         }
     }
 

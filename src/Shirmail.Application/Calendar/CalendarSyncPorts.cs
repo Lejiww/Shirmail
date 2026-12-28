@@ -74,7 +74,8 @@ public interface ICalendarServer
 {
     /// <summary>
     /// Finds the calendars of an account (RFC 6764 for CalDAV): the URL of its calendar home, or null when the
-    /// provider has no calendar server. Throws <see cref="CalendarServerException"/> for a refused login.
+    /// provider has no calendar server. Throws <see cref="CalendarServerException"/> for a refused login, and when
+    /// nobody answered.
     /// </summary>
     Task<Uri?> DiscoverAsync(Account account, MailCredentials credentials, CancellationToken cancellationToken);
 

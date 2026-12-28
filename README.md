@@ -262,7 +262,7 @@ AI assistants reach Shirmail only if you turn them on (Settings → Assistants),
 - S/MIME signing and encryption, chosen per account and per message, with a separate copy for each Bcc recipient; never sent unprotected after a failure
 
 **Organizing**
-- Local search with a rich syntax (`from:`, `has:attachment`, `-word`, wildcards) and server search
+- Local search with a rich syntax (`from:`, `subject:`, `"exact phrase"`, `-word`, wildcards), filters (unread, starred, with attachments) and server search
 - Rules with combined conditions, multiple actions and optional scripts
 - Stacks: mail grouped by sender, organization, kind, address or alias, list, account or attachments, with group actions
 - Four layouts (classic, reading pane below, list only, table), three densities, previews on 0 to 2 lines

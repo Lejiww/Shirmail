@@ -159,6 +159,124 @@ public sealed class AttachmentUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public void Opening_the_same_pdf_again_asks_nothing_from_the_server()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Devis.pdf", "application/pdf", 2048, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+
+        for (var time = 1; time <= 3; time++)
+        {
+            UiHarness.Run(() => reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]));
+            Assert.True(reading.Preview is { IsOpening: false, Address: not null });
+            reading.ClosePreviewCommand.Execute(null);
+        }
+
+        Assert.Equal(["2"], harness.Server.PartRequests);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_slow_attachment_says_it_is_opening_then_shows()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Devis.pdf", "application/pdf", 2048, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+        var arrives = new TaskCompletionSource();
+        harness.Server.PartDelay = arrives.Task;
+
+        var opened = reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]);
+        UiHarness.WaitUntil(() => reading.IsPreviewing, "said to be opening");
+        Assert.True(reading.Preview!.IsOpening);
+        Assert.Equal("Opening Devis.pdf…", reading.PreviewOpeningText);
+
+        // As the body of the reading pane shows it.
+        window.Close();
+        var body = new Views.MessageContentView { Part = Views.MessagePart.Body, DataContext = reading };
+        var frame = new Avalonia.Controls.Window { Width = 900, Height = 640, Content = body };
+        frame.Show();
+        UiHarness.Settle(100);
+        Assert.True(UiHarness.Find<Avalonia.Controls.TextBlock>(frame, "PreviewOpeningText").IsEffectivelyVisible);
+        Assert.False(UiHarness.Find<Avalonia.Controls.Button>(frame, "PreviewSaveButton").IsEffectivelyEnabled);
+        Assert.True(UiHarness.Find<Avalonia.Controls.Button>(frame, "PreviewBackButton").IsEffectivelyEnabled);
+        UiHarness.Capture(frame, "attachment-opening");
+
+        // Headless, no web view can start: the view would leave the preview.
+        body.DataContext = null;
+        frame.Close();
+
+        arrives.SetResult();
+        UiHarness.Run(() => opened);
+        Assert.False(reading.Preview!.IsOpening);
+        Assert.Equal(Assert.Single(harness.Files.Created).Key, reading.Preview.Address!.LocalPath);
+        Assert.Empty(reading.PreviewOpeningText);
+    }
+
+    [AvaloniaFact]
+    public void Back_gives_up_an_attachment_still_on_its_way()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Devis.pdf", "application/pdf", 2048, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+        harness.Server.PartDelay = new TaskCompletionSource().Task;
+        var opened = reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]);
+        UiHarness.WaitUntil(() => reading.IsPreviewing, "said to be opening");
+        var said = shell.StatusMessage;
+
+        reading.ClosePreviewCommand.Execute(null);
+        UiHarness.Run(() => opened);
+
+        // Back at once, no file left behind, and what the user gave up is not announced as a failure.
+        Assert.False(reading.IsPreviewing);
+        Assert.Empty(harness.Files.Created);
+        Assert.Equal(said, shell.StatusMessage);
+
+        // It opens the next time.
+        harness.Server.PartDelay = null;
+        UiHarness.Run(() => reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]));
+        Assert.True(reading.Preview is { IsOpening: false });
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_slow_attachment_that_fails_leaves_the_message_and_says_so()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Devis.pdf", "application/pdf", 2048, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+        var arrives = new TaskCompletionSource();
+        harness.Server.PartDelay = arrives.Task;
+        var opened = reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]);
+        UiHarness.WaitUntil(() => reading.IsPreviewing, "said to be opening");
+
+        arrives.SetException(new MailServerException(ProbeOutcome.Unreachable));
+        UiHarness.Run(() => opened);
+
+        Assert.False(reading.IsPreviewing);
+        Assert.Empty(harness.Files.Created);
+        Assert.Equal("Devis.pdf could not be opened.", shell.StatusMessage);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_unexpected_failure_never_leaves_the_message_behind_an_attachment_that_will_not_come()
+    {
+        var (harness, shell, window, mailbox) = OpenMessageWith(webView: true, new AttachmentInfo("Devis.pdf", "application/pdf", 2048, "2"));
+        using var _ = harness;
+        using var reading = WebReading(mailbox);
+        var arrives = new TaskCompletionSource();
+        harness.Server.PartDelay = arrives.Task;
+        var opened = reading.OpenAttachmentCommand.ExecuteAsync(reading.Attachments[0]);
+        UiHarness.WaitUntil(() => reading.IsPreviewing, "said to be opening");
+
+        arrives.SetException(new InvalidOperationException("unexpected"));
+        Assert.Throws<InvalidOperationException>(() => UiHarness.Run(() => opened));
+
+        Assert.False(reading.IsPreviewing);
+        window.Close();
+    }
+
     /// <summary>A real PNG of <paramref name="width"/> by <paramref name="height"/> pixels: a frame around a centre.</summary>
     private static byte[] Png(int width, int height)
     {

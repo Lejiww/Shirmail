@@ -3,6 +3,8 @@
 // Based on Shirmail, created by Lejiww
 
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Shirmail.Domain.Accounts;
 
@@ -134,12 +136,32 @@ public sealed partial class AccountCredentials
             }
 
             await KeepRotatedAsync(account.Id, key, refreshToken, tokens).ConfigureAwait(false);
-            return new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken));
+            return new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken, tokens.ExpiresAt));
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    /// <summary>
+    /// A fingerprint of how the account signs in (its server, its user name and the stored password or authorization):
+    /// it changes as soon as the user gives another one. The secret cannot be read back from it.
+    /// </summary>
+    public async Task<string> FingerprintAsync(Account account, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        string? secret = null;
+        try
+        {
+            secret = await _vault.GetAsync(new SecretKey(account.Id, account.UsesOAuth ? SecretPurpose.RefreshToken : SecretPurpose.Password), cancellationToken).ConfigureAwait(false);
+        }
+        catch (SecretVaultUnavailableException)
+        {
+            LogVault(account.Id);
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', account.Incoming.Host, account.UserName, secret))));
     }
 
     /// <summary>Forgets the cached access token, typically after the server rejected it.</summary>
@@ -188,7 +210,7 @@ public sealed partial class AccountCredentials
 
     private CredentialResult? TryFresh(Account account) =>
         _accessTokens.TryGetValue(account.Id, out var tokens) && tokens.ExpiresAt - ExpiryMargin > _time.GetUtcNow()
-            ? new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken))
+            ? new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken, tokens.ExpiresAt))
             : null;
 
     private async Task<CredentialResult> RenewAsync(Account account, OAuthProvider provider, CancellationToken cancellationToken)
@@ -226,7 +248,7 @@ public sealed partial class AccountCredentials
         await KeepRotatedAsync(account.Id, key, refreshToken, tokens).ConfigureAwait(false);
         _accessTokens[account.Id] = tokens;
         LogRenewed(account.Id);
-        return new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken));
+        return new CredentialResult(CredentialStatus.Available, MailCredentials.FromAccessToken(account.UserName, tokens.AccessToken, tokens.ExpiresAt));
     }
 
     /// <summary>

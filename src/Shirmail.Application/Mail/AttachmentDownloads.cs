@@ -12,12 +12,15 @@ namespace Shirmail.Application.Mail;
 /// Use case: write one attachment to a destination the user asked for (save dialog, Downloads, or
 /// the temporary copy of a preview). Shirmail never runs an attachment by itself: opening one is an
 /// explicit request, confirmed for files that can run code (<see cref="AttachmentOpening"/>).
+/// The files downloaded last are kept in memory (<see cref="RecentAttachments"/>): asked for again, one comes at once,
+/// even offline. What was decrypted is never kept: it is read again from the message on this device.
 /// </summary>
 public sealed class AttachmentDownloads
 {
     private readonly IMailStore _store;
     private readonly MailAccess _access;
     private readonly Smime.ISmimeReader? _smime;
+    private readonly RecentAttachments _recent = new();
 
     public AttachmentDownloads(IMailStore store, MailAccess access, Smime.ISmimeReader? smime = null)
     {
@@ -53,6 +56,14 @@ public sealed class AttachmentDownloads
             return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
         }
 
+        var kept = new RecentAttachments.Key(summary.FolderId, summary.UidValidity, summary.Uid, index, attachment);
+        if (_recent.TryGet(kept, out var content))
+        {
+            await destination.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+            return new SyncReport(SyncStatus.Success);
+        }
+
         return await _access.RunAsync(accountId, async (_, session, ct) =>
         {
             if (await session.SelectForReadingAsync(folder.Path, ct).ConfigureAwait(false) != summary.UidValidity)
@@ -62,12 +73,18 @@ public sealed class AttachmentDownloads
 
             var part = attachment.PartSpecifier
                        ?? (await AttachmentParts.ResolveAsync(session, summary.Uid, known, ct).ConfigureAwait(false)).ElementAtOrDefault(index)?.PartSpecifier;
-            if (part is null || !await session.CopyPartAsync(summary.Uid, part, destination, ct).ConfigureAwait(false))
+            using var copying = new RecentAttachments.Copying(destination);
+            if (part is null || !await session.CopyPartAsync(summary.Uid, part, copying, ct).ConfigureAwait(false))
             {
                 return new SyncReport(SyncStatus.ServerError, Accounts.ProbeOutcome.ProtocolError);
             }
 
             await destination.FlushAsync(ct).ConfigureAwait(false);
+            if (copying.Content is { } downloaded)
+            {
+                _recent.Keep(kept, downloaded);
+            }
+
             return new SyncReport(SyncStatus.Success);
         }, cancellationToken).ConfigureAwait(false);
     }

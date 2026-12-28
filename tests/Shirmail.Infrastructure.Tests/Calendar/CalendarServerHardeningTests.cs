@@ -64,7 +64,7 @@ public sealed class CalendarServerHardeningTests
 
         var error = await Assert.ThrowsAsync<CalendarServerException>(() => CalDav(handler).ListCalendarsAsync(new Uri("https://dav.example.co.uk/cal/"), Login, Ct));
 
-        Assert.Equal(CalendarServerProblem.Unauthorized, error.Problem);
+        Assert.Equal(CalendarServerProblem.Protocol, error.Problem); // the login was not sent there: it was not refused either
         Assert.Contains(handler.Seen, s => s.Host == "evil.co.uk");
         Assert.DoesNotContain(handler.Seen, s => s.Host == "evil.co.uk" && s.WithLogin);
     }
@@ -85,6 +85,113 @@ public sealed class CalendarServerHardeningTests
         Assert.Equal(
             [("example.org", false), ("example.org", true), ("cal.example.org", false), ("cal.example.org", true)],
             handler.Seen);
+    }
+
+    private static HttpResponseMessage Status(HttpStatusCode status) => new(status);
+
+    private static HttpResponseMessage RedirectPath(HttpRequestMessage request, string path) => Redirect(new Uri(request.RequestUri!, path).AbsoluteUri);
+
+    private static HttpResponseMessage Home() => new((HttpStatusCode)207)
+    {
+        Content = new StringContent(
+            """
+            <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/</d:href><d:propstat>
+            <d:prop><c:calendar-home-set><d:href>/home/ada/</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status>
+            </d:propstat></d:response></d:multistatus>
+            """, Encoding.UTF8, "application/xml"),
+    };
+
+    private static Task<Uri?> DiscoverAsync(HttpMessageHandler handler) => CalDav(handler).DiscoverAsync(Storage.TempDatabase.NewAccount(), Login, Ct); // ada@example.org
+
+    [Fact]
+    public async Task A_web_site_protected_as_a_whole_never_gets_the_login_and_is_not_a_calendar_server()
+    {
+        // example.org leads to its www host, which asks for a login at any address.
+        var handler = new Scripted(request => request.RequestUri!.Host switch
+        {
+            "example.org" => Redirect($"https://www.example.org{request.RequestUri.AbsolutePath}"),
+            "www.example.org" => Challenge(),
+            _ => Status(HttpStatusCode.NotFound),
+        });
+
+        Assert.Null(await DiscoverAsync(handler));
+
+        Assert.Contains(handler.Seen, s => s.Host == "www.example.org");
+        Assert.DoesNotContain(handler.Seen, s => s.WithLogin);
+    }
+
+    [Fact]
+    public async Task A_web_site_that_leads_every_address_to_its_login_page_never_gets_the_login()
+    {
+        var handler = new Scripted(request => request.RequestUri!.AbsolutePath == "/login" ? Challenge() : RedirectPath(request, "/login"));
+
+        Assert.Null(await DiscoverAsync(handler));
+
+        Assert.DoesNotContain(handler.Seen, s => s.WithLogin);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.MethodNotAllowed)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task A_web_site_that_turns_the_question_away_did_not_refuse_the_login(HttpStatusCode answer)
+    {
+        var handler = new Scripted(_ => Status(answer));
+
+        Assert.Null(await DiscoverAsync(handler));
+
+        Assert.DoesNotContain(handler.Seen, s => s.WithLogin);
+    }
+
+    /// <summary>How calendar servers answer somebody without a login, at their own address and at a made-up one.</summary>
+    [Theory]
+    [InlineData("/dav/", HttpStatusCode.NotFound, false)] // leads to its service, knows no other address
+    [InlineData("/", HttpStatusCode.Unauthorized, false)] // leads to its service, asks for the login everywhere
+    [InlineData(null, HttpStatusCode.BadRequest, false)] // asks for the login at once, turns the made-up address away
+    [InlineData(null, HttpStatusCode.Unauthorized, true)] // asks for the login everywhere, and names itself
+    public async Task A_calendar_server_is_told_from_a_protected_site_and_gets_the_login(string? service, HttpStatusCode elsewhere, bool namesItself)
+    {
+        var handler = new Scripted(request =>
+        {
+            if (request.RequestUri!.Host != "example.org")
+            {
+                return Status(HttpStatusCode.NotFound);
+            }
+
+            var path = request.RequestUri.AbsolutePath;
+            if (path == "/.well-known/caldav" && service is not null)
+            {
+                return RedirectPath(request, service);
+            }
+
+            if (request.Headers.Authorization is not null)
+            {
+                return Home();
+            }
+
+            var answer = path == CalDavServer.MadeUpPath && elsewhere != HttpStatusCode.Unauthorized ? Status(elsewhere) : Challenge();
+            if (namesItself)
+            {
+                answer.Headers.Add("DAV", "1, 3, calendar-access");
+            }
+
+            return answer;
+        });
+
+        Assert.Equal(new Uri("https://example.org/home/ada/"), await DiscoverAsync(handler));
+
+        Assert.All(handler.Seen.Where(s => s.WithLogin), s => Assert.Equal("example.org", s.Host));
+    }
+
+    [Fact]
+    public async Task A_search_nobody_answers_is_not_an_absence_of_calendar_server()
+    {
+        var error = await Assert.ThrowsAsync<CalendarServerException>(() => DiscoverAsync(new Scripted(_ => throw new HttpRequestException("No route to host"))));
+        Assert.Equal(CalendarServerProblem.Unreachable, error.Problem);
+
+        // The domain answered: a mail server without a web site changes nothing.
+        Assert.Null(await DiscoverAsync(new Scripted(request =>
+            request.RequestUri!.Host == "example.org" ? Status(HttpStatusCode.NotFound) : throw new HttpRequestException("Connection refused"))));
     }
 
     /// <summary>A body without a length, larger than any answer of a calendar server.</summary>

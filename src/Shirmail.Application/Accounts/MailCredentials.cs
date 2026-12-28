@@ -24,13 +24,14 @@ public sealed class MailCredentials
     {
     }
 
-    private MailCredentials(string userName, string secret, CredentialKind kind)
+    private MailCredentials(string userName, string secret, CredentialKind kind, DateTimeOffset? expiresAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
         ArgumentNullException.ThrowIfNull(secret);
         UserName = userName.Trim();
         Secret = secret;
         Kind = kind;
+        ExpiresAt = expiresAt;
     }
 
     public string UserName { get; }
@@ -40,10 +41,13 @@ public sealed class MailCredentials
 
     public CredentialKind Kind { get; }
 
-    public static MailCredentials FromAccessToken(string userName, string accessToken)
+    /// <summary>When the access token expires, and with it the connections signed in with it; null for a password.</summary>
+    public DateTimeOffset? ExpiresAt { get; }
+
+    public static MailCredentials FromAccessToken(string userName, string accessToken, DateTimeOffset? expiresAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
-        return new MailCredentials(userName, accessToken, CredentialKind.AccessToken);
+        return new MailCredentials(userName, accessToken, CredentialKind.AccessToken, expiresAt);
     }
 
     public override string ToString() => "MailCredentials(***)";
